@@ -9,7 +9,7 @@ A production-grade, Apple HIG-compliant macOS Fan Controller & Battery Power Tel
 
 🌐 **Website**: [coolmac.pages.dev](https://coolmac.pages.dev)  
 📦 **Download**: [CoolMac.dmg](https://coolmac.pages.dev/CoolMac.dmg)  
-🐙 **GitHub**: [github.com/marco-210/coolmac](https://github.com/marco-210/coolmac)
+🐙 **GitHub**: [github.com/marco-crypto-debug/coolmac](https://github.com/marco-crypto-debug/coolmac)
 
 ---
 
@@ -24,7 +24,7 @@ A production-grade, Apple HIG-compliant macOS Fan Controller & Battery Power Tel
 | **Thermal Spike Reaction** | Standard polling |
 | **Best For** | MacBook battery daily travel, meetings, silent rooms |
 | **DMG Installer** | [CoolMac.dmg](https://coolmac.pages.dev/CoolMac.dmg) |
-| **Source Code** | [marco-210/coolmac](https://github.com/marco-210/coolmac) |
+| **Source Code** | [marco-crypto-debug/coolmac](https://github.com/marco-crypto-debug/coolmac) |
 
 ---
 
