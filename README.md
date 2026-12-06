@@ -13,23 +13,9 @@ A production-grade, Apple HIG-compliant macOS Fan Controller & Battery Power Tel
 
 ---
 
-## ⚡ Available Editions
-
-| Feature / Metric | 🍃 Low Power Edition (`CoolMac`) |
-| :--- | :--- |
-| **Background Polling Rate** | **5.0 seconds** (adaptive closed-UI eco loop) |
-| **Active UI Polling Rate** | 2.0 seconds |
-| **Background Energy Draw** | **< 0.02 W** (near-zero, battery friendly) |
-| **Default Startup Preset** | Auto (System) / Balanced |
-| **Thermal Spike Reaction** | Standard polling |
-| **Best For** | MacBook battery daily travel, meetings, silent rooms |
-| **DMG Installer** | [CoolMac.dmg](https://coolmac.pages.dev/CoolMac.dmg) |
-| **Source Code** | [marco-crypto-debug/coolmac](https://github.com/marco-crypto-debug/coolmac) |
-
----
-
 ## Highlights
 
+- **Trackpad Edges**: Slide along any trackpad edge to control system volume, display brightness, keyboard backlight, or media playback with native macOS HUD, Force Touch taptic feedback, and zero-drift HID pointer lock.
 - **Dynamic Menu Bar Trio Icon**: Real-time vector-rendered menu bar indicator displaying fan RPM, CPU/SoC temperatures, and battery level in adaptive light/dark appearance.
 - **Power & Battery Telemetry**: Native AppleSMC power rail monitoring, Sankey battery power flow, 2×2 Quad Telemetry Graphs (Battery Level, Battery Temperature, Power Consumption, and Maximum Capacity).
 - **Silent & Precision Damping Fan Control**: 2,000 RPM → 0 RPM magnetic damping slider with zero-stop capability while preserving the 95°C hardware safety watchdog.

@@ -12,7 +12,7 @@ echo "=================================================="
 echo " Building CoolMac v${VERSION} (Build ${BUILD})"
 echo "=================================================="
 
-echo "=== 1. Building CoolMac Standard (Low Power Release) ==="
+echo "=== 1. Building CoolMac Release ==="
 WAS_RUNNING=0
 if pgrep -x "CoolMac" >/dev/null 2>&1 || pgrep -x "MacFanController" >/dev/null 2>&1; then
   WAS_RUNNING=1
@@ -29,7 +29,7 @@ fi
 swift build -c release
 BIN_DIR="$(swift build -c release --show-bin-path)"
 
-echo "=== Assembling CoolMac.app (Low Power) ==="
+echo "=== Assembling CoolMac.app ==="
 rm -rf CoolMac.app MacFanController.app
 mkdir -p CoolMac.app/Contents/MacOS \
          CoolMac.app/Contents/Resources
@@ -57,7 +57,7 @@ codesign --force --sign "${SIGN_IDENTITY}" "CoolMac.app/Contents/MacOS/${EXEC_NA
 codesign --force --sign "${SIGN_IDENTITY}" CoolMac.app
 codesign --verify --deep --strict --verbose=2 CoolMac.app
 
-echo "=== Creating CoolMac.dmg (Low Power Package) ==="
+echo "=== Creating CoolMac.dmg ==="
 rm -rf .dmg_stage MacFanController.dmg CoolMac.dmg
 mkdir -p .dmg_stage
 cp -R CoolMac.app .dmg_stage/CoolMac.app
@@ -66,23 +66,16 @@ hdiutil create -volname "CoolMac" -srcfolder .dmg_stage -ov -format UDZO CoolMac
 cp CoolMac.dmg MacFanController.dmg
 rm -rf .dmg_stage
 
-SHA256_LOW=$(shasum -a 256 CoolMac.dmg | awk '{print $1}')
-echo "✅ CoolMac.dmg SHA-256: ${SHA256_LOW}"
-
-
+SHA256_DMG=$(shasum -a 256 CoolMac.dmg | awk '{print $1}')
+echo "✅ CoolMac.dmg SHA-256: ${SHA256_DMG}"
 
 if [ -d "web" ]; then
-  echo "=== 3. Syncing Both DMGs & version.json to web/ ==="
+  echo "=== 3. Syncing DMG & version.json to web/ ==="
   cp CoolMac.dmg web/CoolMac.dmg
   cp CoolMac.dmg web/MacFanController.dmg
 
-
-  # Update SHA-256 hashes in HTML
-  sed -i '' -E "s/<span class=\"cmd-hash cmd-hash-low\">[a-f0-9]*<\/span>/<span class=\"cmd-hash cmd-hash-low\">${SHA256_LOW}<\/span>/g" web/index.html
-
-  sed -i '' -E "s/<span class=\"cmd-hash\">[a-f0-9]*<\/span>/<span class=\"cmd-hash\">${SHA256_LOW}<\/span>/g" web/index.html
-
-
+  # Update SHA-256 hash in HTML
+  sed -i '' -E "s/<span class=\"cmd-hash\">[a-f0-9]*<\/span>/<span class=\"cmd-hash\">${SHA256_DMG}<\/span>/g" web/index.html
 
   cat > web/version.json <<EOF
 {
@@ -90,23 +83,14 @@ if [ -d "web" ]; then
   "build": ${BUILD},
   "publishedAt": "${PUBLISHED_AT}",
   "downloadURL": "https://coolmac.pages.dev/CoolMac.dmg",
-  "sha256": "${SHA256_LOW}",
-  "editions": {
-    "lowPower": {
-      "name": "CoolMac (Low Power)",
-      "downloadURL": "https://coolmac.pages.dev/CoolMac.dmg",
-      "sha256": "${SHA256_LOW}",
-      "pollingInterval": "5.0s",
-      "description": "Optimized for battery life and whisper-quiet operation with adaptive 5.0s background polling."
-    }
-  },
-  "releaseNotes": "CoolMac v${VERSION} (Build ${BUILD}): Optimized Low Power Edition with adaptive 5.0s background polling for maximum battery efficiency."
+  "sha256": "${SHA256_DMG}",
+  "releaseNotes": "CoolMac v${VERSION} (Build ${BUILD}): Native macOS fan control, AppleSMC power telemetry, and Force Touch Trackpad Edges."
 }
 EOF
 fi
 
 echo "=== Packaging Complete ==="
-echo "Low Power DMG:  $(pwd)/CoolMac.dmg (${SHA256_LOW})"
+echo "CoolMac DMG: $(pwd)/CoolMac.dmg (${SHA256_DMG})"
 
 
 if [ -d "web" ] && [ "${SKIP_WEB_SYNC:-0}" != "1" ]; then
@@ -121,7 +105,7 @@ if [ -d "web" ] && [ "${SKIP_WEB_SYNC:-0}" != "1" ]; then
 fi
 
 if [ "${SKIP_GITHUB_SYNC:-0}" != "1" ]; then
-  echo "=== 5. Syncing Code to GitHub (coolmac & boost) ==="
+  echo "=== 5. Syncing Code to GitHub (coolmac) ==="
   if command -v git >/dev/null 2>&1 && [ -d ".git" ]; then
     if [ -z "$(git config --get user.email || true)" ]; then
       git config user.name "marco"
@@ -145,8 +129,7 @@ if [ "${SKIP_GITHUB_SYNC:-0}" != "1" ]; then
   fi
 
   if command -v gh >/dev/null 2>&1; then
-    echo "=== 6. Syncing Releases to GitHub (coolmac & boost) ==="
-    # 1. coolmac repo
+    echo "=== 6. Syncing Releases to GitHub (coolmac) ==="
     gh repo edit marco-crypto-debug/coolmac --visibility public 2>/dev/null || true
     TAG="v${VERSION}"
     if gh release view "$TAG" --repo marco-crypto-debug/coolmac >/dev/null 2>&1; then
@@ -157,7 +140,7 @@ if [ "${SKIP_GITHUB_SYNC:-0}" != "1" ]; then
       gh release create "$TAG" CoolMac.dmg \
         --repo marco-crypto-debug/coolmac \
         --title "CoolMac v${VERSION} (Build ${BUILD})" \
-        --notes "CoolMac v${VERSION} (Build ${BUILD}) production release: includes Low Power Edition (CoolMac.dmg)." 2>/dev/null && echo "✅ Created coolmac release $TAG." || echo "⚠️ Note: gh release create skipped (remote error)."
+        --notes "CoolMac v${VERSION} (Build ${BUILD}) production release (CoolMac.dmg)." 2>/dev/null && echo "✅ Created coolmac release $TAG." || echo "⚠️ Note: gh release create skipped (remote error)."
     fi
 
 

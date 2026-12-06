@@ -24,14 +24,15 @@
       'nav.simulator': '即時模擬器',
       'nav.powerTelemetry': '電源監測與機型',
       'nav.capabilities': '核心工藝',
+      'nav.trackpad': '觸控板邊緣',
       'nav.architecture': '安全與 SMC',
       'nav.install': '安裝步驟',
       'nav.faq': '常見問題',
       'nav.download': '免費下載',
       'hero.dlShort': '下載 DMG',
       'hero.title': '精準散熱與即時電源透視，<span class="accent-word">常駐你的選單列。</span>',
-      'hero.lede': 'CoolMac 結合底層 AppleSMC 4 點風扇曲線、2,000 → 0 RPM 磁吸阻尼滑桿、插電自動切換模式，以及即時 Sankey 瓦數流向與 2×2 電池歷史圖表 —— 純 Swift 6 打造、零 Dock 干擾且 100% 永久免費。',
-      'hero.ctaDownload': '下載 Mac 版',
+      'hero.lede': 'CoolMac 結合底層 AppleSMC 4 點風扇曲線、2,000 → 0 RPM 磁吸阻尼滑桿、插電自動切換模式、Force Touch 觸控板邊緣手勢，以及即時 Sankey 瓦數流向與 2×2 電池歷史圖表 —— 純 Swift 6 打造、零 Dock 干擾且 100% 永久免費。',
+      'hero.ctaDownload': '下載 CoolMac',
       'hero.ctaSim': '開啟控制台模擬器',
       'hero.spec1': '100% 免費 · 免帳號、零雲端',
       'hero.spec2': '支援 macOS 14 Sonoma 與 15 Sequoia',
@@ -208,49 +209,52 @@
       'inst.title': '一分鐘內完成安裝並啟動精準散熱。',
       'inst.sub': '無背景常駐垃圾程式、免註冊帳號、不載入任何第三方核心擴充 (kext)。',
       'inst.s1Title': '掛載並拖曳至「應用程式」。',
-      'inst.s1Body': '打開下載完成的 <code>CoolMac.dmg</code> (1.8 MB)，將 <code>CoolMac.app</code> 移至 <code>/Applications</code> 資料夾。',
+      'tp.title': '滑動邊緣。直覺掌控你的 Mac。',
+      'tp.lede': '沿著 MacBook 或巧控板四條邊緣滑動，即可即時調整音量、螢幕亮度、鍵盤背光或切換曲目。滑動時鼠標於第一幀即完全定格，每格皆搭配清脆的 Force Touch 觸覺震動。',
+      'tp.dirLabel': '滑動方向',
+      'tp.dirUp': '↑ 向上 (+1)',
+      'tp.dirDown': '↓ 向下 (−1)',
+      'tp.dirLeft': '← 向左 (−1)',
+      'tp.dirRight': '→ 向右 (+1)',
+      'tp.dragLabel': '拖曳方向',
+      'tp.dragStd': '標準',
+      'tp.dragRev': '反轉',
+      'tp.zoneTop': '頂部邊緣 · 鍵盤背光',
+      'tp.zoneLeft': '螢幕亮度',
+      'tp.zoneRight': '系統音量',
+      'tp.zoneBottom': '底部邊緣 · 左右滑動切歌',
+      'tp.hudDefault': '系統音量',
+      'tp.hudHint': '沿著發光邊緣拖曳或點擊體驗',
+      'tp.spec1Title': '5% 精準邊緣感應區',
+      'tp.spec1Body': '預設 5% 寬度避開日常打字與移動軌跡，也可在設定中於 4% 至 24% 之間自由微調。',
+      'tp.spec2Title': '零漂移鼠標鎖定',
+      'tp.spec2Body': '獨立 HID 事件攔截器在第一幀觸碰即釘住鼠標原位，滑動邊緣絕不誤拖視窗或文字。',
+      'tp.spec3Title': 'Force Touch 觸覺刻度',
+      'tp.spec3Body': '直驅 Apple MTActuator，讓原生 macOS HUD 每增減一格都伴隨一次清脆震動，按住 Shift+Option 更支援四分之一格微調。',
+      'inst.s1Body': '打開下載完成的 <code>CoolMac.dmg</code> (2.7 MB)，將 <code>CoolMac.app</code> 移至 <code>/Applications</code> 資料夾。',
       'inst.s2Title': '首次啟動請按右鍵 →「打開」。',
-      'inst.s2Body': 'CoolMac 為獨立免費發行（Ad-hoc 簽署），首次啟動請於 Finder 對 App 按右鍵選「打開」以通過 macOS Gatekeeper 驗證。',
+      'inst.s2Body': 'CoolMac 為獨立免費發行，首次啟動請於 Finder 對 App 按右鍵選「打開」以通過 macOS Gatekeeper 驗證。',
       'inst.s3Title': '需要改寫轉速時再透過 Touch ID 授權。',
       'inst.s3Body': '選單列溫度與功耗圖會立即開始運作；透過 Touch ID 或管理員密碼授權一次，即可解鎖自訂風扇曲線與插電自動切換模式。',
       'dl.title': '下載 CoolMac (macOS 原生版)。',
-      'dl.sub': '100% 永久免費。純 Swift 6 原生編譯執行檔，內建零常駐 MacFanHelper 支援風扇曲線、插電自動切換與即時 AppleSMC 功耗監測。',
+      'dl.sub': '100% 永久免費。純 Swift 6 原生編譯執行檔，內建觸控板邊緣手勢、零常駐 MacFanHelper 風扇曲線、插電自動切換與即時 AppleSMC 功耗監測。',
+      'dl.latestBadge': 'v1.3.3 (Build 12) · 最新正式版',
       'dl.cardSub': 'v1.3.3 穩定版 · 支援 macOS 14.0 Sonoma、15.0 Sequoia 及更新版本',
       'dl.f1': '5 組模式 + 4 點風扇曲線與 0 RPM 阻尼',
       'dl.f2': '插電自動切換模式 (AC vs 電池規則)',
       'dl.f3': '即時 AppleSMC 電源 Sankey 流向軌道',
+      'dl.fTrackpad': 'Force Touch 觸控板邊緣手勢與原生 HUD（零漂移鼠標鎖定）',
       'dl.f4': '2×2 四宮格電池與功耗歷史圖表',
       'dl.f5': '95°C CPU 看門狗與 64+ 晶片溫度感測',
       'dl.f6': '零 Dock 圖示與零背景常駐程序 (LSUIElement)',
       'dl.btn': '下載 CoolMac.dmg',
-      'dl.freeBadge': '永久免費 · Ad-hoc 簽署',
+      'dl.githubRelease': 'GitHub Release v1.3.3 ↗',
+      'dl.freeBadge': '永久免費',
       'dl.copy': '複製',
       'dl.termTitle1': '終端機 · 驗證 SHA-256 雜湊值',
       'dl.termComment1': '# 驗證下載完成的安裝檔',
-      'dl.termTitle2': '終端機 · CLI 感測器驗證與輔助程式設定',
-      'dl.termComment2': '# 於終端機即時檢視 SMC 感測器與供電軌道',
-      'dl.lowPowerBadge': '🍃 低功耗版 · 電池長續航最佳化',
-      'dl.lowPowerSub': 'v1.3.3 低功耗版 · 5.0s 智慧背景輪詢',
-      'dl.lowPowerF1': '5.0s 自適應背景輪詢 (<0.02 W 極致省電)',
-      'dl.lowPowerF2': '螢幕休眠自動暫停感測器輪詢',
-      'dl.lowPowerBtn': '下載低功耗版 (DMG)',
-      'cmp.spec': '規格與功能特性',
-      'cmp.eco': '🍃 低功耗版 (CoolMac)',
-      'cmp.r1Title': '背景輪詢間隔',
-      'cmp.r1Sub': '彈出選單與控制台視窗皆關閉時的更新頻率',
-      'cmp.r2Title': '使用中 UI 輪詢間隔',
-      'cmp.r2Sub': '彈出視窗或控制台視窗開啟時的更新頻率',
-      'cmp.r3Title': '背景能源消耗',
-      'cmp.r3Sub': '背景運行時對 MacBook 電池續航的功耗影響',
-      'cmp.r4Title': '預設散熱模式',
-      'cmp.r4Sub': '啟動時的風扇預設檔與溫度調控行為',
-      'cmp.r5Title': '主要適用族群',
-      'cmp.r5Sub': '針對日常工作流與設備運行情境最佳化',
-      'cmp.r6Title': '安裝檔直接下載',
-      'cmp.r6Sub': '獨立原生簽署的 macOS DMG 安裝映像檔',
-      'cmp.r7Title': 'GitHub 原始碼倉庫',
-      'cmp.r7Sub': '公開開源程式碼倉庫',
-      'footer.directDmg': '直接下載 DMG (v1.3.3)',
+      'footer.dlDmg': '下載 CoolMac v1.3.3 (DMG)',
+      'footer.ghRelease': 'GitHub Release v1.3.3',
       'faq.title': '安裝前常見問題。',
       'faq.sub': '關於 Apple 晶片安全性、權限分離、無風扇 MacBook Air 以及首次開啟步驟的完整說明。',
       'faq.contact': '聯絡 @marco.tsk_smile',
@@ -1884,6 +1888,135 @@
     const systemW = wl.socW + wl.dispW + wl.usbW;
     renderSankey(wl, systemW, evaluatePowerState(wl, systemW));
   }, { passive: true });
+
+  /* ==========================================================================
+     TRACKPAD EDGES INTERACTIVE SHOWCASE
+     ========================================================================== */
+  (() => {
+    const tpHud = $('#tpHud');
+    const tpHudIcon = $('#tpHudIcon');
+    const tpHudLabel = $('#tpHudLabel');
+    const tpHudBars = $('#tpHudBars');
+    const tpHudSub = $('#tpHudSub');
+    if (!tpHud) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const HUD_ICONS = {
+      volume: '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+      brightness: '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>',
+      kbd: '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>',
+      media: '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>'
+    };
+
+    const tpLevels = { volume: 10, brightness: 12, kbd: 8 };
+    let activeZone = null;
+    let lastPos = 0;
+    let didDrag = false;
+    let tpShowcaseDir = 'up';
+    let tpInvertDrag = false;
+
+    function renderHudBars(level) {
+      if (!tpHudBars) return;
+      tpHudBars.innerHTML = '';
+      if (level === null) return;
+      for (let i = 0; i < 16; i++) {
+        const seg = document.createElement('span');
+        seg.className = 'hud-seg' + (i < level ? ' is-on' : '');
+        tpHudBars.appendChild(seg);
+      }
+    }
+    renderHudBars(tpLevels.volume);
+
+    function pulseHud() {
+      if (reducedMotion) return;
+      tpHud.classList.remove('animate__animated', 'animate__pulse', 'animate__faster');
+      void tpHud.offsetWidth;
+      tpHud.classList.add('animate__animated', 'animate__pulse', 'animate__faster');
+    }
+
+    function showHud(iconKey, labelEn, labelZh, level, subText) {
+      if (tpHudIcon) tpHudIcon.innerHTML = HUD_ICONS[iconKey] || HUD_ICONS.volume;
+      if (tpHudLabel) tpHudLabel.textContent = currentLang === 'zh-Hant' ? labelZh : labelEn;
+      renderHudBars(level);
+      if (tpHudSub) tpHudSub.textContent = subText;
+      pulseHud();
+    }
+
+    function applyZoneStep(zone, step) {
+      const unit = step >= 0 ? 1 : -1;
+      if (zone === 'right') {
+        tpLevels.volume = clamp(tpLevels.volume + unit, 0, 16);
+        showHud('volume', 'Volume', '系統音量', tpLevels.volume, `Step ${tpLevels.volume}/16 · Taptic Click`);
+      } else if (zone === 'left') {
+        tpLevels.brightness = clamp(tpLevels.brightness + unit, 0, 16);
+        showHud('brightness', 'Display Brightness', '螢幕亮度', tpLevels.brightness, `Step ${tpLevels.brightness}/16 · Taptic Click`);
+      } else if (zone === 'top') {
+        tpLevels.kbd = clamp(tpLevels.kbd + unit, 0, 16);
+        showHud('kbd', 'Keyboard Backlight', '鍵盤背光', tpLevels.kbd, `Step ${tpLevels.kbd}/16 · Taptic Click`);
+      } else if (zone === 'bottom') {
+        showHud('media', unit > 0 ? 'Next Track' : 'Previous Track', unit > 0 ? '下一首曲目' : '上一首曲目', null, 'Bottom Edge Media Strip');
+      }
+    }
+
+    function handleZoneMove(zone, clientX, clientY) {
+      const isVertical = zone === 'left' || zone === 'right';
+      const pos = isVertical ? clientY : clientX;
+      const delta = lastPos - pos;
+      if (Math.abs(delta) < 18) return false;
+      lastPos = pos;
+
+      let step = isVertical ? (delta > 0 ? 1 : -1) : (delta < 0 ? 1 : -1);
+      if (tpInvertDrag) step = -step;
+      applyZoneStep(zone, step);
+      return true;
+    }
+
+    $$('[data-tp-dir]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tpShowcaseDir = btn.dataset.tpDir || 'up';
+        $$('[data-tp-dir]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      });
+    });
+
+    $$('[data-tp-invert]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tpInvertDrag = btn.dataset.tpInvert === 'true';
+        $$('[data-tp-invert]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      });
+    });
+
+    $$('.tp-zone').forEach((zoneEl) => {
+      const zone = zoneEl.dataset.tpZone;
+      zoneEl.addEventListener('pointerdown', (e) => {
+        activeZone = zone;
+        didDrag = false;
+        lastPos = (zone === 'left' || zone === 'right') ? e.clientY : e.clientX;
+        zoneEl.classList.add('is-active');
+        zoneEl.setPointerCapture(e.pointerId);
+      });
+      zoneEl.addEventListener('pointermove', (e) => {
+        if (activeZone !== zone) return;
+        if (handleZoneMove(zone, e.clientX, e.clientY)) {
+          didDrag = true;
+        }
+      });
+      const endDrag = () => {
+        activeZone = null;
+        zoneEl.classList.remove('is-active');
+      };
+      zoneEl.addEventListener('pointerup', endDrag);
+      zoneEl.addEventListener('pointercancel', endDrag);
+      zoneEl.addEventListener('click', () => {
+        if (didDrag) {
+          didDrag = false;
+          return;
+        }
+        let step = (tpShowcaseDir === 'up' || tpShowcaseDir === 'right') ? 1 : -1;
+        if (tpInvertDrag) step = -step;
+        applyZoneStep(zone, step);
+      });
+    });
+  })();
 
   /* Boot */
   appendLog('SMCService initialized · IOConnectCallStructMethod selector 2 ready', 'ok');

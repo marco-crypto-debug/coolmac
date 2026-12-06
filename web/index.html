@@ -31,10 +31,10 @@
         <a href="#simulator" data-i18n="nav.simulator">Live Simulator</a>
         <a href="#power-telemetry" data-i18n="nav.powerTelemetry">Power &amp; Macs</a>
         <a href="#capabilities" data-i18n="nav.capabilities">Capabilities</a>
+        <a href="#trackpad" data-i18n="nav.trackpad">Trackpad Edges</a>
         <a href="#architecture" data-i18n="nav.architecture">Safety &amp; SMC</a>
         <a href="#install" data-i18n="nav.install">Setup</a>
         <a href="#faq" data-i18n="nav.faq">FAQ</a>
-
       </nav>
 
       <div class="nav-actions">
@@ -61,10 +61,10 @@
       <a href="#simulator"><span data-i18n="nav.simulator">Live Simulator</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#power-telemetry"><span data-i18n="nav.powerTelemetry">Power &amp; Macs</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#capabilities"><span data-i18n="nav.capabilities">Capabilities</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+      <a href="#trackpad"><span data-i18n="nav.trackpad">Trackpad Edges</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#architecture"><span data-i18n="nav.architecture">Safety &amp; SMC</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#install"><span data-i18n="nav.install">Setup</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#faq"><span data-i18n="nav.faq">FAQ</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-
       <a href="#download"><span data-i18n="nav.download">Download Free</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
     </nav>
     <div class="mobile-drawer-foot">
@@ -86,14 +86,14 @@
           <h1 class="animate__animated animate__fadeInDown animate__fast" data-i18n="hero.title">Precision cooling and live power telemetry, <span class="accent-word">right in your menu bar.</span></h1>
 
           <p class="hero-lede" data-i18n="hero.lede">
-            CoolMac pairs raw AppleSMC 4-point fan curves, a 2,000 → 0 RPM damping slider, and Plug-In Auto Mode with live Sankey wattage rails and 2×2 battery telemetry graphs — 100% free inside a zero-Dock Swift 6 utility.
+            CoolMac pairs raw AppleSMC 4-point fan curves, a 2,000 → 0 RPM damping slider, Plug-In Auto Mode, and Force Touch Trackpad Edges with live Sankey wattage rails and 2×2 battery telemetry graphs — 100% free inside a zero-Dock Swift 6 utility.
           </p>
 
           <div class="hero-actions">
             <a class="btn btn-primary btn-lg" href="./CoolMac.dmg" download="CoolMac.dmg">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
-              <span data-i18n="hero.ctaDownload">Download Low Power</span>
-              <span class="btn-tag">🍃 5s Eco · 1.8 MB</span>
+              <span data-i18n="hero.ctaDownload">Download CoolMac</span>
+              <span class="btn-tag">v1.3.3 · 2.7 MB</span>
             </a>
 
             <a class="btn btn-secondary btn-lg" href="#simulator">
@@ -1054,6 +1054,80 @@
     </section>
 
     <!-- ============================================================
+         TRACKPAD EDGES INTERACTIVE SHOWCASE (#trackpad)
+    ============================================================= -->
+    <section class="section-dark" id="trackpad">
+      <div class="container">
+        <header class="section-intro">
+          <h2 data-i18n="tp.title">Slide the edge. Command your Mac.</h2>
+          <p data-i18n="tp.lede">Slide along any edge of your MacBook or Magic Trackpad to adjust volume, display brightness, keyboard backlight, or switch tracks. Your cursor stays pinned on frame one while Force Touch ticks on every step.</p>
+        </header>
+
+        <div class="tp-stage">
+          <div class="tp-toolbar">
+            <div class="tp-toolbar__group">
+              <span class="tp-toolbar__label" data-i18n="tp.dirLabel">Slide Direction</span>
+              <div class="tp-seg" role="group" aria-label="Showcase slide direction">
+                <button type="button" class="tp-seg__btn is-active" data-tp-dir="up" data-i18n="tp.dirUp">↑ Up (+1)</button>
+                <button type="button" class="tp-seg__btn" data-tp-dir="down" data-i18n="tp.dirDown">↓ Down (−1)</button>
+                <button type="button" class="tp-seg__btn" data-tp-dir="left" data-i18n="tp.dirLeft">← Left (−1)</button>
+                <button type="button" class="tp-seg__btn" data-tp-dir="right" data-i18n="tp.dirRight">→ Right (+1)</button>
+              </div>
+            </div>
+            <div class="tp-toolbar__group">
+              <span class="tp-toolbar__label" data-i18n="tp.dragLabel">Drag Mode</span>
+              <div class="tp-seg" role="group" aria-label="Drag direction mode">
+                <button type="button" class="tp-seg__btn is-active" data-tp-invert="false" data-i18n="tp.dragStd">Standard</button>
+                <button type="button" class="tp-seg__btn" data-tp-invert="true" data-i18n="tp.dragRev">Reversed</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tp-pad" id="tpPlayground" aria-label="Interactive trackpad edge simulator">
+            <div class="tp-zone tp-zone--top" data-tp-zone="top" tabindex="0" role="button" aria-label="Top edge keyboard backlight">
+              <span data-i18n="tp.zoneTop">Top Edge · Keyboard Light</span>
+            </div>
+            <div class="tp-zone tp-zone--left" data-tp-zone="left" tabindex="0" role="button" aria-label="Left edge display brightness">
+              <span data-i18n="tp.zoneLeft">Brightness</span>
+            </div>
+            <div class="tp-zone tp-zone--right" data-tp-zone="right" tabindex="0" role="button" aria-label="Right edge system volume">
+              <span data-i18n="tp.zoneRight">Volume</span>
+            </div>
+            <div class="tp-zone tp-zone--bottom" data-tp-zone="bottom" tabindex="0" role="button" aria-label="Bottom edge media strip">
+              <span data-i18n="tp.zoneBottom">Bottom Edge · Swipe Prev / Next Track</span>
+            </div>
+
+            <div class="tp-center">
+              <div class="macos-hud" id="tpHud" aria-live="polite">
+                <div class="macos-hud__icon" id="tpHudIcon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                </div>
+                <div class="macos-hud__label" id="tpHudLabel" data-i18n="tp.hudDefault">Volume</div>
+                <div class="macos-hud__bars" id="tpHudBars" aria-hidden="true"></div>
+                <div class="macos-hud__sub tabular" id="tpHudSub" data-i18n="tp.hudHint">Drag along any glowing edge or click to try</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tp-spec-grid">
+          <article class="tp-spec-card">
+            <h3 data-i18n="tp.spec1Title">5% Precision Edge Zone</h3>
+            <p data-i18n="tp.spec1Body">Default 5% width stays completely out of everyday typing and cursor paths, and is adjustable from 4% to 24% in Settings.</p>
+          </article>
+          <article class="tp-spec-card">
+            <h3 data-i18n="tp.spec2Title">Zero-Drift Pointer Lock</h3>
+            <p data-i18n="tp.spec2Body">A dedicated HID event tap pins your cursor at the exact touch anchor on frame one, so sliding never drags text or nudges windows.</p>
+          </article>
+          <article class="tp-spec-card">
+            <h3 data-i18n="tp.spec3Title">Force Touch Taptic Clicks</h3>
+            <p data-i18n="tp.spec3Body">Directly drives Apple's MTActuator for one crisp haptic detent per native macOS HUD step, plus quarter-step precision with Shift+Option.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
          PRIVILEGE SEPARATION & SECURITY (#architecture)
     ============================================================= -->
     <section class="section-surface" id="architecture">
@@ -1125,14 +1199,14 @@
               <span class="step-badge" aria-hidden="true">1</span>
               <h3 data-i18n="inst.s1Title">Mount &amp; copy to Applications.</h3>
             </div>
-            <p data-i18n="inst.s1Body">Open <code>CoolMac.dmg</code> (1.8 MB) and move <code>CoolMac.app</code> into <code>/Applications</code>.</p>
+            <p data-i18n="inst.s1Body">Open <code>CoolMac.dmg</code> (2.7 MB) and move <code>CoolMac.app</code> into <code>/Applications</code>.</p>
           </article>
           <article class="install-step">
             <div class="install-step-head">
               <span class="step-badge" aria-hidden="true">2</span>
               <h3 data-i18n="inst.s2Title">Right-click → Open once.</h3>
             </div>
-            <p data-i18n="inst.s2Body">Because CoolMac is an independent ad-hoc signed build, right-click the app and choose Open on first launch to clear macOS Gatekeeper.</p>
+            <p data-i18n="inst.s2Body">Because CoolMac is an independent signed build, right-click the app and choose Open on first launch to clear macOS Gatekeeper.</p>
           </article>
           <article class="install-step">
             <div class="install-step-head">
@@ -1152,28 +1226,27 @@
       <div class="container">
         <header class="section-intro">
           <h2 data-i18n="dl.title">Download CoolMac for macOS.</h2>
-          <p data-i18n="dl.sub">100% free release. Native Swift 6 binary with zero-daemon MacFanHelper for fan curves, Plug-In Auto Mode &amp; live AppleSMC power telemetry.</p>
+          <p data-i18n="dl.sub">100% free release. Native Swift 6 binary with Trackpad Edges, zero-daemon MacFanHelper for fan curves, Plug-In Auto Mode &amp; live AppleSMC power telemetry.</p>
         </header>
 
         <div class="dl-dual-grid">
-          <!-- Card 1: Low Power Edition -->
           <article class="dl-flagship-card">
             <div>
-              <span class="dl-edition-badge is-eco" data-i18n="dl.lowPowerBadge">🍃 Low Power · Battery Optimized</span>
+              <span class="dl-edition-badge is-eco" data-i18n="dl.latestBadge">v1.3.3 (Build 12) · Latest Release</span>
               <div class="dl-app-row">
                 <img src="./assets/app-icon.png?v=4" alt="CoolMac app icon" width="64" height="64">
                 <div class="dl-app-meta">
                   <h3>CoolMac</h3>
-                  <p data-i18n="dl.lowPowerSub">v1.3.3 Low Power · 5.0s Smart Background Polling</p>
+                  <p data-i18n="dl.cardSub">v1.3.3 Stable · macOS 14.0 Sonoma, 15.0 Sequoia &amp; newer</p>
                 </div>
               </div>
 
               <ul class="dl-feature-checks">
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.lowPowerF1">5.0s adaptive background polling (&lt;0.02 W)</span></li>
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.lowPowerF2">Screen sleep telemetry auto-suspension</span></li>
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f1">5 presets + 4-point curve &amp; 0 RPM detent</span></li>
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f2">Plug-In Auto Mode (AC vs Battery rules)</span></li>
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f3">Real-time AppleSMC Power Sankey rails</span></li>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.fTrackpad">Force Touch Trackpad Edges with native HUD &amp; pointer lock</span></li>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f5">95°C CPU watchdog &amp; 64+ silicon thermal sensors</span></li>
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f6">Zero Dock &amp; zero daemon (LSUIElement)</span></li>
               </ul>
             </div>
@@ -1181,71 +1254,28 @@
             <div class="dl-cta-stack">
               <a class="btn btn-primary btn-lg" href="./CoolMac.dmg" download="CoolMac.dmg">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
-                <span data-i18n="dl.lowPowerBtn">Download Low Power (DMG)</span>
-                <span class="btn-tag">1.8 MB</span>
+                <span data-i18n="dl.btn">Download CoolMac.dmg</span>
+                <span class="btn-tag">v1.3.3 · 2.7 MB</span>
               </a>
               <div class="dl-meta-line">
                 <span class="tabular">Bundle ID: com.coolmac.MacFanController</span>
-                <span data-i18n="dl.freeBadge">Free Forever · Ad-hoc Signed</span>
+                <a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" style="color: var(--cyan-bright); text-decoration: none;" data-i18n="dl.githubRelease">GitHub Release v1.3.3 ↗</a>
               </div>
             </div>
 
             <div class="terminal-card" style="margin-top: 14px;">
               <div class="terminal-bar">
-                <span class="terminal-title">Terminal · Verify Low Power Checksum</span>
+                <span class="terminal-title" data-i18n="dl.termTitle1">Terminal · Verify SHA-256 Checksum</span>
                 <button type="button" class="copy-cmd-btn" data-copy="shasum -a 256 ~/Downloads/CoolMac.dmg">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                   <span data-i18n="dl.copy">Copy</span>
                 </button>
               </div>
-              <pre class="terminal-body"><code><span class="cmd-comment"># Verify Low Power edition installer</span>
+              <pre class="terminal-body"><code><span class="cmd-comment" data-i18n="dl.termComment1"># Verify downloaded installer</span>
 shasum -a 256 ~/Downloads/CoolMac.dmg
-<span class="cmd-hash cmd-hash-low">f01e5a123b2bb2dc58b92d7aa3e36792727ac53c5551e10995cea5e193d1feef</span></code></pre>
+<span class="cmd-hash">f01e5a123b2bb2dc58b92d7aa3e36792727ac53c5551e10995cea5e193d1feef</span></code></pre>
             </div>
           </article>
-
-        </div>
-
-        <!-- Edition Comparison Table -->
-        <div class="edition-compare-wrap">
-          <table class="edition-compare-table">
-            <thead>
-              <tr>
-                <th data-i18n="cmp.spec">Specification / Feature</th>
-                <th data-i18n="cmp.eco">🍃 Low Power Edition (CoolMac)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong data-i18n="cmp.r1Title">Background Polling Interval</strong><br><span data-i18n="cmp.r1Sub">Update frequency when popover and dashboard are closed</span></td>
-                <td><strong style="color: #4ade80;">5.0 seconds</strong> (adaptive eco mode)</td>
-              </tr>
-              <tr>
-                <td><strong data-i18n="cmp.r2Title">Active UI Polling Interval</strong><br><span data-i18n="cmp.r2Sub">Update frequency when popover or dashboard window is visible</span></td>
-                <td>2.0 seconds</td>
-              </tr>
-              <tr>
-                <td><strong data-i18n="cmp.r3Title">Background Energy Consumption</strong><br><span data-i18n="cmp.r3Sub">Power draw impact on MacBook battery during background operation</span></td>
-                <td><strong style="color: #4ade80;">&lt; 0.02 W</strong> (near-zero, unnoticeable)</td>
-              </tr>
-              <tr>
-                <td><strong data-i18n="cmp.r4Title">Default Thermal Profile</strong><br><span data-i18n="cmp.r4Sub">Startup fan preset and temperature governing behavior</span></td>
-                <td>Auto (System) / Balanced (Quiet ramp)</td>
-              </tr>
-              <tr>
-                <td><strong data-i18n="cmp.r5Title">Primary Target Audience</strong><br><span data-i18n="cmp.r5Sub">Optimized workflow and device operating conditions</span></td>
-                <td>Daily productivity, office, travel on battery, silent rooms</td>
-              </tr>
-              <tr>
-                <td><strong data-i18n="cmp.r6Title">Direct Installer Download</strong><br><span data-i18n="cmp.r6Sub">Stand-alone ad-hoc signed macOS DMG bundle</span></td>
-                <td><a href="./CoolMac.dmg" download="CoolMac.dmg" class="btn btn-secondary btn-sm">Download CoolMac.dmg</a></td>
-              </tr>
-              <tr>
-                <td><strong data-i18n="cmp.r7Title">GitHub Repository</strong><br><span data-i18n="cmp.r7Sub">Public source code repository</span></td>
-                <td><a href="https://github.com/marco-crypto-debug/coolmac" target="_blank" rel="noopener">marco-crypto-debug/coolmac</a></td>
-              </tr>
-            </tbody>
-          </table>
         </div>
       </div>
     </section>
@@ -1354,6 +1384,7 @@ shasum -a 256 ~/Downloads/CoolMac.dmg
             <li><a href="#simulator" data-i18n="nav.simulator">Live Simulator</a></li>
             <li><a href="#power-telemetry" data-i18n="nav.powerTelemetry">Power &amp; Macs</a></li>
             <li><a href="#capabilities" data-i18n="nav.capabilities">Capabilities</a></li>
+            <li><a href="#trackpad" data-i18n="nav.trackpad">Trackpad Edges</a></li>
             <li><a href="#architecture" data-i18n="nav.architecture">Safety &amp; SMC</a></li>
             <li><a href="#download" data-i18n="nav.download">Download Free</a></li>
           </ul>
@@ -1363,7 +1394,7 @@ shasum -a 256 ~/Downloads/CoolMac.dmg
           <h3 data-i18n="footer.colSister">More by Marco TSK</h3>
           <ul>
             <li><a href="https://focusin.pages.dev" target="_blank" rel="noopener">FocusIn Classroom Broadcast</a></li>
-            <li><a href="https://github.com/marco-crypto-debug" target="_blank" rel="noopener">GitHub (@marco-crypto-debug)</a></li>
+            <li><a href="https://github.com/marco-crypto-debug/coolmac" target="_blank" rel="noopener">GitHub (marco-crypto-debug/coolmac)</a></li>
             <li><a href="#faq" data-i18n="nav.faq">FAQ</a></li>
           </ul>
         </div>
@@ -1371,7 +1402,8 @@ shasum -a 256 ~/Downloads/CoolMac.dmg
         <div class="footer-col">
           <h3 data-i18n="footer.colContact">Downloads &amp; Code</h3>
           <ul>
-            <li><a href="./CoolMac.dmg" download="CoolMac.dmg">🍃 Download Low Power DMG</a></li>
+            <li><a href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="footer.dlDmg">Download CoolMac v1.3.3 (DMG)</a></li>
+            <li><a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" data-i18n="footer.ghRelease">GitHub Release v1.3.3</a></li>
             <li><a href="https://instagram.com/marco.tsk_smile" target="_blank" rel="noopener">Instagram (@marco.tsk_smile)</a></li>
           </ul>
         </div>

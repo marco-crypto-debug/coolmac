@@ -4,14 +4,5 @@
   "publishedAt": "2026-12-06T08:59:26Z",
   "downloadURL": "https://coolmac.pages.dev/CoolMac.dmg",
   "sha256": "f01e5a123b2bb2dc58b92d7aa3e36792727ac53c5551e10995cea5e193d1feef",
-  "editions": {
-    "lowPower": {
-      "name": "CoolMac (Low Power)",
-      "downloadURL": "https://coolmac.pages.dev/CoolMac.dmg",
-      "sha256": "f01e5a123b2bb2dc58b92d7aa3e36792727ac53c5551e10995cea5e193d1feef",
-      "pollingInterval": "5.0s",
-      "description": "Optimized for battery life and whisper-quiet operation with adaptive 5.0s background polling."
-    }
-  },
-  "releaseNotes": "CoolMac v1.3.3 (Build 12): Optimized Low Power Edition with adaptive 5.0s background polling for maximum battery efficiency."
+  "releaseNotes": "CoolMac v1.3.3 (Build 12): Native macOS fan control, AppleSMC power telemetry, and Force Touch Trackpad Edges with native HUD and zero-drift pointer lock."
 }
