@@ -3292,7 +3292,8 @@ final class FanControllerTests: XCTestCase {
         XCTAssertFalse(externalSDR.xdrBoostEnabled)
         XCTAssertEqual(externalSDR.xdrBoostGain, 1.0, accuracy: 0.001)
 
-        // Active 1.65x headroom clamps requested 2.0x boost down to 1.65x
+        // Active 1.65x linear EDR headroom converts to gamma-encoded LUT ceiling:
+        // pow(1.0 + 0.65 * 0.90, 1 / 2.2) ≈ 1.233x so light greys & thin lines never clip to white
         let partialHeadroom = LiveDisplayControlBackend.resolvedGammaSettings(
             fullBoost,
             isBuiltIn: true,
@@ -3303,7 +3304,7 @@ final class FanControllerTests: XCTestCase {
             isXDRTriggerActive: true
         )
         XCTAssertTrue(partialHeadroom.xdrBoostEnabled)
-        XCTAssertEqual(partialHeadroom.xdrBoostGain, 1.65, accuracy: 0.001)
+        XCTAssertEqual(partialHeadroom.xdrBoostGain, 1.233, accuracy: 0.005)
 
         // Full 10.8x headroom allows full 2.0x boost
         let ampleHeadroom = LiveDisplayControlBackend.resolvedGammaSettings(

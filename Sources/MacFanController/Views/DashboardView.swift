@@ -99,6 +99,7 @@ public struct DashboardView: View {
         case .cooling: return .blue
         case .batteryPower: return .green
         case .displays: return .purple
+        case .trackpad: return .teal
         case .sensors: return .orange
         case .menuBar: return .indigo
         }
@@ -137,6 +138,11 @@ public struct DashboardView: View {
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .fixedSize()
+                } else if section == .trackpad && viewModel.trackpadManager.settings.isEnabled {
+                    Text("On")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.teal)
                         .fixedSize()
                 } else if section == .sensors && !viewModel.sensors.isEmpty {
                     Text("\(viewModel.sensors.count)")
@@ -220,6 +226,8 @@ public struct DashboardView: View {
             batteryPowerDetailPage
         case .displays:
             DisplaysDetailView(viewModel: viewModel, displayManager: viewModel.displayManager)
+        case .trackpad:
+            TrackpadDashboardView(viewModel: viewModel, trackpadManager: viewModel.trackpadManager)
         case .sensors:
             sensorsDetailPage
         case .menuBar:

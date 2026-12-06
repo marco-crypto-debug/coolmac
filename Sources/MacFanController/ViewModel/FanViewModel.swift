@@ -6,6 +6,7 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
     case cooling
     case batteryPower
     case displays
+    case trackpad
     case sensors
     case menuBar
 
@@ -19,6 +20,8 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
             return "Battery & Power"
         case .displays:
             return "Displays & HiDPI"
+        case .trackpad:
+            return "Trackpad Edges"
         case .sensors:
             return "Thermal Matrix"
         case .menuBar:
@@ -34,6 +37,8 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
             return "bolt.batteryblock.fill"
         case .displays:
             return "display.2"
+        case .trackpad:
+            return "hand.draw.fill"
         case .sensors:
             return "thermometer.medium"
         case .menuBar:
@@ -119,11 +124,13 @@ public final class FanViewModel: @unchecked Sendable {
     private let presetManager: FanPresetManager
     private let writer = PrivilegedSMCWriter.shared
     public let displayManager: DisplayControlManager
+    public let trackpadManager: TrackpadGestureManager
 
     public init(
         autoStartTelemetry: Bool = true,
         presetManager: FanPresetManager = .shared,
-        displayManager: DisplayControlManager? = nil
+        displayManager: DisplayControlManager? = nil,
+        trackpadManager: TrackpadGestureManager? = nil
     ) {
         self.presetManager = presetManager
         if let dm = displayManager {
@@ -133,11 +140,24 @@ public final class FanViewModel: @unchecked Sendable {
         } else {
             self.displayManager = DispatchQueue.main.sync { DisplayControlManager.shared }
         }
+        if let tm = trackpadManager {
+            self.trackpadManager = tm
+        } else if Thread.isMainThread {
+            self.trackpadManager = MainActor.assumeIsolated { TrackpadGestureManager.shared }
+        } else {
+            self.trackpadManager = DispatchQueue.main.sync { TrackpadGestureManager.shared }
+        }
         checkHardware()
         loadPresets()
         setupTerminationObserver()
         if autoStartTelemetry {
             startTelemetry()
+            let tm = self.trackpadManager
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { tm.startIfNeeded() }
+            } else {
+                DispatchQueue.main.async { tm.startIfNeeded() }
+            }
         } else {
             pollTelemetry()
         }
@@ -718,7 +738,10 @@ public final class FanViewModel: @unchecked Sendable {
         stopTelemetry()
         powerService.stopPowerSourceMonitoring()
         if Thread.isMainThread {
-            MainActor.assumeIsolated { displayManager.cleanupOnTermination() }
+            MainActor.assumeIsolated {
+                displayManager.cleanupOnTermination()
+                trackpadManager.stop()
+            }
         }
 
         let didOverrideHardwareFans = lastWrittenState.values.contains(where: { $0.mode == .manual })

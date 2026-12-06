@@ -2508,6 +2508,10 @@ pre,
   grid-column: span 5;
 }
 
+.wb-panel--span12 {
+  grid-column: span 12;
+}
+
 .wb-panel--dark {
   background: var(--bg-anodized);
   border-color: var(--seam-dark);

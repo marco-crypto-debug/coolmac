@@ -272,6 +272,11 @@ public struct MacFanControllerApp: App {
             print("  • [\(name)] ID=\(did) BuiltIn=\(isBuiltin) Mode=\(resText) NativeBright=\(nativeB) DDC=\(hasDDC) MaxEDR=\(String(format: "%.1fx", maxEDR))")
         }
 
+        print("\n=== TRACKPAD EDGE GESTURES VERIFICATION ===")
+        let axTrusted = AXIsProcessTrusted()
+        let trackpadCount = MultitouchTrackpadMonitor.detectConnectedTrackpadCount()
+        print("Accessibility Trusted: \(axTrusted) | Multitouch Trackpads Detected: \(trackpadCount)")
+
         print("\nALL HARDWARE, POWER, DISPLAY & SIMULATION CHECKS PASSED.")
         exit(0)
     }

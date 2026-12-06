@@ -13,6 +13,7 @@ public protocol DisplayControlBackend: AnyObject {
         queryDDC: Bool,
         onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
     ) -> [ManagedDisplayInfo]
+    func onlineDisplayIDs() -> [CGDirectDisplayID]
     func getNativeBrightness(for displayID: CGDirectDisplayID) -> Double?
     func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool
     func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID)
@@ -67,6 +68,7 @@ public extension DisplayControlBackend {
     }
     func disableHiDPIBridge(for physicalID: CGDirectDisplayID) {}
     func activeHiDPIBridgeID(for physicalID: CGDirectDisplayID) -> CGDirectDisplayID? { nil }
+    func onlineDisplayIDs() -> [CGDirectDisplayID] { [] }
     func getNativeBrightness(for displayID: CGDirectDisplayID) -> Double? { nil }
     func gammaTableTopRed(for displayID: CGDirectDisplayID) -> Float? { nil }
 }
@@ -193,6 +195,10 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
         return list
     }
 
+    public func onlineDisplayIDs() -> [CGDirectDisplayID] {
+        modes.onlineDisplayIDs()
+    }
+
     public func getNativeBrightness(for displayID: CGDirectDisplayID) -> Double? {
         ddc.getNativeBrightness(displayID: displayID)
     }
@@ -251,8 +257,18 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
         return false
     }
 
-    /// Clamps `xdrBoostGain` in gamma LUTs so it never exceeds live EDR headroom and never applies `> 1.0`
-    /// while sleeping, on the macOS Lock Screen, or before WindowServer engages EDR headroom.
+    /// Converts linear `NSScreen` EDR headroom (`currentEDRHeadroom`) into the maximum
+    /// non-clipping gamma-encoded `CGSetDisplayTransferByTable` scale factor (`γ ≈ 2.2`),
+    /// reserving a 10% linear ABL safety margin so light greys, subtle UI backgrounds, and
+    /// thin divider lines never clip into pure white even at 100% hardware brightness.
+    public static func highlightSafeEDRHeadroom(_ edrHeadroom: Double) -> Double {
+        guard edrHeadroom.isFinite, edrHeadroom > 1.0 else { return 1.0 }
+        let safeLinearHeadroom = 1.0 + (edrHeadroom - 1.0) * 0.90
+        return pow(safeLinearHeadroom, 1.0 / 2.2)
+    }
+
+    /// Clamps `xdrBoostGain` in gamma LUTs so it stays within highlight-safe live EDR headroom and
+    /// never applies `> 1.0` while sleeping, on the macOS Lock Screen, or before EDR engages.
     public static func resolvedGammaSettings(
         _ settings: DisplayPerScreenSettings,
         isBuiltIn: Bool,
@@ -278,7 +294,12 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
             return stripped
         }
 
-        let maxSafeGain = max(1.0, min(settings.xdrBoostGain, currentEDRHeadroom))
+        // Convert the user's requested linear brightness multiplier (1.0...2.0) into gamma-encoded
+        // LUT space (1.0...1.37) so the LUT stays constant across 0%–90% hardware brightness and
+        // only needs a tiny, imperceptible glide near 100% brightness.
+        let requestedGammaGain = pow(max(1.0, settings.xdrBoostGain), 1.0 / 2.2)
+        let safeCeiling = Self.highlightSafeEDRHeadroom(currentEDRHeadroom)
+        let maxSafeGain = max(1.0, min(requestedGammaGain, safeCeiling))
         guard maxSafeGain > 1.01 else {
             return stripped
         }
@@ -308,18 +329,22 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
         let safeSettings: DisplayPerScreenSettings
         if settings.xdrBoostEnabled {
             let screen = modes.screen(for: displayID)
+            let curEDR = Double(screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1.0)
             let maxEDR = Double(screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0)
+            let isBuiltIn = CGDisplayIsBuiltin(displayID) != 0
             if Self.querySystemScreenLocked() || xdrSvc.isPaused || !xdrSvc.isBoostActive(for: displayID) || maxEDR <= 1.05 {
                 var stripped = settings
                 stripped.xdrBoostEnabled = false
                 safeSettings = stripped
             } else {
-                // DisplayControlManager already gates initial engagement on live `currentEDRHeadroom`
-                // and stabilizes engaged gain across transient EDR dips; here we only enforce
-                // lock/sleep/trigger safety and cap against `maxPotentialEDRHeadroom` so a momentary
-                // `curEDR <= 1.22` dip never slams an active LUT down to 1.0 and flashes the screen.
+                // Enforce highlight-safe live EDR headroom whenever EDR is active so light greys
+                // and subtle UI lines never clip to white at max brightness, while still avoiding
+                // slamming an already-engaged LUT to 1.0 on transient `curEDR <= 1.22` dips.
+                let minActiveThreshold = ((isBuiltIn && maxEDR > 1.35) || maxEDR > 2.0) ? 1.22 : 1.05
+                let effectiveHeadroom = curEDR > minActiveThreshold ? min(curEDR, maxEDR) : maxEDR
+                let safeCeiling = Self.highlightSafeEDRHeadroom(effectiveHeadroom)
                 var clamped = settings
-                let safeGain = max(1.0, min(settings.xdrBoostGain, maxEDR))
+                let safeGain = max(1.0, min(settings.xdrBoostGain, safeCeiling))
                 clamped.xdrBoostIntensity = max(0.0, min(1.0, safeGain - 1.0))
                 safeSettings = clamped
             }
@@ -424,6 +449,7 @@ public final class DisplayControlManager {
     private var lastAppliedLUTGain: [CGDirectDisplayID: Double] = [:]
     private var gammaReadbackClampedToUnity: Set<CGDirectDisplayID> = []
     private var preLockNativeBrightness: [CGDirectDisplayID: (original: Double, appliedGain: Double, didBoost: Bool)] = [:]
+    private var lutRampTimer: Timer?
     private var colorWatchdogTimer: Timer?
     private var isScreenSleeping = false
     public private(set) var isScreenLocked = false
@@ -634,17 +660,29 @@ public final class DisplayControlManager {
         }
 
         screenParamsDebounceItem?.cancel()
+        let performDebouncedUpdate: @MainActor () -> Void = { [weak self] in
+            guard let self, !self.hasCleanedUp else { return }
+            self.screenParamsDebounceItem = nil
+            let liveIDs = self.backend.onlineDisplayIDs()
+            let topologyChanged = !liveIDs.isEmpty && Set(liveIDs) != Set(self.displays.map(\.id))
+            if topologyChanged || self.displays.isEmpty {
+                self.refreshDisplays(queryDDC: false, onlyReapplyIfDrifted: true)
+            } else {
+                // Fast path for brightness keys: skip heavy IOKit DDC & CGDisplayCopyAllDisplayModes
+                // enumeration on the main thread so brightness keys feel as smooth as native macOS.
+                self.reapplyActiveColorAndXDR(onlyIfDrifted: true, animateTransition: true)
+            }
+        }
         let delay = max(0.0, screenParametersDebounceInterval)
         if delay <= 0.001 {
-            refreshDisplays(queryDDC: false, onlyReapplyIfDrifted: true)
+            performDebouncedUpdate()
             return
         }
 
         let item = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, !self.hasCleanedUp else { return }
-                self.screenParamsDebounceItem = nil
-                self.refreshDisplays(queryDDC: false, onlyReapplyIfDrifted: true)
+                guard self != nil else { return }
+                performDebouncedUpdate()
             }
         }
         screenParamsDebounceItem = item
@@ -1459,12 +1497,58 @@ public final class DisplayControlManager {
         }
     }
 
+    private func cancelLUTRamp() {
+        lutRampTimer?.invalidate()
+        lutRampTimer = nil
+    }
+
     @discardableResult
-    private func applyGammaAndTrackReadback(_ effective: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool {
+    private func applyGammaAndTrackReadback(
+        _ effective: DisplayPerScreenSettings,
+        to displayID: CGDirectDisplayID,
+        animateTransition: Bool = false
+    ) -> Bool {
+        let targetGain = effective.softwareBrightness * effective.xdrBoostGain
+        if animateTransition,
+           effective.xdrBoostEnabled,
+           let startGain = lastAppliedLUTGain[displayID],
+           startGain > 1.02,
+           abs(startGain - targetGain) > 0.03 {
+            cancelLUTRamp()
+            let steps = 6
+            var currentStep = 0
+            let baseBrightness = max(0.25, effective.softwareBrightness)
+            let startXDR = startGain / baseBrightness
+            let endXDR = effective.xdrBoostGain
+            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, !self.hasCleanedUp, !self.isScreenSleeping, !self.isScreenLocked else {
+                        self?.cancelLUTRamp()
+                        return
+                    }
+                    currentStep += 1
+                    let frac = min(1.0, Double(currentStep) / Double(steps))
+                    let eased = frac * (2.0 - frac)
+                    let interpXDR = startXDR + (endXDR - startXDR) * eased
+                    var stepSettings = effective
+                    stepSettings.xdrBoostIntensity = max(0.0, min(1.0, interpXDR - 1.0))
+                    if self.backend.applyGamma(stepSettings, to: displayID) {
+                        self.lastAppliedLUTGain[displayID] = stepSettings.softwareBrightness * stepSettings.xdrBoostGain
+                    }
+                    if currentStep >= steps {
+                        self.cancelLUTRamp()
+                    }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            lutRampTimer = timer
+            return true
+        }
+
+        cancelLUTRamp()
         let ok = backend.applyGamma(effective, to: displayID)
         guard ok else { return false }
-        let appliedGain = effective.softwareBrightness * effective.xdrBoostGain
-        lastAppliedLUTGain[displayID] = appliedGain
+        lastAppliedLUTGain[displayID] = targetGain
         if effective.xdrBoostEnabled && effective.xdrBoostGain > 1.05,
            let readback = backend.gammaTableTopRed(for: displayID) {
             if readback <= 1.02 {
@@ -1479,6 +1563,7 @@ public final class DisplayControlManager {
     }
 
     private func suspendXDRForSleepOrLock() {
+        cancelLUTRamp()
         cancelPendingXDRFollowUps()
         latchedXDRGainCap.removeAll()
         engagedXDRGain.removeAll()
@@ -1495,7 +1580,7 @@ public final class DisplayControlManager {
         scheduleXDRFollowUpReapply()
     }
 
-    private func reapplyActiveColorAndXDR(onlyIfDrifted: Bool = false) {
+    private func reapplyActiveColorAndXDR(onlyIfDrifted: Bool = false, animateTransition: Bool = false) {
         guard !hasCleanedUp else { return }
         let liveLocked = backend.isScreenLocked
         if liveLocked != isScreenLocked {
@@ -1609,7 +1694,7 @@ public final class DisplayControlManager {
                 lastAppliedLUTGain.removeAll()
                 backend.restoreAllColorTables()
             } else {
-                let applied = applyGammaAndTrackReadback(effective, to: display.id)
+                let applied = applyGammaAndTrackReadback(effective, to: display.id, animateTransition: animateTransition)
                 if applied && effective.xdrBoostEnabled {
                     restorePreLockNativeBrightness(for: display.id)
                 }
@@ -1703,6 +1788,7 @@ public final class DisplayControlManager {
         hasCleanedUp = true
         screenParamsDebounceItem?.cancel()
         screenParamsDebounceItem = nil
+        cancelLUTRamp()
         restoreAllPreLockNativeBrightness()
         latchedXDRGainCap.removeAll()
         engagedXDRGain.removeAll()

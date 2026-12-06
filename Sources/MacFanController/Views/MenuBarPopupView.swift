@@ -5,6 +5,7 @@ public enum PopoverRoute: Equatable, Sendable {
     case summary
     case batteryDetails
     case displays
+    case trackpad
 }
 
 public struct MenuBarPopupView: View {
@@ -85,6 +86,16 @@ public struct MenuBarPopupView: View {
                     },
                     onOpenDisplayDashboard: {
                         openDashboard(section: .displays)
+                    }
+                )
+            case .trackpad:
+                PopoverTrackpadPage(
+                    trackpadManager: viewModel.trackpadManager,
+                    onBack: {
+                        route = .summary
+                    },
+                    onOpenTrackpadDashboard: {
+                        openDashboard(section: .trackpad)
                     }
                 )
             }
@@ -211,7 +222,71 @@ public struct MenuBarPopupView: View {
             lowPowerModeQuickButton
 
             displaysQuickButton
+
+            trackpadQuickButton
         }
+    }
+
+    private var trackpadQuickButton: some View {
+        let manager = viewModel.trackpadManager
+        let enabled = manager.settings.isEnabled
+        let summaryLabel: String = {
+            if !enabled {
+                return "Edge slides & corner shortcuts (Off)"
+            }
+            if !manager.isAccessibilityTrusted {
+                return "Accessibility permission required"
+            }
+            return manager.settings.swapSides
+                ? "Volume (L) · Brightness (R) · Media"
+                : "Brightness (L) · Volume (R) · Media"
+        }()
+
+        return Button {
+            route = .trackpad
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "hand.draw.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(enabled ? .teal : .secondary)
+
+                VStack(alignment: .leading, spacing: 0.5) {
+                    Text("Trackpad Edges")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(summaryLabel)
+                        .font(.system(size: 10, design: .rounded))
+                        .foregroundStyle(!manager.isAccessibilityTrusted && enabled ? .orange : .secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if enabled {
+                    Text("ON")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.teal)
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 1.5)
+                        .background(Color.teal.opacity(0.16), in: Capsule())
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var displaysQuickButton: some View {
