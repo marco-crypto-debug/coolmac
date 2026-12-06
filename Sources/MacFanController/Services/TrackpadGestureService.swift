@@ -330,22 +330,62 @@ private final class TrackpadHapticActuator: @unchecked Sendable {
     }
 }
 
+private final class SkyLightCursorBridge: @unchecked Sendable {
+    static let shared = SkyLightCursorBridge()
+
+    private typealias ConnectionIDFn = @convention(c) () -> UInt32
+    private typealias SetConnectionPropertyFn = @convention(c) (UInt32, UInt32, CFString, CFTypeRef) -> Int32
+
+    private let lock = NSLock()
+    private var configured = false
+
+    // Allows an LSUIElement background accessory app to freeze the hardware cursor via
+    // CGAssociateMouseAndMouseCursorPosition(0) without being the frontmost app.
+    func enableBackgroundCursorControl() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !configured else { return }
+
+        let path = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
+        guard let handle = dlopen(path, RTLD_LAZY) else { return }
+        let connSym = dlsym(handle, "SLSMainConnectionID") ?? dlsym(handle, "_CGSDefaultConnection")
+        let setSym = dlsym(handle, "SLSSetConnectionProperty") ?? dlsym(handle, "CGSSetConnectionProperty")
+        guard let connSym, let setSym else { return }
+
+        let getConn = unsafeBitCast(connSym, to: ConnectionIDFn.self)
+        let setProp = unsafeBitCast(setSym, to: SetConnectionPropertyFn.self)
+        let cid = getConn()
+        guard cid != 0 else { return }
+
+        _ = setProp(cid, cid, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+        configured = true
+    }
+}
+
 private final class PointerHoldTapBridge: @unchecked Sendable {
     static let shared = PointerHoldTapBridge()
     private let lock = NSLock()
     private var frozen: Bool = false
+    private var anchor: CGPoint? = nil
     private var tap: CFMachPort?
 
-    var isFrozen: Bool {
+    func frozenState() -> (isFrozen: Bool, anchor: CGPoint?) {
         lock.lock()
-        let value = frozen
+        let state = (frozen, anchor)
         lock.unlock()
-        return value
+        return state
     }
 
-    func setFrozen(_ value: Bool) {
+    func setFrozen(_ value: Bool, anchor: CGPoint? = nil) {
         lock.lock()
         frozen = value
+        if value {
+            if let anchor {
+                self.anchor = anchor
+            }
+        } else {
+            self.anchor = nil
+        }
         lock.unlock()
     }
 
@@ -370,8 +410,14 @@ private let pointerHoldEventTapCallback: CGEventTapCallBack = { _, type, event, 
         PointerHoldTapBridge.shared.reenableTap()
         return Unmanaged.passUnretained(event)
     }
-    if type == .mouseMoved && PointerHoldTapBridge.shared.isFrozen {
-        return nil
+    if type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
+        let state = PointerHoldTapBridge.shared.frozenState()
+        if state.isFrozen {
+            if let anchor = state.anchor {
+                CGWarpMouseCursorPosition(anchor)
+            }
+            return nil
+        }
     }
     return Unmanaged.passUnretained(event)
 }
@@ -383,8 +429,18 @@ private final class PointerHoldController: @unchecked Sendable {
     private var eventTap: CFMachPort? = nil
     private var runLoopSource: CFRunLoopSource? = nil
     private var tapRunLoop: CFRunLoop? = nil
+    private var pendingReleaseWorkItem: DispatchWorkItem? = nil
+    private let releaseQueue = DispatchQueue(label: "com.coolmac.trackpad.pointerrelease", qos: .userInteractive)
+
+    var isTapActive: Bool {
+        lock.lock()
+        let active = (eventTap != nil)
+        lock.unlock()
+        return active
+    }
 
     func startTapIfNeeded() {
+        SkyLightCursorBridge.shared.enableBackgroundCursorControl()
         lock.lock()
         if eventTap != nil {
             lock.unlock()
@@ -393,14 +449,25 @@ private final class PointerHoldController: @unchecked Sendable {
         lock.unlock()
 
         let mask = CGEventMask(1 << CGEventType.mouseMoved.rawValue)
-        guard let tap = CGEvent.tapCreate(
+            | CGEventMask(1 << CGEventType.leftMouseDragged.rawValue)
+            | CGEventMask(1 << CGEventType.rightMouseDragged.rawValue)
+            | CGEventMask(1 << CGEventType.otherMouseDragged.rawValue)
+        let tap = CGEvent.tapCreate(
+            tap: .cghidEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: pointerHoldEventTapCallback,
+            userInfo: nil
+        ) ?? CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: mask,
             callback: pointerHoldEventTapCallback,
             userInfo: nil
-        ) else {
+        )
+        guard let tap else {
             return
         }
 
@@ -443,24 +510,79 @@ private final class PointerHoldController: @unchecked Sendable {
         lock.unlock()
     }
 
-    func setHeld(_ shouldHold: Bool, warpToAnchor: Bool = false) {
+    func setHeld(_ shouldHold: Bool, warpToAnchor: Bool = false, releaseGrace: Bool = false) {
+        SkyLightCursorBridge.shared.enableBackgroundCursorControl()
+        if shouldHold && !isTapActive && AXIsProcessTrusted() {
+            startTapIfNeeded()
+        }
         lock.lock()
-        let changed = (isHeld != shouldHold)
-        if changed {
-            isHeld = shouldHold
+        if shouldHold {
+            pendingReleaseWorkItem?.cancel()
+            pendingReleaseWorkItem = nil
+            let changed = !isHeld
+            isHeld = true
+            if anchorPoint == nil {
+                anchorPoint = CGEvent(source: nil)?.location
+            }
+            let anchor = anchorPoint
+            lock.unlock()
+
+            PointerHoldTapBridge.shared.setFrozen(true, anchor: anchor)
+            if changed {
+                CGAssociateMouseAndMouseCursorPosition(0)
+            }
+            if let anchor, (changed || warpToAnchor), let current = CGEvent(source: nil)?.location {
+                if hypot(current.x - anchor.x, current.y - anchor.y) > 0.5 {
+                    CGWarpMouseCursorPosition(anchor)
+                }
+            }
+            return
         }
-        let anchor = anchorPoint
-        if !shouldHold {
+
+        guard isHeld else {
+            pendingReleaseWorkItem?.cancel()
+            pendingReleaseWorkItem = nil
             anchorPoint = nil
+            lock.unlock()
+            PointerHoldTapBridge.shared.setFrozen(false)
+            return
         }
+
+        if releaseGrace {
+            if pendingReleaseWorkItem == nil {
+                let work = DispatchWorkItem { [weak self] in
+                    self?.completeRelease()
+                }
+                pendingReleaseWorkItem = work
+                lock.unlock()
+                releaseQueue.asyncAfter(deadline: .now() + 0.045, execute: work)
+            } else {
+                lock.unlock()
+            }
+            return
+        }
+
+        pendingReleaseWorkItem?.cancel()
+        pendingReleaseWorkItem = nil
+        isHeld = false
+        anchorPoint = nil
         lock.unlock()
 
-        PointerHoldTapBridge.shared.setFrozen(shouldHold)
-        if changed {
-            CGAssociateMouseAndMouseCursorPosition(shouldHold ? 0 : 1)
-        }
-        if shouldHold && warpToAnchor, let anchor {
-            CGWarpMouseCursorPosition(anchor)
+        PointerHoldTapBridge.shared.setFrozen(false)
+        CGAssociateMouseAndMouseCursorPosition(1)
+    }
+
+    private func completeRelease() {
+        lock.lock()
+        let wasHeld = isHeld
+        isHeld = false
+        anchorPoint = nil
+        pendingReleaseWorkItem = nil
+        lock.unlock()
+
+        PointerHoldTapBridge.shared.setFrozen(false)
+        if wasHeld {
+            CGAssociateMouseAndMouseCursorPosition(1)
         }
     }
 
@@ -676,6 +798,7 @@ private struct TrackpadFrameResult {
     let shouldCaptureAnchor: Bool
     let shouldHoldPointer: Bool
     let shouldWarpToAnchor: Bool
+    let shouldUseReleaseGrace: Bool
     let settings: TrackpadGestureSettings
     let activeEdge: TrackpadEdge?
 }
@@ -761,11 +884,19 @@ private final class TrackpadProcessingState: @unchecked Sendable {
             activeEdge = nil
         }
 
+        let shouldUseReleaseGrace: Bool
+        if case .idle = newPhase {
+            shouldUseReleaseGrace = true
+        } else {
+            shouldUseReleaseGrace = false
+        }
+
         return TrackpadFrameResult(
             actions: actions,
             shouldCaptureAnchor: currentSettings.pointerHold && enteredCandidate,
             shouldHoldPointer: shouldHold,
             shouldWarpToAnchor: shouldHold && enteredSliding,
+            shouldUseReleaseGrace: shouldUseReleaseGrace,
             settings: currentSettings,
             activeEdge: activeEdge
         )
@@ -807,6 +938,7 @@ public final class TrackpadGestureManager {
     private let pointerHoldController = PointerHoldController()
     private let processingState: TrackpadProcessingState
     private var highlightClearTask: Task<Void, Never>?
+    private var permissionPollTask: Task<Void, Never>?
 
     public init() {
         let loaded = Self.loadPersistedSettings()
@@ -825,8 +957,34 @@ public final class TrackpadGestureManager {
     public func refreshAccessibilityStatus() {
         isAccessibilityTrusted = AXIsProcessTrusted()
         connectedTrackpadCount = MultitouchTrackpadMonitor.detectConnectedTrackpadCount()
-        if isMonitoringActive && isAccessibilityTrusted && settings.pointerHold {
+        if settings.isEnabled && isAccessibilityTrusted && settings.pointerHold && !pointerHoldController.isTapActive {
             pointerHoldController.startTapIfNeeded()
+        }
+        updatePermissionPolling()
+    }
+
+    private func updatePermissionPolling() {
+        let needsPoll = settings.isEnabled && (!isAccessibilityTrusted || (settings.pointerHold && !pointerHoldController.isTapActive))
+        if needsPoll {
+            guard permissionPollTask == nil else { return }
+            permissionPollTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard let self, !Task.isCancelled else { break }
+                    self.isAccessibilityTrusted = AXIsProcessTrusted()
+                    if self.settings.isEnabled && self.isAccessibilityTrusted && self.settings.pointerHold && !self.pointerHoldController.isTapActive {
+                        self.pointerHoldController.startTapIfNeeded()
+                    }
+                    let done = !self.settings.isEnabled || (self.isAccessibilityTrusted && (!self.settings.pointerHold || self.pointerHoldController.isTapActive))
+                    if done {
+                        self.permissionPollTask = nil
+                        break
+                    }
+                }
+            }
+        } else {
+            permissionPollTask?.cancel()
+            permissionPollTask = nil
         }
     }
 
@@ -848,6 +1006,7 @@ public final class TrackpadGestureManager {
         if settings.pointerHold {
             pointerHoldController.startTapIfNeeded()
         }
+        updatePermissionPolling()
         guard !isMonitoringActive else { return }
 
         executor.prepareHaptics()
@@ -861,7 +1020,11 @@ public final class TrackpadGestureManager {
             if result.shouldCaptureAnchor {
                 hold.captureAnchor()
             }
-            hold.setHeld(result.shouldHoldPointer, warpToAnchor: result.shouldWarpToAnchor)
+            hold.setHeld(
+                result.shouldHoldPointer,
+                warpToAnchor: result.shouldWarpToAnchor,
+                releaseGrace: result.shouldUseReleaseGrace
+            )
             guard !result.actions.isEmpty else { return }
             for action in result.actions {
                 exec.execute(action, hapticStrength: result.settings.hapticStrength)
@@ -878,6 +1041,8 @@ public final class TrackpadGestureManager {
     }
 
     public func stop() {
+        permissionPollTask?.cancel()
+        permissionPollTask = nil
         monitor.stop()
         processingState.reset()
         pointerHoldController.stop()

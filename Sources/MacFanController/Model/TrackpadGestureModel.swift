@@ -181,7 +181,7 @@ public struct TrackpadGestureSettings: Codable, Equatable, Sendable {
         activeArea: TrackpadActiveArea = .full,
         requireModifier: TrackpadRequiredModifier = .none,
         hapticStrength: TrackpadHapticStrength = .medium,
-        edgeWidth: Double = 0.075,
+        edgeWidth: Double = 0.05,
         sensitivity: Double = 1.0,
         topLeftAction: TrackpadCornerAction = .missionControl,
         topRightAction: TrackpadCornerAction = .mute,
@@ -200,7 +200,7 @@ public struct TrackpadGestureSettings: Codable, Equatable, Sendable {
         self.activeArea = activeArea
         self.requireModifier = requireModifier
         self.hapticStrength = hapticStrength
-        self.edgeWidth = min(max(edgeWidth, 0.04), 0.16)
+        self.edgeWidth = min(max(edgeWidth, 0.04), 0.24)
         self.sensitivity = min(max(sensitivity, 0.5), 2.0)
         self.topLeftAction = topLeftAction
         self.topRightAction = topRightAction
@@ -428,9 +428,19 @@ public struct TrackpadGestureEngine: Sendable {
 
             guard dist >= Self.dragThreshold else { return [] }
 
+            let edgeLimit = Float(min(max(settings.edgeWidth, 0.04), 0.24)) + 0.03
+            let stillInEdge: Bool = switch edge {
+            case .left: touch.x <= edgeLimit
+            case .right: touch.x >= 1.0 - edgeLimit
+            case .top: touch.y >= 1.0 - edgeLimit
+            case .bottom: touch.y <= edgeLimit
+            }
+
             let aligned: Bool = switch edge {
-            case .left, .right: abs(dy) >= abs(dx) * 0.7
-            case .top, .bottom: abs(dx) >= abs(dy) * 0.7
+            case .left, .right:
+                (stillInEdge && abs(dy) >= abs(dx) * 0.35) || abs(dy) >= abs(dx) * 0.7
+            case .top, .bottom:
+                (stillInEdge && abs(dx) >= abs(dy) * 0.35) || abs(dx) >= abs(dy) * 0.7
             }
 
             guard aligned,
@@ -631,7 +641,7 @@ public struct TrackpadGestureEngine: Sendable {
     }
 
     private func detectEdge(x: Float, y: Float, settings: TrackpadGestureSettings) -> TrackpadEdge? {
-        let w = Float(min(max(settings.edgeWidth, 0.04), 0.16))
+        let w = Float(min(max(settings.edgeWidth, 0.04), 0.24))
         var candidates: [(TrackpadEdge, Float)] = []
 
         if x <= w, y <= settings.activeArea.maxY, canSlide(edge: .left, settings: settings) {

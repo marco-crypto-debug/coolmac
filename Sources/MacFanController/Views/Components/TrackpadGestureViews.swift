@@ -614,7 +614,7 @@ public struct TrackpadDashboardView: View {
                     subtitle: "How wide each edge strip extends inward from the trackpad border",
                     valueText: "\(Int(round(trackpadManager.settings.edgeWidth * 100)))%",
                     value: $trackpadManager.settings.edgeWidth,
-                    range: 0.04...0.16,
+                    range: 0.04...0.24,
                     sliderSymbol: "arrow.left.and.right"
                 )
                 TrioSettingsDivider()

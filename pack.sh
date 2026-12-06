@@ -41,10 +41,20 @@ printf 'APPL????' > CoolMac.app/Contents/PkgInfo
 cp Resources/AppIcon.icns CoolMac.app/Contents/Resources/AppIcon.ns_tmp && mv CoolMac.app/Contents/Resources/AppIcon.ns_tmp CoolMac.app/Contents/Resources/AppIcon.icns
 chmod +x CoolMac.app/Contents/MacOS/*
 
-echo "=== Signing CoolMac.app ==="
-codesign --force --sign - CoolMac.app/Contents/MacOS/MacFanHelper
-codesign --force --sign - "CoolMac.app/Contents/MacOS/${EXEC_NAME}"
-codesign --force --sign - CoolMac.app
+SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
+if [ -z "$SIGN_IDENTITY" ]; then
+  SIGN_IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 '"Apple Development:' | sed -E 's/.*"([^"]+)".*/\1/' || true)
+fi
+if [ -z "$SIGN_IDENTITY" ]; then
+  SIGN_IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 '"FocusIn Signing' | sed -E 's/.*"([^"]+)".*/\1/' || true)
+fi
+if [ -z "$SIGN_IDENTITY" ]; then
+  SIGN_IDENTITY="-"
+fi
+echo "=== Signing CoolMac.app (Identity: ${SIGN_IDENTITY}) ==="
+codesign --force --sign "${SIGN_IDENTITY}" CoolMac.app/Contents/MacOS/MacFanHelper
+codesign --force --sign "${SIGN_IDENTITY}" "CoolMac.app/Contents/MacOS/${EXEC_NAME}"
+codesign --force --sign "${SIGN_IDENTITY}" CoolMac.app
 codesign --verify --deep --strict --verbose=2 CoolMac.app
 
 echo "=== Creating CoolMac.dmg (Low Power Package) ==="
