@@ -43,14 +43,13 @@ public struct MenuBarPopupView: View {
     }
 
     private var appVersionText: String {
-        let isRecognized = Bundle.main.bundleIdentifier == "com.coolmac.MacFanController" ||
-                           Bundle.main.bundleIdentifier == "com.coolmac.MacFanController.boost"
+        let isRecognized = Bundle.main.bundleIdentifier == "com.coolmac.MacFanController"
         let prefix = "v"
         if isRecognized,
            let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
             return "\(prefix)\(short)"
         }
-        return "\(prefix)1.3.3"
+        return "\(prefix)1.3.4"
     }
 
     private var updater: AutoUpdateService {

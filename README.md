@@ -1,6 +1,6 @@
 # CoolMac (macOS 14.0+ Sonoma & Sequoia)
 
-[![Release](https://img.shields.io/badge/release-v1.3.3-blue.svg)](https://coolmac.pages.dev)
+[![Release](https://img.shields.io/badge/release-v1.3.4-blue.svg)](https://coolmac.pages.dev)
 [![Download](https://img.shields.io/badge/download-CoolMac.dmg-success.svg)](https://coolmac.pages.dev/CoolMac.dmg)
 [![Swift 6](https://img.shields.io/badge/Swift-6.0-orange.svg)](https://swift.org)
 [![Platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)](https://apple.com/macos)

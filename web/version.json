@@ -1,8 +1,8 @@
 {
-  "version": "1.3.3",
-  "build": 12,
-  "publishedAt": "2026-12-06T08:59:26Z",
+  "version": "1.3.4",
+  "build": 13,
+  "publishedAt": "2026-12-06T13:35:01Z",
   "downloadURL": "https://coolmac.pages.dev/CoolMac.dmg",
-  "sha256": "f01e5a123b2bb2dc58b92d7aa3e36792727ac53c5551e10995cea5e193d1feef",
-  "releaseNotes": "CoolMac v1.3.3 (Build 12): Native macOS fan control, AppleSMC power telemetry, and Force Touch Trackpad Edges with native HUD and zero-drift pointer lock."
+  "sha256": "49dd1e7b066826d3b449f29323a6eadbea1e27f9336e761fd3bee3b8959d039f",
+  "releaseNotes": "CoolMac v1.3.4 (Build 13): Native macOS fan control, AppleSMC power telemetry, and Force Touch Trackpad Edges."
 }

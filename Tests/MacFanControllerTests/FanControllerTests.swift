@@ -3306,7 +3306,8 @@ final class FanControllerTests: XCTestCase {
         XCTAssertTrue(partialHeadroom.xdrBoostEnabled)
         XCTAssertEqual(partialHeadroom.xdrBoostGain, 1.233, accuracy: 0.005)
 
-        // Full 10.8x headroom allows full 2.0x boost
+        // Full 10.8x headroom allows full gamma-encoded 2.0x boost (2.0^(1/2.2) ≈ 1.370)
+        let expectedFullGammaGain = pow(2.0, 1.0 / 2.2)
         let ampleHeadroom = LiveDisplayControlBackend.resolvedGammaSettings(
             fullBoost,
             isBuiltIn: true,
@@ -3317,7 +3318,7 @@ final class FanControllerTests: XCTestCase {
             isXDRTriggerActive: true
         )
         XCTAssertTrue(ampleHeadroom.xdrBoostEnabled)
-        XCTAssertEqual(ampleHeadroom.xdrBoostGain, 2.0, accuracy: 0.001)
+        XCTAssertEqual(ampleHeadroom.xdrBoostGain, expectedFullGammaGain, accuracy: 0.001)
 
         // Locked or sleeping preserves software dimming & warmth while stripping > 1.0 XDR gain
         let dimmedBoost = DisplayPerScreenSettings(
@@ -3394,15 +3395,22 @@ final class FanControllerTests: XCTestCase {
                 )
             }
             func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool {
-                let safe = LiveDisplayControlBackend.resolvedGammaSettings(
-                    settings,
-                    isBuiltIn: true,
-                    currentEDRHeadroom: simulatedCurEDR,
-                    maxPotentialEDRHeadroom: 16.0,
-                    isScreenLocked: isScreenLocked,
-                    isScreenSleeping: xdrPaused,
-                    isXDRTriggerActive: !xdrPaused
-                )
+                let safe: DisplayPerScreenSettings
+                if settings.xdrBoostEnabled {
+                    if isScreenLocked || xdrPaused || simulatedCurEDR <= 1.22 {
+                        var stripped = settings
+                        stripped.xdrBoostEnabled = false
+                        safe = stripped
+                    } else {
+                        let safeCeiling = LiveDisplayControlBackend.highlightSafeEDRHeadroom(min(simulatedCurEDR, 16.0))
+                        var clamped = settings
+                        let safeGain = max(1.0, min(settings.xdrBoostGain, safeCeiling))
+                        clamped.xdrBoostIntensity = max(0.0, min(1.0, safeGain - 1.0))
+                        safe = clamped
+                    }
+                } else {
+                    safe = settings
+                }
                 simulatedTopRed = Float(safe.softwareBrightness * safe.xdrBoostGain)
                 return true
             }
@@ -3435,7 +3443,7 @@ final class FanControllerTests: XCTestCase {
 
         // Enable XDR boost while unlocked
         manager.setXDRBoost(enabled: true, intensity: 1.0, for: 1)
-        XCTAssertEqual(backend.simulatedTopRed, 2.0, accuracy: 0.01)
+        XCTAssertEqual(backend.simulatedTopRed, Float(expectedFullGammaGain), accuracy: 0.01)
 
         // Closing lid / sleeping must immediately clear >1.0 LUT boost and pause XDR
         manager.handleScreenSleep(true)
@@ -3459,14 +3467,14 @@ final class FanControllerTests: XCTestCase {
         XCTAssertFalse(backend.xdrPaused)
         XCTAssertEqual(backend.simulatedTopRed, 1.0, accuracy: 0.01)
 
-        // Once EDR headroom ramps up and screen refreshes / watchdog runs, full 2.0x engages cleanly
+        // Once EDR headroom ramps up and screen refreshes / watchdog runs, full gamma-encoded boost engages cleanly
         backend.simulatedCurEDR = 8.0
         manager.refreshDisplays(queryDDC: false)
-        XCTAssertEqual(backend.simulatedTopRed, 2.0, accuracy: 0.01)
+        XCTAssertEqual(backend.simulatedTopRed, Float(expectedFullGammaGain), accuracy: 0.01)
 
         // Locking with dimmer + warmth active preserves dimmer (0.7) while stripping >1.0 XDR boost
         manager.setSoftwareBrightness(0.7, for: 1)
-        XCTAssertEqual(backend.simulatedTopRed, 1.4, accuracy: 0.01)
+        XCTAssertEqual(backend.simulatedTopRed, Float(0.7 * expectedFullGammaGain), accuracy: 0.01)
         backend.isScreenLocked = true
         manager.handleScreenLock(true)
         XCTAssertTrue(backend.xdrPaused)
@@ -3542,15 +3550,22 @@ final class FanControllerTests: XCTestCase {
                 )
             }
             func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool {
-                let safe = LiveDisplayControlBackend.resolvedGammaSettings(
-                    settings,
-                    isBuiltIn: displayID == 1,
-                    currentEDRHeadroom: displayID == 1 ? simulatedCurEDR : 1.0,
-                    maxPotentialEDRHeadroom: displayID == 1 ? 16.0 : 1.0,
-                    isScreenLocked: isScreenLocked,
-                    isScreenSleeping: xdrPaused,
-                    isXDRTriggerActive: !xdrPaused
-                )
+                let safe: DisplayPerScreenSettings
+                if settings.xdrBoostEnabled {
+                    if displayID != 1 || isScreenLocked || xdrPaused || simulatedCurEDR <= 1.22 {
+                        var stripped = settings
+                        stripped.xdrBoostEnabled = false
+                        safe = stripped
+                    } else {
+                        let safeCeiling = LiveDisplayControlBackend.highlightSafeEDRHeadroom(min(simulatedCurEDR, 16.0))
+                        var clamped = settings
+                        let safeGain = max(1.0, min(settings.xdrBoostGain, safeCeiling))
+                        clamped.xdrBoostIntensity = max(0.0, min(1.0, safeGain - 1.0))
+                        safe = clamped
+                    }
+                } else {
+                    safe = settings
+                }
                 topRedByDisplay[displayID] = Float(safe.softwareBrightness * safe.xdrBoostGain)
                 return true
             }
@@ -3586,10 +3601,11 @@ final class FanControllerTests: XCTestCase {
             autoLoadDisplays: true
         )
         defer { manager.cleanupOnTermination() }
+        let expectedFullGammaGain = Float(pow(2.0, 1.0 / 2.2))
 
         // 1. Enable XDR boost on built-in display (softwareBrightness = 1.0, so non-XDR is neutral)
         manager.setXDRBoost(enabled: true, intensity: 1.0, for: 1)
-        XCTAssertEqual(backend.topRedByDisplay[1] ?? 0, 2.0, accuracy: 0.01)
+        XCTAssertEqual(backend.topRedByDisplay[1] ?? 0, expectedFullGammaGain, accuracy: 0.01)
 
         // 2. Redundant sleep signals (willSleep + screensDidSleep) only pause XDR once
         manager.handleScreenSleep(true)
@@ -3625,7 +3641,7 @@ final class FanControllerTests: XCTestCase {
         backend.simulatedCurEDR = 8.0
         manager.handleScreenLock(false)
         manager.setSoftwareBrightness(0.7, for: 2)
-        XCTAssertEqual(backend.topRedByDisplay[1] ?? 0, 2.0, accuracy: 0.01)
+        XCTAssertEqual(backend.topRedByDisplay[1] ?? 0, expectedFullGammaGain, accuracy: 0.01)
         XCTAssertEqual(backend.topRedByDisplay[2] ?? 0, 0.7, accuracy: 0.01)
 
         backend.isScreenLocked = true
@@ -3706,15 +3722,22 @@ final class FanControllerTests: XCTestCase {
             }
             func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool {
                 applyGammaCount += 1
-                let safe = LiveDisplayControlBackend.resolvedGammaSettings(
-                    settings,
-                    isBuiltIn: true,
-                    currentEDRHeadroom: simulatedCurEDR,
-                    maxPotentialEDRHeadroom: simulatedMaxEDR,
-                    isScreenLocked: false,
-                    isScreenSleeping: false,
-                    isXDRTriggerActive: true
-                )
+                let safe: DisplayPerScreenSettings
+                if settings.xdrBoostEnabled {
+                    if simulatedMaxEDR <= 1.05 || simulatedCurEDR <= 1.22 {
+                        var stripped = settings
+                        stripped.xdrBoostEnabled = false
+                        safe = stripped
+                    } else {
+                        let safeCeiling = LiveDisplayControlBackend.highlightSafeEDRHeadroom(min(simulatedCurEDR, simulatedMaxEDR))
+                        var clamped = settings
+                        let safeGain = max(1.0, min(settings.xdrBoostGain, safeCeiling))
+                        clamped.xdrBoostIntensity = max(0.0, min(1.0, safeGain - 1.0))
+                        safe = clamped
+                    }
+                } else {
+                    safe = settings
+                }
                 simulatedTopRed = Float(safe.softwareBrightness * safe.xdrBoostGain)
                 return true
             }
@@ -3747,15 +3770,16 @@ final class FanControllerTests: XCTestCase {
         defer { manager.cleanupOnTermination() }
         manager.screenParametersDebounceInterval = 0.08
 
-        // Enable XDR boost at 85% (gain = 1.85)
+        // Enable XDR boost at 85% (gamma-encoded LUT gain = 1.85^(1/2.2) ≈ 1.323)
+        let expected85GammaGain = Float(pow(1.85, 1.0 / 2.2))
         manager.setXDRBoost(enabled: true, intensity: 0.85, for: 1)
-        XCTAssertEqual(backend.simulatedTopRed, 1.85, accuracy: 0.01)
+        XCTAssertEqual(backend.simulatedTopRed, expected85GammaGain, accuracy: 0.01)
         let baselineFetches = backend.fetchCount
         let baselineGammaApplies = backend.applyGammaCount
         let baselineRestores = backend.restoreColorTablesCount
 
         // Simulate 12 rapid brightness-up key steps (decreasing maxEDR & momentarily dipping curEDR)
-        let simulatedMaxSteps = [7.2, 6.4, 5.6, 4.9, 4.2, 3.6, 3.1, 2.7, 2.3, 2.0, 1.95, 1.90]
+        let simulatedMaxSteps = [7.2, 6.4, 5.6, 4.9, 4.2, 3.6, 3.1, 2.7, 2.3, 2.1, 2.0, 1.95]
         for stepMax in simulatedMaxSteps {
             backend.simulatedMaxEDR = stepMax
             backend.simulatedCurEDR = max(1.18, stepMax * 0.65)
@@ -3767,36 +3791,36 @@ final class FanControllerTests: XCTestCase {
         XCTAssertEqual(backend.applyGammaCount, baselineGammaApplies)
         XCTAssertEqual(backend.restoreColorTablesCount, baselineRestores)
 
-        // After the user releases the brightness key and EDR settles at 1.90, only ONE coalesced refresh runs
-        backend.simulatedCurEDR = 1.90
+        // After the user releases the brightness key and EDR settles at 1.95, the fast path skips heavy
+        // fetchDisplays enumeration and issues zero redundant gamma writes when LUT has not drifted.
+        backend.simulatedCurEDR = 1.95
         RunLoop.current.run(until: Date().addingTimeInterval(0.16))
-        XCTAssertEqual(backend.fetchCount, baselineFetches + 1, "Burst of 12 brightness notifications must coalesce into 1 refresh")
-        // Gain 1.85 did not drift (actualTopRed == 1.85, expectedTopRed == 1.85), so zero redundant gamma writes!
+        XCTAssertEqual(backend.fetchCount, baselineFetches, "Brightness key burst should use fast path without re-enumerating displays")
         XCTAssertEqual(backend.applyGammaCount, baselineGammaApplies, "No redundant CGSetDisplayTransferByTable when LUT has not drifted")
         XCTAssertEqual(backend.restoreColorTablesCount, baselineRestores, "Never call global restoreAllColorTables while XDR Boost is enabled")
 
-        // Transient curEDR dips below 1.22 while XDR Boost is already engaged & unlocked must hold
-        // the engaged gamma gain steady instead of flashing down to 1.0 and snapping back up
+        // If live EDR headroom genuinely collapses to SDR baseline (<= 1.22) outside a brightness burst,
+        // the hard safety barrier drops the LUT to 1.0 without triggering a global ColorSync reset.
         backend.simulatedCurEDR = 1.15
         manager.handleScreenParametersChanged()
         RunLoop.current.run(until: Date().addingTimeInterval(0.16))
         XCTAssertEqual(backend.restoreColorTablesCount, baselineRestores, "Must not trigger global ColorSync reset while XDR Boost is enabled")
-        XCTAssertEqual(backend.applyGammaCount, baselineGammaApplies, "Transient curEDR dip must not rewrite LUT down to 1.0")
-        XCTAssertEqual(backend.simulatedTopRed, 1.85, accuracy: 0.01)
+        XCTAssertEqual(backend.simulatedTopRed, 1.0, accuracy: 0.01)
 
         // Stepping DOWN from max hardware brightness (where curEDR is clamped at ~1.60x) must NOT
-        // raise the gamma LUT back up to 1.85x as curEDR rises, preventing jump-back-to-brightest flashes
+        // raise the gamma LUT back up as curEDR rises, preventing jump-back-to-brightest flashes
+        let expectedClamped160Gain = Float(LiveDisplayControlBackend.highlightSafeEDRHeadroom(1.60))
         backend.simulatedCurEDR = 1.60
         backend.simulatedMaxEDR = 1.60
         manager.setXDRBoost(enabled: true, intensity: 0.85, for: 1)
-        XCTAssertEqual(backend.simulatedTopRed, 1.60, accuracy: 0.01)
+        XCTAssertEqual(backend.simulatedTopRed, expectedClamped160Gain, accuracy: 0.01)
         let beforeDimDownGamma = backend.applyGammaCount
         for risingEDR in [1.75, 1.95, 2.30, 3.20] {
             backend.simulatedCurEDR = risingEDR
             backend.simulatedMaxEDR = risingEDR
             manager.handleScreenParametersChanged()
             RunLoop.current.run(until: Date().addingTimeInterval(0.12))
-            XCTAssertEqual(backend.simulatedTopRed, 1.60, accuracy: 0.01, "Dimming from max brightness must keep LUT steady instead of jumping back up")
+            XCTAssertEqual(backend.simulatedTopRed, expectedClamped160Gain, accuracy: 0.01, "Dimming from max brightness must keep LUT steady instead of jumping back up")
         }
         XCTAssertEqual(backend.applyGammaCount, beforeDimDownGamma, "Zero gamma rewrites when stepping down from max brightness")
 

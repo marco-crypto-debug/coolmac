@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CoolMac — Native macOS Fan Curve, Thermal &amp; Power Telemetry</title>
-  <meta name="description" content="CoolMac (v1.3.3) is a 100% free Swift 6 menu bar fan curve controller, 2,000 → 0 RPM damping slider, Plug-In Auto Mode, and AppleSMC power monitor for macOS 14 Sonoma &amp; Sequoia.">
+  <meta name="description" content="CoolMac (v1.3.4) is a 100% free Swift 6 menu bar fan curve controller, 2,000 → 0 RPM damping slider, Plug-In Auto Mode, and AppleSMC power monitor for macOS 14 Sonoma &amp; Sequoia.">
   <meta name="theme-color" content="#f4f8fc">
   <link rel="preload" href="./fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -93,7 +93,7 @@
             <a class="btn btn-primary btn-lg" href="./CoolMac.dmg" download="CoolMac.dmg">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
               <span data-i18n="hero.ctaDownload">Download CoolMac</span>
-              <span class="btn-tag">v1.3.3 · 2.7 MB</span>
+              <span class="btn-tag">v1.3.4 · 2.7 MB</span>
             </a>
 
             <a class="btn btn-secondary btn-lg" href="#simulator">
@@ -708,7 +708,7 @@
           </div>
         </div>
 
-        <p class="sim-footnote" data-i18n="sim.footnote">Illustrative browser physics modeled on CoolMac v1.3.3's SMCService, PowerBatteryService, FanPreset, and TrioMenuBarIconRenderer.</p>
+        <p class="sim-footnote" data-i18n="sim.footnote">Illustrative browser physics modeled on CoolMac v1.3.4's SMCService, PowerBatteryService, FanPreset, and TrioMenuBarIconRenderer.</p>
       </div>
     </section>
 
@@ -1003,7 +1003,7 @@
             <div class="energy-compare">
               <div class="energy-row">
                 <div class="energy-row-top">
-                  <span data-i18n="cap.energyCoolmac">CoolMac v1.3.3 (Closed Menu Bar)</span>
+                  <span data-i18n="cap.energyCoolmac">CoolMac v1.3.4 (Closed Menu Bar)</span>
                   <span class="tabular">~0.04 W</span>
                 </div>
                 <div class="energy-bar energy-bar--good"><span></span></div>
@@ -1232,12 +1232,12 @@
         <div class="dl-dual-grid">
           <article class="dl-flagship-card">
             <div>
-              <span class="dl-edition-badge is-eco" data-i18n="dl.latestBadge">v1.3.3 (Build 12) · Latest Release</span>
+              <span class="dl-edition-badge is-eco" data-i18n="dl.latestBadge">v1.3.4 (Build 13) · Latest Release</span>
               <div class="dl-app-row">
                 <img src="./assets/app-icon.png?v=4" alt="CoolMac app icon" width="64" height="64">
                 <div class="dl-app-meta">
                   <h3>CoolMac</h3>
-                  <p data-i18n="dl.cardSub">v1.3.3 Stable · macOS 14.0 Sonoma, 15.0 Sequoia &amp; newer</p>
+                  <p data-i18n="dl.cardSub">v1.3.4 Stable · macOS 14.0 Sonoma, 15.0 Sequoia &amp; newer</p>
                 </div>
               </div>
 
@@ -1255,11 +1255,11 @@
               <a class="btn btn-primary btn-lg" href="./CoolMac.dmg" download="CoolMac.dmg">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
                 <span data-i18n="dl.btn">Download CoolMac.dmg</span>
-                <span class="btn-tag">v1.3.3 · 2.7 MB</span>
+                <span class="btn-tag">v1.3.4 · 2.7 MB</span>
               </a>
               <div class="dl-meta-line">
                 <span class="tabular">Bundle ID: com.coolmac.MacFanController</span>
-                <a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" style="color: var(--cyan-bright); text-decoration: none;" data-i18n="dl.githubRelease">GitHub Release v1.3.3 ↗</a>
+                <a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" style="color: var(--cyan-bright); text-decoration: none;" data-i18n="dl.githubRelease">GitHub Release v1.3.4 ↗</a>
               </div>
             </div>
 
@@ -1273,7 +1273,7 @@
               </div>
               <pre class="terminal-body"><code><span class="cmd-comment" data-i18n="dl.termComment1"># Verify downloaded installer</span>
 shasum -a 256 ~/Downloads/CoolMac.dmg
-<span class="cmd-hash">f01e5a123b2bb2dc58b92d7aa3e36792727ac53c5551e10995cea5e193d1feef</span></code></pre>
+<span class="cmd-hash">49dd1e7b066826d3b449f29323a6eadbea1e27f9336e761fd3bee3b8959d039f</span></code></pre>
             </div>
           </article>
         </div>
@@ -1321,7 +1321,7 @@ shasum -a 256 ~/Downloads/CoolMac.dmg
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </button>
             <div class="faq-a" id="faq-p6" role="region" aria-labelledby="faq-b6">
-              <div class="faq-a-inner"><p data-i18n="faq.a6">No. CoolMac v1.3.3 is 100% read-only for battery charging — it never writes SMC charge-inhibit or forced-discharge registers, so macOS Optimized Battery Charging and any external power tools work with zero conflicts. Instead, CoolMac reconciles live AppleSMC battery wattage (<code>B0AV × B0AC</code>) with <code>IOPowerSources</code> and lets you automate fan profiles on AC plug/unplug via Plug-In Auto Mode.</p></div>
+              <div class="faq-a-inner"><p data-i18n="faq.a6">No. CoolMac v1.3.4 is 100% read-only for battery charging — it never writes SMC charge-inhibit or forced-discharge registers, so macOS Optimized Battery Charging and any external power tools work with zero conflicts. Instead, CoolMac reconciles live AppleSMC battery wattage (<code>B0AV × B0AC</code>) with <code>IOPowerSources</code> and lets you automate fan profiles on AC plug/unplug via Plug-In Auto Mode.</p></div>
             </div>
           </div>
 
@@ -1402,8 +1402,8 @@ shasum -a 256 ~/Downloads/CoolMac.dmg
         <div class="footer-col">
           <h3 data-i18n="footer.colContact">Downloads &amp; Code</h3>
           <ul>
-            <li><a href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="footer.dlDmg">Download CoolMac v1.3.3 (DMG)</a></li>
-            <li><a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" data-i18n="footer.ghRelease">GitHub Release v1.3.3</a></li>
+            <li><a href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="footer.dlDmg">Download CoolMac v1.3.4 (DMG)</a></li>
+            <li><a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" data-i18n="footer.ghRelease">GitHub Release v1.3.4</a></li>
             <li><a href="https://instagram.com/marco.tsk_smile" target="_blank" rel="noopener">Instagram (@marco.tsk_smile)</a></li>
           </ul>
         </div>

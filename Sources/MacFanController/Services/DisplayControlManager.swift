@@ -332,17 +332,16 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
             let curEDR = Double(screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1.0)
             let maxEDR = Double(screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0)
             let isBuiltIn = CGDisplayIsBuiltin(displayID) != 0
-            if Self.querySystemScreenLocked() || xdrSvc.isPaused || !xdrSvc.isBoostActive(for: displayID) || maxEDR <= 1.05 {
+            let minActiveThreshold = ((isBuiltIn && maxEDR > 1.35) || maxEDR > 2.0) ? 1.22 : 1.05
+            // Hard safety barrier: NEVER write a > 1.0 gamma LUT when live `curEDR` has collapsed
+            // to SDR baseline (<= 1.22 / 1.0), because applying > 1.0 LUT on a 1.0x SDR panel
+            // washes out the entire screen to blinding all-white.
+            if Self.querySystemScreenLocked() || xdrSvc.isPaused || !xdrSvc.isBoostActive(for: displayID) || maxEDR <= 1.05 || curEDR <= minActiveThreshold {
                 var stripped = settings
                 stripped.xdrBoostEnabled = false
                 safeSettings = stripped
             } else {
-                // Enforce highlight-safe live EDR headroom whenever EDR is active so light greys
-                // and subtle UI lines never clip to white at max brightness, while still avoiding
-                // slamming an already-engaged LUT to 1.0 on transient `curEDR <= 1.22` dips.
-                let minActiveThreshold = ((isBuiltIn && maxEDR > 1.35) || maxEDR > 2.0) ? 1.22 : 1.05
-                let effectiveHeadroom = curEDR > minActiveThreshold ? min(curEDR, maxEDR) : maxEDR
-                let safeCeiling = Self.highlightSafeEDRHeadroom(effectiveHeadroom)
+                let safeCeiling = Self.highlightSafeEDRHeadroom(min(curEDR, maxEDR))
                 var clamped = settings
                 let safeGain = max(1.0, min(settings.xdrBoostGain, safeCeiling))
                 clamped.xdrBoostIntensity = max(0.0, min(1.0, safeGain - 1.0))
@@ -935,16 +934,18 @@ public final class DisplayControlManager {
             return effective
         }
 
-        // Once XDR Boost is actively engaged while awake & unlocked, hold the engaged gamma gain
-        // steady across transient `currentEDRHeadroom <= 1.22` dips during hardware brightness
-        // key presses so the LUT does not flash down to 1.0 and snap back to brightest.
+        // Hold engaged gamma gain ONLY during an active brightness-key burst (< 0.4s).
+        // If live EDR headroom has genuinely collapsed (<= 1.22) outside a brightness-key burst
+        // (e.g., Auto-Brightness, thermal ABL, fullscreen app, or Space switch), immediately release
+        // engagedXDRGain and drop LUT to 1.0 so the screen NEVER washes out to all-white.
         if !effective.xdrBoostEnabled {
-            if let steadyGain = engagedXDRGain[displayID], steadyGain > 1.01 {
+            if isScreenParametersBurstActive, let steadyGain = engagedXDRGain[displayID], steadyGain > 1.01 {
                 var held = effective
                 held.xdrBoostEnabled = true
                 held.xdrBoostIntensity = max(0.0, min(1.0, steadyGain - 1.0))
                 return held
             }
+            engagedXDRGain.removeValue(forKey: displayID)
             return effective
         }
 
