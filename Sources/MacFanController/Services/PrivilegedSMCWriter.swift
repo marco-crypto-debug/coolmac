@@ -6,6 +6,19 @@ public enum PrivilegedWriteMode: String, CaseIterable, Sendable {
     case privilegedHelper = "On-Demand Helper (No Daemon)"
     case unauthorized = "Read-Only (Zero System Permissions)"
     case simulationOnly = "Simulated / Safe Observation"
+
+    public var localizedTitle: String {
+        switch self {
+        case .directRoot:
+            return L("Direct Root (Full Hardware Access)", "直接 Root 權限（完整硬體存取）")
+        case .privilegedHelper:
+            return L("On-Demand Helper (No Daemon)", "隨需輔助工具（無背景常駐）")
+        case .unauthorized:
+            return L("Read-Only (Zero System Permissions)", "唯讀模式（無系統權限）")
+        case .simulationOnly:
+            return L("Simulated / Safe Observation", "模擬／安全觀測模式")
+        }
+    }
 }
 
 public final class PrivilegedSMCWriter: @unchecked Sendable {

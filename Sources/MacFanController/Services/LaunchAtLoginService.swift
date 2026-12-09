@@ -90,13 +90,13 @@ public final class LaunchAtLoginService {
     public var statusDescription: String {
         switch status {
         case .disabled:
-            return "Launch CoolMac automatically in your menu bar when you log in"
+            return L("Launch CoolMac automatically in your menu bar when you log in", "登入時自動在選單列啟動 CoolMac")
         case .enabled:
-            return "CoolMac starts automatically at login"
+            return L("CoolMac starts automatically at login", "CoolMac 已設定於登入時自動啟動")
         case .requiresApproval:
-            return "Waiting for approval in System Settings → General → Login Items"
+            return L("Waiting for approval in System Settings → General → Login Items", "等待在「系統設定 → 一般 → 登入項目」中核准")
         case .enabledViaLaunchAgent:
-            return "CoolMac starts automatically at login (Login LaunchAgent)"
+            return L("CoolMac starts automatically at login (Login LaunchAgent)", "CoolMac 已設定於登入時自動啟動（登入 LaunchAgent）")
         }
     }
 
@@ -167,7 +167,7 @@ public final class LaunchAtLoginService {
 
         if enabled {
             guard backend.isBundledApp else {
-                lastErrorMessage = "Open at Login is available when running from the CoolMac.app bundle."
+                lastErrorMessage = L("Open at Login is available when running from the CoolMac.app bundle.", "「登入時開啟」僅在從 CoolMac.app 執行時可用。")
                 refreshStatus()
                 return false
             }
@@ -188,7 +188,7 @@ public final class LaunchAtLoginService {
                     refreshStatus()
                     return true
                 } catch let fallbackError {
-                    lastErrorMessage = "Unable to enable Open at Login: \(fallbackError.localizedDescription)"
+                    lastErrorMessage = L("Unable to enable Open at Login: \(fallbackError.localizedDescription)", "無法啟用「登入時開啟」：\(fallbackError.localizedDescription)")
                     refreshStatus()
                     return false
                 }
@@ -200,7 +200,7 @@ public final class LaunchAtLoginService {
                 refreshStatus()
                 return true
             } catch let fallbackError {
-                lastErrorMessage = "Unable to enable Open at Login: \(fallbackError.localizedDescription)"
+                lastErrorMessage = L("Unable to enable Open at Login: \(fallbackError.localizedDescription)", "無法啟用「登入時開啟」：\(fallbackError.localizedDescription)")
                 refreshStatus()
                 return false
             }
@@ -225,7 +225,7 @@ public final class LaunchAtLoginService {
             }
 
             if let unregisterError {
-                lastErrorMessage = "Unable to disable Open at Login: \(unregisterError.localizedDescription)"
+                lastErrorMessage = L("Unable to disable Open at Login: \(unregisterError.localizedDescription)", "無法停用「登入時開啟」：\(unregisterError.localizedDescription)")
             }
             return false
         }

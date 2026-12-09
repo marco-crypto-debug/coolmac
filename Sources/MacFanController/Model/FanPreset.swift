@@ -7,6 +7,21 @@ public enum BuiltinPresetType: String, Codable, CaseIterable, Sendable {
     case turbo = "Turbo"
     case max = "Max (Full Blast)"
 
+    public var localizedTitle: String {
+        switch self {
+        case .auto:
+            return L("Auto (System)", "自動（系統）")
+        case .silent:
+            return L("Silent", "靜音")
+        case .balanced:
+            return L("Balanced", "平衡")
+        case .turbo:
+            return L("Turbo", "強效")
+        case .max:
+            return L("Max (Full Blast)", "全速")
+        }
+    }
+
     public var iconName: String {
         switch self {
         case .auto:
@@ -25,15 +40,15 @@ public enum BuiltinPresetType: String, Codable, CaseIterable, Sendable {
     public var subtitle: String {
         switch self {
         case .auto:
-            return "Apple Native SMC Thermal Control"
+            return L("Apple Native SMC Thermal Control", "Apple 原生 SMC 溫控")
         case .silent:
-            return "Fan stop <50°C, quiet min RPM up to 85°C"
+            return L("Fan stop <50°C, quiet min RPM up to 85°C", "低於 50°C 停轉，85°C 以下維持靜音最低轉速")
         case .balanced:
-            return "Proactive ramp 35°C–70°C (20%–100%, full speed at 70°C)"
+            return L("Proactive ramp 35°C–70°C (20%–100%, full speed at 70°C)", "35°C–70°C 主動升速（20%–100%，70°C 達全速）")
         case .turbo:
-            return "Aggressive cooling ramp 35°C–60°C (40%–100%)"
+            return L("Aggressive cooling ramp 35°C–60°C (40%–100%)", "35°C–60°C 積極散熱曲線（40%–100%）")
         case .max:
-            return "100% Duty cycle (Hardware Max)"
+            return L("100% Duty cycle (Hardware Max)", "100% 全速運轉（硬體上限）")
         }
     }
 }
@@ -68,6 +83,17 @@ public enum TargetSensorBinding: String, Codable, CaseIterable, Sendable {
     case cpuAverage = "CPU Average"
     case gpuPeak = "GPU Peak"
     case ane = "Neural Engine (ANE)"
+
+    public var localizedTitle: String {
+        switch self {
+        case .cpuAverage:
+            return L("CPU Average", "CPU 平均溫度")
+        case .gpuPeak:
+            return L("GPU Peak", "GPU 峰值溫度")
+        case .ane:
+            return L("Neural Engine (ANE)", "神經網路引擎 (ANE)")
+        }
+    }
 
     public var iconName: String {
         switch self {
@@ -141,11 +167,11 @@ public enum ActivePresetSelection: Codable, Sendable, Equatable, Hashable {
     public var title: String {
         switch self {
         case .builtin(let type):
-            return type.rawValue
+            return type.localizedTitle
         case .custom:
-            return "Custom Curve"
+            return L("Custom Curve", "自訂曲線")
         case .manualFixed:
-            return "Manual RPM"
+            return L("Manual RPM", "手動轉速")
         }
     }
 }

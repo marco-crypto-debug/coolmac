@@ -111,8 +111,10 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
             let mirrorMaster: CGDirectDisplayID? = (mirrorRaw != kCGNullDirectDisplay && mirrorRaw != id) ? mirrorRaw : nil
 
             let screen = modes.screen(for: id)
-            let name = screen?.localizedName
+            let stableName = screen?.localizedName
                 ?? (isBuiltIn ? "Built-in Display" : (isVirtual ? "Virtual Display" : "External Display \(id)"))
+            let name = screen?.localizedName
+                ?? (isBuiltIn ? L("Built-in Display", "內建顯示器") : (isVirtual ? L("Virtual Display", "虛擬顯示器") : L("External Display \(id)", "外接顯示器 \(id)")))
             let vendor = CGDisplayVendorNumber(id)
             let model = CGDisplayModelNumber(id)
             let serial = CGDisplaySerialNumber(id)
@@ -145,7 +147,7 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
             let maxEDR = Double(screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0)
             let supportsXDR = maxEDR > 1.05
 
-            let sig = "\(vendor)-\(model)-\(serial)-\(name)"
+            let sig = "\(vendor)-\(model)-\(serial)-\(stableName)"
             let saved = savedSettings[sig] ?? DisplayPerScreenSettings()
             let resOptions = modes.allResolutionOptions(for: id)
 
@@ -669,7 +671,7 @@ public final class DisplayControlManager {
             } else {
                 // Fast path for brightness keys: skip heavy IOKit DDC & CGDisplayCopyAllDisplayModes
                 // enumeration on the main thread so brightness keys feel as smooth as native macOS.
-                self.reapplyActiveColorAndXDR(onlyIfDrifted: true, animateTransition: true)
+                self.reapplyActiveColorAndXDR(onlyIfDrifted: true, animateTransition: true, allowBurstHold: false)
             }
         }
         let delay = max(0.0, screenParametersDebounceInterval)
@@ -927,7 +929,8 @@ public final class DisplayControlManager {
     private func applyLatchedXDRCap(
         _ effective: DisplayPerScreenSettings,
         rawSettings: DisplayPerScreenSettings,
-        for displayID: CGDirectDisplayID
+        for displayID: CGDirectDisplayID,
+        allowBurstHold: Bool = true
     ) -> DisplayPerScreenSettings {
         guard rawSettings.xdrBoostEnabled else {
             engagedXDRGain.removeValue(forKey: displayID)
@@ -939,7 +942,7 @@ public final class DisplayControlManager {
         // (e.g., Auto-Brightness, thermal ABL, fullscreen app, or Space switch), immediately release
         // engagedXDRGain and drop LUT to 1.0 so the screen NEVER washes out to all-white.
         if !effective.xdrBoostEnabled {
-            if isScreenParametersBurstActive, let steadyGain = engagedXDRGain[displayID], steadyGain > 1.01 {
+            if allowBurstHold && isScreenParametersBurstActive, let steadyGain = engagedXDRGain[displayID], steadyGain > 1.01 {
                 var held = effective
                 held.xdrBoostEnabled = true
                 held.xdrBoostIntensity = max(0.0, min(1.0, steadyGain - 1.0))
@@ -965,7 +968,7 @@ public final class DisplayControlManager {
         return result
     }
 
-    private func resolvedEffectiveSettings(for display: ManagedDisplayInfo, rawSettings: DisplayPerScreenSettings) -> DisplayPerScreenSettings {
+    private func resolvedEffectiveSettings(for display: ManagedDisplayInfo, rawSettings: DisplayPerScreenSettings, allowBurstHold: Bool = true) -> DisplayPerScreenSettings {
         if isScreenSleeping || isScreenLocked || backend.isScreenLocked {
             engagedXDRGain.removeValue(forKey: display.id)
             var nonXDR = rawSettings
@@ -973,7 +976,7 @@ public final class DisplayControlManager {
             return nonXDR
         }
         let live = backend.effectiveGammaSettings(rawSettings, for: display)
-        return applyLatchedXDRCap(live, rawSettings: rawSettings, for: display.id)
+        return applyLatchedXDRCap(live, rawSettings: rawSettings, for: display.id, allowBurstHold: allowBurstHold)
     }
 
     private func allDisplaysEffectivelyNeutral() -> Bool {
@@ -1031,10 +1034,11 @@ public final class DisplayControlManager {
         }
         let ok = backend.applyMode(mode, to: displayID)
         if ok {
-            lastStatusMessage = "Switched display to \(mode.resolutionLabel) @ \(mode.refreshRateLabel)\(mode.isHiDPI ? " (HiDPI)" : "")"
+            let hidpiTag = mode.isHiDPI ? " (HiDPI)" : ""
+            lastStatusMessage = L("Switched display to \(mode.resolutionLabel) @ \(mode.refreshRateLabel)\(hidpiTag)", "已將顯示器切換至 \(mode.resolutionLabel) @ \(mode.refreshRateLabel)\(hidpiTag)")
             refreshDisplays(queryDDC: false)
         } else {
-            lastStatusMessage = "Could not switch display mode to \(mode.resolutionLabel)"
+            lastStatusMessage = L("Could not switch display mode to \(mode.resolutionLabel)", "無法將顯示模式切換至 \(mode.resolutionLabel)")
         }
         return ok
     }
@@ -1081,7 +1085,7 @@ public final class DisplayControlManager {
             refreshRate: safeHz,
             name: display.name
         ) else {
-            lastStatusMessage = "Could not enable HiDPI mode on \(display.name)"
+            lastStatusMessage = L("Could not enable HiDPI mode on \(display.name)", "無法在 \(display.name) 上啟用 HiDPI 模式")
             return false
         }
 
@@ -1089,11 +1093,11 @@ public final class DisplayControlManager {
         let mirrorOK = alreadyMirroredToBridge || backend.setMirroring(displayID: physicalID, masterID: bridgeID)
         if mirrorOK {
             _ = backend.enforceHiDPIBridgeMode(for: physicalID, width: width, height: height, refreshRate: safeHz)
-            lastStatusMessage = "Switched \(display.name) to \(width) × \(height) @ \(Int(round(safeHz))) Hz (HiDPI)"
+            lastStatusMessage = L("Switched \(display.name) to \(width) × \(height) @ \(Int(round(safeHz))) Hz (HiDPI)", "已將 \(display.name) 切換至 \(width) × \(height) @ \(Int(round(safeHz))) Hz (HiDPI)")
             refreshDisplays(queryDDC: false)
         } else {
             backend.disableHiDPIBridge(for: physicalID)
-            lastStatusMessage = "Could not mirror \(display.name) onto HiDPI bridge"
+            lastStatusMessage = L("Could not mirror \(display.name) onto HiDPI bridge", "無法將 \(display.name) 鏡像至 HiDPI 橋接顯示器")
             refreshDisplays(queryDDC: false)
         }
         return mirrorOK
@@ -1170,10 +1174,10 @@ public final class DisplayControlManager {
     public func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool {
         let ok = backend.setMainDisplay(displayID)
         if ok {
-            lastStatusMessage = "Updated primary main display"
+            lastStatusMessage = L("Updated primary main display", "已更新主顯示器")
             refreshDisplays(queryDDC: false)
         } else {
-            lastStatusMessage = "Could not set primary main display"
+            lastStatusMessage = L("Could not set primary main display", "無法設定主顯示器")
         }
         return ok
     }
@@ -1191,10 +1195,10 @@ public final class DisplayControlManager {
                 }
                 if changed { persistVirtualPresets() }
             }
-            lastStatusMessage = masterID == nil ? "Extended display desktop" : "Enabled display mirroring"
+            lastStatusMessage = masterID == nil ? L("Extended display desktop", "已切換為延伸顯示器桌面") : L("Enabled display mirroring", "已啟用顯示器鏡像")
             refreshDisplays(queryDDC: false)
         } else {
-            lastStatusMessage = "Could not update display mirroring configuration"
+            lastStatusMessage = L("Could not update display mirroring configuration", "無法更新顯示器鏡像設定")
         }
         return ok
     }
@@ -1211,14 +1215,14 @@ public final class DisplayControlManager {
         let nextEnabled = !virtualPresets[idx].isEnabled
         if nextEnabled {
             guard let createdID = backend.enableVirtualDisplay(virtualPresets[idx]) else {
-                lastStatusMessage = "Virtual display creation is unavailable on this system"
+                lastStatusMessage = L("Virtual display creation is unavailable on this system", "此系統不支援建立虛擬顯示器")
                 return false
             }
             virtualPresets[idx].isEnabled = true
             persistVirtualPresets()
             refreshDisplays(queryDDC: false)
             selectedDisplayID = createdID
-            lastStatusMessage = "Connected virtual display “\(virtualPresets[idx].name)”"
+            lastStatusMessage = L("Connected virtual display “\(virtualPresets[idx].name)”", "已連接虛擬顯示器「\(virtualPresets[idx].name)」")
             return true
         } else {
             backend.disableVirtualDisplay(presetID: presetID)
@@ -1226,7 +1230,7 @@ public final class DisplayControlManager {
             virtualPresets[idx].mirrorSourceDisplayID = nil
             persistVirtualPresets()
             refreshDisplays(queryDDC: false)
-            lastStatusMessage = "Disconnected virtual display “\(virtualPresets[idx].name)”"
+            lastStatusMessage = L("Disconnected virtual display “\(virtualPresets[idx].name)”", "已中斷虛擬顯示器「\(virtualPresets[idx].name)」")
             return true
         }
     }
@@ -1277,7 +1281,7 @@ public final class DisplayControlManager {
             virtualDisplayID = createdID
             didCreateVirtual = true
         } else {
-            lastStatusMessage = "Virtual display creation is unavailable on this system"
+            lastStatusMessage = L("Virtual display creation is unavailable on this system", "此系統不支援建立虛擬顯示器")
             return false
         }
 
@@ -1309,14 +1313,14 @@ public final class DisplayControlManager {
                 }
             }
             let activeHzText = matchedHz > 24.0 ? " @ \(Int(round(matchedHz))) Hz" : ""
-            lastStatusMessage = "Mirrored physical monitor onto virtual HiDPI screen\(activeHzText)"
+            lastStatusMessage = L("Mirrored physical monitor onto virtual HiDPI screen\(activeHzText)", "已將實體顯示器鏡像至虛擬 HiDPI 螢幕\(activeHzText)")
         } else {
             if didCreateVirtual {
                 persistVirtualPresets()
                 refreshDisplays(queryDDC: false)
-                lastStatusMessage = "Connected virtual display “\(virtualPresets[idx].name)”, but mirroring failed"
+                lastStatusMessage = L("Connected virtual display “\(virtualPresets[idx].name)”, but mirroring failed", "已連接虛擬顯示器「\(virtualPresets[idx].name)」，但鏡像失敗")
             } else {
-                lastStatusMessage = "Could not update display mirroring configuration"
+                lastStatusMessage = L("Could not update display mirroring configuration", "無法更新顯示器鏡像設定")
             }
         }
         return ok
@@ -1325,7 +1329,7 @@ public final class DisplayControlManager {
     public func addCustomVirtualDisplay(name: String, width: Int, height: Int, hiDPI: Bool, refreshRate: Double = 60.0) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let config = VirtualDisplayPresetConfig(
-            name: trimmed.isEmpty ? "Virtual \(width)×\(height)" : trimmed,
+            name: trimmed.isEmpty ? L("Virtual \(width)×\(height)", "虛擬 \(width)×\(height)") : trimmed,
             width: width,
             height: height,
             refreshRate: refreshRate,
@@ -1355,7 +1359,7 @@ public final class DisplayControlManager {
                     }
                 }
                 refreshDisplays(queryDDC: false)
-                lastStatusMessage = "Updated “\(virtualPresets[idx].name)” to \(Int(round(clampedHz))) Hz"
+                lastStatusMessage = L("Updated “\(virtualPresets[idx].name)” to \(Int(round(clampedHz))) Hz", "已將「\(virtualPresets[idx].name)」更新為 \(Int(round(clampedHz))) Hz")
             }
         }
     }
@@ -1581,7 +1585,7 @@ public final class DisplayControlManager {
         scheduleXDRFollowUpReapply()
     }
 
-    private func reapplyActiveColorAndXDR(onlyIfDrifted: Bool = false, animateTransition: Bool = false) {
+    private func reapplyActiveColorAndXDR(onlyIfDrifted: Bool = false, animateTransition: Bool = false, allowBurstHold: Bool = true) {
         guard !hasCleanedUp else { return }
         let liveLocked = backend.isScreenLocked
         if liveLocked != isScreenLocked {
@@ -1665,7 +1669,7 @@ public final class DisplayControlManager {
                 backend.setXDRBoost(enabled: true, intensity: display.xdrBoostIntensity, for: display.id)
             }
 
-            let effective = resolvedEffectiveSettings(for: display, rawSettings: settings)
+            let effective = resolvedEffectiveSettings(for: display, rawSettings: settings, allowBurstHold: allowBurstHold)
             let firstApply = appliedColorOnDiscoveryKeys.insert(display.persistenceKey).inserted
             if onlyIfDrifted && !firstApply {
                 let expectedTopRed = Float(effective.softwareBrightness * effective.xdrBoostGain)

@@ -43,7 +43,8 @@ public enum DisplayInputSource: UInt16, Codable, CaseIterable, Identifiable, Sen
         if let known = DisplayInputSource(rawValue: rawValue) {
             return known.title
         }
-        return String(format: "Input (0x%02X)", rawValue)
+        let hex = String(format: "0x%02X", rawValue)
+        return L("Input (\(hex))", "輸入源 (\(hex))")
     }
 }
 
@@ -447,9 +448,9 @@ public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
     }
 
     public var kindBadgeText: String {
-        if isVirtual { return "Virtual" }
-        if isBuiltIn { return "Built-in" }
-        return supportsDDC ? "External · DDC" : "External"
+        if isVirtual { return L("Virtual", "虛擬") }
+        if isBuiltIn { return L("Built-in", "內建") }
+        return supportsDDC ? L("External · DDC", "外接 · DDC") : L("External", "外接")
     }
 
     public var activeResolutionSummary: String {

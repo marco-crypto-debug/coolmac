@@ -314,11 +314,11 @@ public final class FanViewModel: @unchecked Sendable {
     public func displayTitle(for selection: ActivePresetSelection) -> String {
         switch selection {
         case .builtin(let preset):
-            return preset.rawValue
+            return preset.localizedTitle
         case .custom(let id):
-            return customPresets.first(where: { $0.id == id })?.name ?? "Custom Curve"
+            return customPresets.first(where: { $0.id == id })?.name ?? L("Custom Curve", "自訂曲線")
         case .manualFixed:
-            return "Manual RPM"
+            return L("Manual RPM", "手動轉速")
         }
     }
 
@@ -974,7 +974,7 @@ public final class FanViewModel: @unchecked Sendable {
             let isAllHighSpeed = !fans.isEmpty && fans.allSatisfy { $0.percentage >= 0.85 }
             if !isAuto && !isMaxActive && !isAllHighSpeed {
                 self.isSafetyTripped = true
-                self.safetyMessage = "Thermal Watchdog: CPU hit \(String(format: "%.1f", cpuTemperature))°C! Restoring Auto cooling."
+                self.safetyMessage = L("Thermal Watchdog: CPU hit \(String(format: "%.1f", cpuTemperature))°C! Restoring Auto cooling.", "過熱保護觸發：CPU 溫度達 \(String(format: "%.1f", cpuTemperature))°C！已恢復系統自動散熱。")
                 selectPreset(.builtin(.auto))
             }
         } else if cpuTemperature < 88.0 && isSafetyTripped {
@@ -1282,7 +1282,7 @@ public final class FanViewModel: @unchecked Sendable {
                 self.isAuthorized = false
                 self.privilegeStatus = .unauthorized
                 self.sudoFallbackConfirmedUnavailable = true
-                self.lastErrorMessage = "Fan control requires administrator privileges. Click 'Authorize Fan Control' to enable."
+                self.lastErrorMessage = L("Fan control requires administrator privileges. Click 'Authorize Fan Control' to enable.", "風扇控制需要管理員權限，請點擊「授權風扇控制」以啟用。")
             default:
                 self.lastErrorMessage = smcErr.localizedDescription
             }
@@ -1292,7 +1292,7 @@ public final class FanViewModel: @unchecked Sendable {
                 self.isAuthorized = false
                 self.privilegeStatus = .unauthorized
                 self.sudoFallbackConfirmedUnavailable = true
-                self.lastErrorMessage = "Fan control requires administrator privileges. Click 'Authorize Fan Control' to enable."
+                self.lastErrorMessage = L("Fan control requires administrator privileges. Click 'Authorize Fan Control' to enable.", "風扇控制需要管理員權限，請點擊「授權風扇控制」以啟用。")
             } else {
                 self.lastErrorMessage = str
             }

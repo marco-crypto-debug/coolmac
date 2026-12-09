@@ -55,10 +55,10 @@ public struct DisplaysDetailView: View {
     private var headerRow: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Displays & HiDPI")
+                Text(L("Displays & HiDPI", "顯示器與 HiDPI"))
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.primary)
-                Text("Native & DDC/CI brightness, XDR headroom boost, HiDPI scaling, and virtual screens")
+                Text(L("Native & DDC/CI brightness, XDR headroom boost, HiDPI scaling, and virtual screens", "原生與 DDC/CI 亮度、XDR 亮度增強、HiDPI 縮放與虛擬螢幕"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -70,7 +70,7 @@ public struct DisplaysDetailView: View {
                     Image(systemName: "bolt.fill")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.orange)
-                    Text("Backlight \(PowerFormatters.watts(dispWatts))")
+                    Text(L("Backlight \(PowerFormatters.watts(dispWatts))", "背光 \(PowerFormatters.watts(dispWatts))"))
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -83,7 +83,7 @@ public struct DisplaysDetailView: View {
             Button {
                 displayManager.refreshDisplays(queryDDC: true, onlyReapplyIfDrifted: true)
             } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
+                Label(L("Refresh", "重新整理"), systemImage: "arrow.clockwise")
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.bordered)
@@ -123,9 +123,9 @@ public struct DisplaysDetailView: View {
             Image(systemName: "display.trianglebadge.exclamationmark")
                 .font(.system(size: 24))
                 .foregroundStyle(.secondary)
-            Text("No Active Displays Detected")
+            Text(L("No Active Displays Detected", "未偵測到作用中的顯示器"))
                 .font(.system(size: 14, weight: .semibold))
-            Text("Click Refresh or connect a virtual display below.")
+            Text(L("Click Refresh or connect a virtual display below.", "請點擊「重新整理」或在下方連接虛擬顯示器。"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
@@ -173,7 +173,7 @@ public struct DisplaysDetailView: View {
                 Spacer(minLength: 6)
 
                 if display.isMain {
-                    Text("Main")
+                    Text(L("Main", "主顯示器"))
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .foregroundStyle(.blue)
                         .padding(.horizontal, 6)
@@ -200,7 +200,7 @@ public struct DisplaysDetailView: View {
                 }
 
                 if display.supportsXDRBoost {
-                    Text(display.xdrBoostEnabled ? "XDR Boost" : "XDR")
+                    Text(display.xdrBoostEnabled ? L("XDR Boost", "XDR 增強") : "XDR")
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .foregroundStyle(display.xdrBoostEnabled ? .orange : .secondary)
                         .padding(.horizontal, 5.5)
@@ -236,12 +236,12 @@ public struct DisplaysDetailView: View {
 
     private func brightnessAndColorGroup(for display: ManagedDisplayInfo) -> some View {
         TrioSettingsGroup(
-            "Brightness, DDC/CI & XDR Boost — \(display.name)",
+            L("Brightness, DDC/CI & XDR Boost — \(display.name)", "亮度、DDC/CI 與 XDR 增強 — \(display.name)"),
             footnote: display.supportsDDC
-                ? "Controls external monitor hardware registers directly over Apple Silicon I2C (IOAVService DDC/CI) with zero background polling."
+                ? L("Controls external monitor hardware registers directly over Apple Silicon I2C (IOAVService DDC/CI) with zero background polling.", "透過 Apple Silicon I2C (IOAVService DDC/CI) 直接控制外接螢幕硬體暫存器，無需背景輪詢。")
                 : (display.supportsNativeBrightness
-                    ? "Uses macOS DisplayServices native backlight control and Metal EDR headroom for XDR displays."
-                    : "Adjusts per-display color lookup tables via CoreGraphics gamma curves.")
+                    ? L("Uses macOS DisplayServices native backlight control and Metal EDR headroom for XDR displays.", "使用 macOS DisplayServices 原生背光控制與 XDR 顯示器的 Metal EDR 動態餘裕。")
+                    : L("Adjusts per-display color lookup tables via CoreGraphics gamma curves.", "透過 CoreGraphics Gamma 曲線調整各顯示器色彩對照表。"))
         ) {
             VStack(spacing: 0) {
                 if display.supportsNativeBrightness {
@@ -249,8 +249,8 @@ public struct DisplaysDetailView: View {
                     sliderSettingRow(
                         symbol: "sun.max.fill",
                         tint: .orange,
-                        title: "Display Brightness",
-                        subtitle: "Native Apple backlight level",
+                        title: L("Display Brightness", "顯示器亮度"),
+                        subtitle: L("Native Apple backlight level", "Apple 原生背光亮度"),
                         valueText: "\(Int(round(brightVal * 100)))%",
                         value: Binding<Double>(
                             get: { display.nativeBrightness ?? 0.75 },
@@ -267,9 +267,9 @@ public struct DisplaysDetailView: View {
                     sliderSettingRow(
                         symbol: "sun.max.fill",
                         tint: .orange,
-                        title: "DDC Hardware Brightness",
-                        subtitle: "VCP 0x10 Luminance over video cable",
-                        valueText: display.ddcBrightness.map { "\($0)%" } ?? "Reading…",
+                        title: L("DDC Hardware Brightness", "DDC 硬體亮度"),
+                        subtitle: L("VCP 0x10 Luminance over video cable", "透過視訊線控制 VCP 0x10 亮度"),
+                        valueText: display.ddcBrightness.map { "\($0)%" } ?? L("Reading…", "讀取中…"),
                         value: Binding<Double>(
                             get: { ddcB },
                             set: { displayManager.setDDCBrightness(Int(round($0)), for: display.id) }
@@ -283,8 +283,8 @@ public struct DisplaysDetailView: View {
                     sliderSettingRow(
                         symbol: "circle.lefthalf.filled",
                         tint: .blue,
-                        title: "DDC Hardware Contrast",
-                        subtitle: "VCP 0x12 Panel Contrast",
+                        title: L("DDC Hardware Contrast", "DDC 硬體對比"),
+                        subtitle: L("VCP 0x12 Panel Contrast", "VCP 0x12 面板對比度"),
                         valueText: display.ddcContrast.map { "\($0)%" } ?? "—",
                         value: Binding<Double>(
                             get: { ddcC },
@@ -307,8 +307,8 @@ public struct DisplaysDetailView: View {
                 sliderSettingRow(
                     symbol: "moon.stars.fill",
                     tint: .indigo,
-                    title: "Software Dimmer",
-                    subtitle: "PWM-free CoreGraphics luminance scaling below hardware minimum",
+                    title: L("Software Dimmer", "軟體調光"),
+                    subtitle: L("PWM-free CoreGraphics luminance scaling below hardware minimum", "無 PWM 閃爍的 CoreGraphics 亮度縮放，可低於硬體最低亮度"),
                     valueText: "\(Int(round(display.softwareBrightness * 100)))%",
                     value: Binding<Double>(
                         get: { display.softwareBrightness },
@@ -323,9 +323,9 @@ public struct DisplaysDetailView: View {
                 sliderSettingRow(
                     symbol: "flame.fill",
                     tint: .orange,
-                    title: "Warmth / Blue-Light Filter",
-                    subtitle: "Shifts white point warmer (~6500K → ~2700K) for night comfort",
-                    valueText: display.colorWarmth <= 0.01 ? "Neutral" : "\(Int(round(display.colorWarmth * 100)))%",
+                    title: L("Warmth / Blue-Light Filter", "色溫／抗藍光濾鏡"),
+                    subtitle: L("Shifts white point warmer (~6500K → ~2700K) for night comfort", "將白點調暖（約 6500K → 2700K）以提升夜間觀看舒適度"),
+                    valueText: display.colorWarmth <= 0.01 ? L("Neutral", "中性") : "\(Int(round(display.colorWarmth * 100)))%",
                     value: Binding<Double>(
                         get: { display.colorWarmth },
                         set: { displayManager.setColorWarmth($0, for: display.id) }
@@ -341,7 +341,7 @@ public struct DisplaysDetailView: View {
                         Button {
                             displayManager.resetColorAdjustments(for: display.id)
                         } label: {
-                            Label("Reset Color & Boost to Default", systemImage: "arrow.counterclockwise")
+                            Label(L("Reset Color & Boost to Default", "重設色彩與增強至預設值"), systemImage: "arrow.counterclockwise")
                                 .font(.system(size: 11.5, weight: .medium))
                         }
                         .buttonStyle(.bordered)
@@ -412,7 +412,7 @@ public struct DisplaysDetailView: View {
         return DDCAudioControlState(
             isAudioUnsupported: isAudioUnsupported,
             isMuteDisabled: isAudioUnsupported,
-            muteTitle: isAudioUnsupported ? "Mute N/A" : (display.ddcMuted ? "Unmute" : "Mute"),
+            muteTitle: isAudioUnsupported ? L("Mute N/A", "不支援靜音") : (display.ddcMuted ? L("Unmute", "取消靜音") : L("Mute", "靜音")),
             showsVolumeSlider: !isAudioUnsupported,
             volumeValueText: isAudioUnsupported ? "N/A" : (display.ddcVolume.map { "\($0)%" } ?? "—"),
             isInputSourceEnabled: true
@@ -432,11 +432,11 @@ public struct DisplaysDetailView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Monitor Audio & Input Source")
+                    Text(L("Monitor Audio & Input Source", "螢幕音訊與輸入源"))
                         .font(.system(size: 13, weight: .medium))
                     Text(audioState.isAudioUnsupported
-                        ? "Audio unsupported on this monitor · DDC VCP 0x60 Input"
-                        : "DDC VCP 0x62 Volume · 0x8D Mute · 0x60 Input")
+                        ? L("Audio unsupported on this monitor · DDC VCP 0x60 Input", "此螢幕不支援音訊控制 · DDC VCP 0x60 輸入源")
+                        : L("DDC VCP 0x62 Volume · 0x8D Mute · 0x60 Input", "DDC VCP 0x62 音量 · 0x8D 靜音 · 0x60 輸入源"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -473,7 +473,7 @@ public struct DisplaysDetailView: View {
                         }
                     }
                 } label: {
-                    let activeName = display.ddcInputSource.map { DisplayInputSource.displayTitle(for: $0) } ?? "Input"
+                    let activeName = display.ddcInputSource.map { DisplayInputSource.displayTitle(for: $0) } ?? L("Input", "輸入源")
                     Label(activeName, systemImage: "cable.connector")
                         .font(.system(size: 11.5, weight: .medium))
                 }
@@ -507,7 +507,7 @@ public struct DisplaysDetailView: View {
                     Image(systemName: "speaker.slash")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.secondary)
-                    Text("DDC audio volume & mute unsupported by monitor")
+                    Text(L("DDC audio volume & mute unsupported by monitor", "此螢幕不支援 DDC 音量與靜音控制"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -539,7 +539,7 @@ public struct DisplaysDetailView: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text("XDR / HDR Extra Brightness Boost")
+                        Text(L("XDR / HDR Extra Brightness Boost", "XDR / HDR 額外亮度增強"))
                             .font(.system(size: 13, weight: .medium))
                         Text(String(format: "%.1f× / %.1f× EDR", display.currentEDRHeadroom, display.maxPotentialEDRHeadroom))
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
@@ -549,7 +549,7 @@ public struct DisplaysDetailView: View {
                             .padding(.vertical, 1.5)
                             .background(Color.orange.opacity(0.14), in: Capsule())
                     }
-                    Text("Unlocks extended dynamic range headroom past standard 500–600 nit SDR cap using Metal 16-bit EDR")
+                    Text(L("Unlocks extended dynamic range headroom past standard 500–600 nit SDR cap using Metal 16-bit EDR", "透過 Metal 16 位元 EDR 突破標準 500–600 尼特 SDR 上限，釋放延伸動態範圍亮度"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -605,8 +605,8 @@ public struct DisplaysDetailView: View {
         let currentHzLabel = "\(Int(round(display.effectiveRefreshRate))) Hz"
 
         return TrioSettingsGroup(
-            "Resolution & Refresh Rate",
-            footnote: "Pick your preferred resolution (including high-res HiDPI Retina) and refresh rate directly."
+            L("Resolution & Refresh Rate", "解析度與更新率"),
+            footnote: L("Pick your preferred resolution (including high-res HiDPI Retina) and refresh rate directly.", "直接選擇您偏好的解析度（包含高解析度 HiDPI Retina）與螢幕更新率。")
         ) {
             VStack(spacing: 0) {
                 // 1. Simple Resolution Picker (High-Res HiDPI + Native)
@@ -614,14 +614,14 @@ public struct DisplaysDetailView: View {
                     TrioSettingsIcon(symbol: "rectangle.expand.diagonal", tint: .blue)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Resolution")
+                        Text(L("Resolution", "解析度"))
                             .font(.system(size: 13, weight: .medium))
                         Text(
                             display.isUsingHiDPIBridge
-                                ? "High-res Retina HiDPI active (2× sharp scaling)"
+                                ? L("High-res Retina HiDPI active (2× sharp scaling)", "高解析度 Retina HiDPI 已啟用（2× 清晰縮放）")
                                 : (display.effectiveIsHiDPI
-                                    ? "Crisp Retina scaling (HiDPI)"
-                                    : "Standard native scaling — pick a HiDPI size for sharper text")
+                                    ? L("Crisp Retina scaling (HiDPI)", "清晰 Retina 縮放 (HiDPI)")
+                                    : L("Standard native scaling — pick a HiDPI size for sharper text", "標準原生縮放 — 選擇 HiDPI 解析度可讓文字更銳利"))
                         )
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
@@ -632,7 +632,7 @@ public struct DisplaysDetailView: View {
                     if !display.resolutionOptions.isEmpty || !hiDPIBridgeOptions.isEmpty {
                         Menu {
                             if !hiDPIBridgeOptions.isEmpty {
-                                Section("High-Res HiDPI (Retina Sharp)") {
+                                Section(L("High-Res HiDPI (Retina Sharp)", "高解析度 HiDPI（Retina 銳利）")) {
                                     ForEach(hiDPIBridgeOptions) { bridge in
                                         let isCurrentBridge = display.isUsingHiDPIBridge
                                             && display.bridgedHiDPIWidth == bridge.width
@@ -656,7 +656,7 @@ public struct DisplaysDetailView: View {
                             }
 
                             if !display.resolutionOptions.isEmpty {
-                                Section(hiDPIBridgeOptions.isEmpty ? "Resolutions" : "Native Display Modes") {
+                                Section(hiDPIBridgeOptions.isEmpty ? L("Resolutions", "解析度") : L("Native Display Modes", "原生顯示模式")) {
                                     ForEach(display.resolutionOptions) { option in
                                         let isCurrent = !display.isUsingHiDPIBridge
                                             && option.logicalWidth == display.logicalWidth
@@ -696,14 +696,14 @@ public struct DisplaysDetailView: View {
                 if !hiDPIBridgeOptions.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("Fast HiDPI Switch")
+                            Text(L("Fast HiDPI Switch", "快速 HiDPI 切換"))
                                 .font(.system(size: 12.5, weight: .medium))
                             Spacer()
                             if display.isUsingHiDPIBridge {
                                 Button {
                                     _ = displayManager.restoreNativeResolution(for: display.id)
                                 } label: {
-                                    Text("Exit HiDPI (Native)")
+                                    Text(L("Exit HiDPI (Native)", "退出 HiDPI（原生）"))
                                         .font(.system(size: 11, weight: .medium))
                                 }
                                 .buttonStyle(.bordered)
@@ -749,9 +749,9 @@ public struct DisplaysDetailView: View {
                     TrioSettingsIcon(symbol: "gauge.with.dots.needle.67percent", tint: .green)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Refresh Rate")
+                        Text(L("Refresh Rate", "更新率"))
                             .font(.system(size: 13, weight: .medium))
-                        Text("Higher Hz makes scrolling and motion smoother")
+                        Text(L("Higher Hz makes scrolling and motion smoother", "較高的 Hz 可讓捲動與動態畫面更流暢"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -800,9 +800,9 @@ public struct DisplaysDetailView: View {
                         TrioSettingsIcon(symbol: "display.2", tint: .purple)
 
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Display Arrangement")
+                            Text(L("Display Arrangement", "顯示器排列"))
                                 .font(.system(size: 13, weight: .medium))
-                            Text(display.mirrorMasterID != nil ? "Currently mirroring another screen" : "Extended desktop")
+                            Text(display.mirrorMasterID != nil ? L("Currently mirroring another screen", "目前正鏡像另一個螢幕") : L("Extended desktop", "延伸桌面"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -813,7 +813,7 @@ public struct DisplaysDetailView: View {
                             Button {
                                 _ = displayManager.setMainDisplay(display.id)
                             } label: {
-                                Label("Set as Main Display", systemImage: "star.fill")
+                                Label(L("Set as Main Display", "設為主顯示器"), systemImage: "star.fill")
                                     .font(.system(size: 11.5, weight: .medium))
                             }
                             .buttonStyle(.bordered)
@@ -826,7 +826,7 @@ public struct DisplaysDetailView: View {
                                     Button {
                                         _ = displayManager.setMirroring(displayID: display.id, masterID: nil)
                                     } label: {
-                                        Label("Stop Mirroring (Extend Desktop)", systemImage: "rectangle.split.2x1")
+                                        Label(L("Stop Mirroring (Extend Desktop)", "停止鏡像（延伸桌面）"), systemImage: "rectangle.split.2x1")
                                     }
                                     Divider()
                                 }
@@ -835,7 +835,7 @@ public struct DisplaysDetailView: View {
                                         _ = displayManager.setMirroring(displayID: display.id, masterID: candidate.id)
                                     } label: {
                                         HStack {
-                                            Text("Mirror \(candidate.name)")
+                                            Text(L("Mirror \(candidate.name)", "鏡像 \(candidate.name)"))
                                             if display.mirrorMasterID == candidate.id {
                                                 Image(systemName: "checkmark")
                                             }
@@ -844,7 +844,7 @@ public struct DisplaysDetailView: View {
                                 }
                             } label: {
                                 Label(
-                                    display.mirrorMasterID == nil ? "Mirror…" : "Mirrored",
+                                    display.mirrorMasterID == nil ? L("Mirror…", "鏡像…") : L("Mirrored", "已鏡像"),
                                     systemImage: "rectangle.on.rectangle"
                                 )
                                 .font(.system(size: 11.5, weight: .medium))
@@ -864,7 +864,7 @@ public struct DisplaysDetailView: View {
                     showAdvancedModesTable.toggle()
                 } label: {
                     HStack(spacing: 8) {
-                        Text("All Display Modes (\(display.resolutionOptions.count))")
+                        Text(L("All Display Modes (\(display.resolutionOptions.count))", "所有顯示模式（\(display.resolutionOptions.count)）"))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -886,7 +886,7 @@ public struct DisplaysDetailView: View {
                             showHiDPIOnly.toggle()
                         } label: {
                             Label(
-                                showHiDPIOnly ? "HiDPI Modes Only" : "All Modes (\(display.resolutionOptions.count))",
+                                showHiDPIOnly ? L("HiDPI Modes Only", "僅顯示 HiDPI 模式") : L("All Modes (\(display.resolutionOptions.count))", "所有模式（\(display.resolutionOptions.count)）"),
                                 systemImage: showHiDPIOnly ? "sparkles.rectangle.stack.fill" : "rectangle.3.group"
                             )
                             .font(.system(size: 11.5, weight: .medium))
@@ -904,7 +904,7 @@ public struct DisplaysDetailView: View {
 
                     if filteredOptions.isEmpty {
                         HStack {
-                            Text("No matching display modes available.")
+                            Text(L("No matching display modes available.", "找不到符合的顯示模式。"))
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -948,7 +948,7 @@ public struct DisplaysDetailView: View {
                                             }
                                         }
 
-                                        Text("Backing \(option.pixelWidth) × \(option.pixelHeight) px")
+                                        Text(L("Backing \(option.pixelWidth) × \(option.pixelHeight) px", "實體像素 \(option.pixelWidth) × \(option.pixelHeight) px"))
                                             .font(.system(size: 10.5))
                                             .foregroundStyle(.secondary)
                                     }
@@ -991,7 +991,7 @@ public struct DisplaysDetailView: View {
                                     Button {
                                         showAllResolutions.toggle()
                                     } label: {
-                                        Text(showAllResolutions ? "Show Fewer" : "Show All \(filteredOptions.count) Resolutions")
+                                        Text(showAllResolutions ? L("Show Fewer", "顯示較少") : L("Show All \(filteredOptions.count) Resolutions", "顯示全部 \(filteredOptions.count) 種解析度"))
                                             .font(.system(size: 11.5, weight: .medium))
                                     }
                                     .buttonStyle(.bordered)
@@ -1016,8 +1016,8 @@ public struct DisplaysDetailView: View {
         let isExpanded = showVirtualBridge || anyVirtualEnabled
 
         return TrioSettingsGroup(
-            "Virtual & Dummy Displays (Optional Advanced)",
-            footnote: "Optional: create virtual macOS screens (60–144 Hz) for headless Macs, streaming PiP, or mirroring onto external monitors."
+            L("Virtual & Dummy Displays (Optional Advanced)", "虛擬與假顯示器（進階選用）"),
+            footnote: L("Optional: create virtual macOS screens (60–144 Hz) for headless Macs, streaming PiP, or mirroring onto external monitors.", "選用功能：建立 macOS 虛擬螢幕（60–144 Hz），適用於無螢幕 Mac、直播子母畫面或外接螢幕鏡像。")
         ) {
             VStack(spacing: 0) {
                 Button {
@@ -1027,10 +1027,10 @@ public struct DisplaysDetailView: View {
                         TrioSettingsIcon(symbol: "rectangle.dashed", tint: .purple)
 
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(anyVirtualEnabled ? "Virtual Displays Active" : "Virtual & Dummy Screens")
+                            Text(anyVirtualEnabled ? L("Virtual Displays Active", "虛擬顯示器已啟用") : L("Virtual & Dummy Screens", "虛擬與假螢幕"))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.primary)
-                            Text("Show virtual presets & custom HiDPI dummy builder")
+                            Text(L("Show virtual presets & custom HiDPI dummy builder", "顯示虛擬預設與自訂 HiDPI 假螢幕建立工具"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -1088,7 +1088,7 @@ public struct DisplaysDetailView: View {
                         .menuStyle(.borderedButton)
                         .controlSize(.mini)
                         .fixedSize()
-                        .help("Preferred refresh rate for this virtual display")
+                        .help(L("Preferred refresh rate for this virtual display", "此虛擬顯示器的偏好更新率"))
 
                         if let physical = externalPhysical {
                             let activeVirtualID = displayManager.activeVirtualDisplayID(for: preset.id)
@@ -1103,15 +1103,15 @@ public struct DisplaysDetailView: View {
                                     )
                                 }
                             } label: {
-                                Text(isCurrentlyMirrored ? "Unmirror" : "HiDPI Mirror \(physical.name)")
+                                Text(isCurrentlyMirrored ? L("Unmirror", "取消鏡像") : L("HiDPI Mirror \(physical.name)", "HiDPI 鏡像 \(physical.name)"))
                                     .font(.system(size: 10.5, weight: .medium))
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.mini)
                             .tint(isCurrentlyMirrored ? .purple : nil)
                             .help(isCurrentlyMirrored
-                                ? "Stop mirroring and extend desktop"
-                                : "Mirror external monitor onto this virtual HiDPI screen")
+                                ? L("Stop mirroring and extend desktop", "停止鏡像並切換為延伸桌面")
+                                : L("Mirror external monitor onto this virtual HiDPI screen", "將外接螢幕鏡像至此虛擬 HiDPI 螢幕"))
                         }
 
                         if !preset.isBuiltin {
@@ -1144,18 +1144,18 @@ public struct DisplaysDetailView: View {
 
                 // Custom Virtual Display Builder
                 HStack(spacing: 8) {
-                    TextField("Custom Name", text: $newVirtualName)
+                    TextField(L("Custom Name", "自訂名稱"), text: $newVirtualName)
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 160)
 
-                    TextField("Width", text: $newVirtualWidthText)
+                    TextField(L("Width", "寬度"), text: $newVirtualWidthText)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 68)
 
                     Text("×")
                         .foregroundStyle(.secondary)
 
-                    TextField("Height", text: $newVirtualHeightText)
+                    TextField(L("Height", "高度"), text: $newVirtualHeightText)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 68)
 
@@ -1176,7 +1176,7 @@ public struct DisplaysDetailView: View {
                         )
                         newVirtualName = ""
                     } label: {
-                        Label("Add Virtual Screen", systemImage: "plus")
+                        Label(L("Add Virtual Screen", "新增虛擬螢幕"), systemImage: "plus")
                             .font(.system(size: 11.5, weight: .semibold))
                     }
                     .buttonStyle(.borderedProminent)
@@ -1212,7 +1212,7 @@ public struct PopoverDisplaysPage: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             NavigationBackRow(
-                title: "Displays & Brightness",
+                title: L("Displays & Brightness", "顯示器與亮度"),
                 onBack: onBack,
                 trailing: {
                     Button {
@@ -1223,7 +1223,7 @@ public struct PopoverDisplaysPage: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .help("Refresh display brightness & DDC state")
+                    .help(L("Refresh display brightness & DDC state", "重新整理顯示器亮度與 DDC 狀態"))
                 }
             )
 
@@ -1247,7 +1247,7 @@ public struct PopoverDisplaysPage: View {
                 Button {
                     onOpenDisplayDashboard()
                 } label: {
-                    Label("Displays & Virtual Screens", systemImage: "display.2")
+                    Label(L("Displays & Virtual Screens", "顯示器與虛擬螢幕"), systemImage: "display.2")
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .buttonStyle(.bordered)
@@ -1268,7 +1268,7 @@ public struct PopoverDisplaysPage: View {
                     Image(systemName: "display.trianglebadge.exclamationmark")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
-                    Text("No active displays detected")
+                    Text(L("No active displays detected", "未偵測到作用中的顯示器"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
@@ -1290,7 +1290,7 @@ public struct PopoverDisplaysPage: View {
                 if !bridgeOpts.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
-                            Text("Fast HiDPI Switch · \(targetDisplay.name)")
+                            Text(L("Fast HiDPI Switch · \(targetDisplay.name)", "快速 HiDPI 切換 · \(targetDisplay.name)"))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -1298,7 +1298,7 @@ public struct PopoverDisplaysPage: View {
                             Button {
                                 _ = displayManager.restoreNativeResolution(for: targetDisplay.id)
                             } label: {
-                                Text("Native")
+                                Text(L("Native", "原生"))
                                     .font(.system(size: 9.5, weight: .semibold))
                                     .foregroundStyle(!targetDisplay.isUsingHiDPIBridge ? Color.white : Color.secondary)
                                     .padding(.horizontal, 6)
@@ -1311,7 +1311,7 @@ public struct PopoverDisplaysPage: View {
                                     )
                             }
                             .buttonStyle(.plain)
-                            .help("Switch back to native display mode")
+                            .help(L("Switch back to native display mode", "切回原生顯示模式"))
                         }
                         .padding(.horizontal, 4)
 
@@ -1341,14 +1341,14 @@ public struct PopoverDisplaysPage: View {
                                         )
                                 }
                                 .buttonStyle(.plain)
-                                .help("Switch \(targetDisplay.name) to \(bridge.resolutionLabel) HiDPI")
+                                .help(L("Switch \(targetDisplay.name) to \(bridge.resolutionLabel) HiDPI", "將 \(targetDisplay.name) 切換至 \(bridge.resolutionLabel) HiDPI"))
                             }
                         }
                     }
                     .padding(.top, 2)
                 } else if !builtInHiDPIOpts.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("Fast HiDPI Switch · \(targetDisplay.name)")
+                        Text(L("Fast HiDPI Switch · \(targetDisplay.name)", "快速 HiDPI 切換 · \(targetDisplay.name)"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -1408,7 +1408,7 @@ public struct PopoverDisplaysPage: View {
                     Button {
                         displayManager.setXDRBoost(enabled: !display.xdrBoostEnabled, for: display.id)
                     } label: {
-                        Text(display.xdrBoostEnabled ? "XDR On" : "XDR")
+                        Text(display.xdrBoostEnabled ? L("XDR On", "XDR 開啟") : "XDR")
                             .font(.system(size: 9.5, weight: .bold, design: .rounded))
                             .foregroundStyle(display.xdrBoostEnabled ? .white : .orange)
                             .padding(.horizontal, 6)
@@ -1419,7 +1419,7 @@ public struct PopoverDisplaysPage: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .help("Toggle XDR Extra Brightness Boost")
+                    .help(L("Toggle XDR Extra Brightness Boost", "切換 XDR 額外亮度增強"))
                 }
 
                 let hiDPIBridgeOptions = display.recommendedHiDPIBridgeOptions
@@ -1427,7 +1427,7 @@ public struct PopoverDisplaysPage: View {
                     let refreshModes = displayManager.availableRefreshModes(for: display)
                     Menu {
                         if !hiDPIBridgeOptions.isEmpty {
-                            Section("High-Res HiDPI (Retina)") {
+                            Section(L("High-Res HiDPI (Retina)", "高解析度 HiDPI（Retina）")) {
                                 ForEach(hiDPIBridgeOptions) { bridge in
                                     let isCurrentBridge = display.isUsingHiDPIBridge
                                         && display.bridgedHiDPIWidth == bridge.width
@@ -1451,7 +1451,7 @@ public struct PopoverDisplaysPage: View {
                         }
 
                         if !display.resolutionOptions.isEmpty {
-                            Section(hiDPIBridgeOptions.isEmpty ? "Resolutions" : "Native") {
+                            Section(hiDPIBridgeOptions.isEmpty ? L("Resolutions", "解析度") : L("Native", "原生")) {
                                 ForEach(display.resolutionOptions) { opt in
                                     Button {
                                         _ = displayManager.setResolutionOption(opt, for: display.id)
@@ -1488,7 +1488,7 @@ public struct PopoverDisplaysPage: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Choose resolution (keeps current refresh rate)")
+                    .help(L("Choose resolution (keeps current refresh rate)", "選擇解析度（維持目前更新率）"))
 
                     if refreshModes.count > 1 {
                         Menu {
@@ -1519,7 +1519,7 @@ public struct PopoverDisplaysPage: View {
                         .menuStyle(.borderlessButton)
                         .menuIndicator(.hidden)
                         .fixedSize()
-                        .help("Choose refresh rate (keeps current resolution)")
+                        .help(L("Choose refresh rate (keeps current resolution)", "選擇更新率（維持目前解析度）"))
                     }
                 }
             }

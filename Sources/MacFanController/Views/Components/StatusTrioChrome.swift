@@ -510,7 +510,7 @@ public struct PanelDetailRowsView: View {
 
                         Spacer(minLength: 8)
 
-                        Text(isCopied ? "Copied" : row.value)
+                        Text(isCopied ? L("Copied", "已拷貝") : row.value)
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(isCopied ? Color.accentColor : color(for: row.valueTint))
@@ -528,7 +528,7 @@ public struct PanelDetailRowsView: View {
                 .onHover { hovering in
                     hoveredId = hovering ? row.id : (hoveredId == row.id ? nil : hoveredId)
                 }
-                .help("Click to copy \(row.label)")
+                .help(L("Click to copy \(row.label)", "點擊拷貝 \(row.label)"))
 
                 if showDividers && idx < rows.count - 1 {
                     Divider()
@@ -625,7 +625,7 @@ public struct MenuBarLivePreviewCard: View {
                         .font(.system(size: 12, weight: .medium))
                     Image(systemName: "switch.2")
                         .font(.system(size: 12, weight: .medium))
-                    Text("Fri 11:30 PM")
+                    Text(L("Fri 11:30 PM", "週五 下午 11:30"))
                         .font(.system(size: 12, weight: .medium))
                         .monospacedDigit()
                 }
@@ -651,7 +651,7 @@ public struct MenuBarLivePreviewCard: View {
             HStack(spacing: 5) {
                 Image(systemName: isDarkBackground ? "moon.fill" : "sun.max.fill")
                     .font(.system(size: 10, weight: .semibold))
-                Text(isDarkBackground ? "Dark Menu Bar" : "Light Menu Bar")
+                Text(isDarkBackground ? L("Dark Menu Bar", "深色選單列") : L("Light Menu Bar", "淺色選單列"))
                     .font(.system(size: 11, weight: .medium))
             }
             .foregroundStyle(isDarkBackground ? Color.white.opacity(0.88) : Color.black.opacity(0.82))
@@ -663,6 +663,6 @@ public struct MenuBarLivePreviewCard: View {
             )
         }
         .buttonStyle(.plain)
-        .help("Preview menu bar item on Dark vs Light desktop wallpaper")
+        .help(L("Preview menu bar item on Dark vs Light desktop wallpaper", "預覽選單列項目在深色與淺色桌面背景上的效果"))
     }
 }

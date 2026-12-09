@@ -81,10 +81,10 @@ public struct CurveEditorView: View {
                 TrioSettingsIcon(symbol: "chart.xyaxis.line", tint: .indigo)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(editingPresetId == nil ? "Create Custom Fan Curve" : "Edit Custom Fan Curve")
+                    Text(editingPresetId == nil ? L("Create Custom Fan Curve", "建立自訂風扇曲線") : L("Edit Custom Fan Curve", "編輯自訂風扇曲線"))
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text("Drag control points to map temperature thresholds to fan speed.")
+                    Text(L("Drag control points to map temperature thresholds to fan speed.", "拖曳控制點以設定溫度與風扇轉速的對應關係。"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
@@ -95,16 +95,16 @@ public struct CurveEditorView: View {
                     Button {
                         resetToNewDraft()
                     } label: {
-                        Label("New Curve", systemImage: "plus")
+                        Label(L("New Curve", "新增曲線"), systemImage: "plus")
                             .font(.system(size: 12, weight: .medium))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
 
-                Picker("Sensor", selection: $sensorBinding) {
+                Picker(L("Sensor", "感測器"), selection: $sensorBinding) {
                     ForEach(TargetSensorBinding.allCases, id: \.self) { sensor in
-                        Label(sensor.rawValue, systemImage: sensor.iconName).tag(sensor)
+                        Label(sensor.localizedTitle, systemImage: sensor.iconName).tag(sensor)
                     }
                 }
                 .pickerStyle(.menu)
@@ -112,7 +112,7 @@ public struct CurveEditorView: View {
             }
 
             HStack(spacing: 10) {
-                TextField("Preset Name", text: $presetName)
+                TextField(L("Preset Name", "預設名稱"), text: $presetName)
                     .textFieldStyle(.roundedBorder)
 
                 if let existingId = editingPresetId {
@@ -120,7 +120,7 @@ public struct CurveEditorView: View {
                         viewModel.deleteCustomPreset(id: existingId)
                         resetToNewDraft()
                     } label: {
-                        Label("Delete", systemImage: "trash")
+                        Label(L("Delete", "刪除"), systemImage: "trash")
                             .font(.system(size: 12, weight: .medium))
                     }
                     .buttonStyle(.bordered)
@@ -131,7 +131,7 @@ public struct CurveEditorView: View {
                     let trimmed = presetName.trimmingCharacters(in: .whitespacesAndNewlines)
                     let preset = CustomCurvePreset(
                         id: editingPresetId ?? UUID(),
-                        name: trimmed.isEmpty ? "Custom Curve" : trimmed,
+                        name: trimmed.isEmpty ? L("Custom Curve", "自訂曲線") : trimmed,
                         sensorBinding: sensorBinding,
                         controlPoints: sortedPoints
                     )
@@ -141,7 +141,7 @@ public struct CurveEditorView: View {
                     viewModel.selectPreset(.custom(preset.id))
                 } label: {
                     Label(
-                        editingPresetId == nil ? "Save & Apply" : "Update & Apply",
+                        editingPresetId == nil ? L("Save & Apply", "儲存並套用") : L("Update & Apply", "更新並套用"),
                         systemImage: "checkmark.circle.fill"
                     )
                     .font(.system(size: 12.5, weight: .semibold))
@@ -306,7 +306,7 @@ public struct CurveEditorView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("Current \(sensorBinding.rawValue): \(Int(round(currentSensorTemp)))°C")
+                    Text(L("Current \(sensorBinding.localizedTitle): \(Int(round(currentSensorTemp)))°C", "目前 \(sensorBinding.localizedTitle)：\(Int(round(currentSensorTemp)))°C"))
                         .font(.system(size: 11.5, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)

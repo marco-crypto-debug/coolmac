@@ -10,10 +10,10 @@ public enum TrackpadEdge: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var title: String {
         switch self {
-        case .left: return "Left Edge"
-        case .right: return "Right Edge"
-        case .top: return "Top Edge"
-        case .bottom: return "Bottom Edge"
+        case .left: return L("Left Edge", "左邊緣")
+        case .right: return L("Right Edge", "右邊緣")
+        case .top: return L("Top Edge", "頂部邊緣")
+        case .bottom: return L("Bottom Edge", "底部邊緣")
         }
     }
 }
@@ -28,10 +28,10 @@ public enum TrackpadCorner: String, Codable, CaseIterable, Identifiable, Sendabl
 
     public var title: String {
         switch self {
-        case .topLeft: return "Top Left"
-        case .topRight: return "Top Right"
-        case .bottomLeft: return "Bottom Left"
-        case .bottomRight: return "Bottom Right"
+        case .topLeft: return L("Top Left", "左上角")
+        case .topRight: return L("Top Right", "右上角")
+        case .bottomLeft: return L("Bottom Left", "左下角")
+        case .bottomRight: return L("Bottom Right", "右下角")
         }
     }
 }
@@ -54,18 +54,18 @@ public enum TrackpadCornerAction: String, Codable, CaseIterable, Identifiable, S
 
     public var title: String {
         switch self {
-        case .none: return "Off"
-        case .mute: return "Mute Audio"
-        case .playPause: return "Play / Pause"
-        case .missionControl: return "Mission Control"
-        case .lockScreen: return "Lock Screen"
-        case .showDesktop: return "Show Desktop"
-        case .appExpose: return "App Exposé"
-        case .notificationCenter: return "Notification Center"
-        case .screenshot: return "Screenshot"
-        case .sleepDisplay: return "Sleep Display"
-        case .nextTrack: return "Next Track"
-        case .previousTrack: return "Previous Track"
+        case .none: return L("Off", "關閉")
+        case .mute: return L("Mute Audio", "靜音")
+        case .playPause: return L("Play / Pause", "播放／暫停")
+        case .missionControl: return L("Mission Control", "指揮中心")
+        case .lockScreen: return L("Lock Screen", "鎖定螢幕")
+        case .showDesktop: return L("Show Desktop", "顯示桌面")
+        case .appExpose: return L("App Exposé", "應用程式 Exposé")
+        case .notificationCenter: return L("Notification Center", "通知中心")
+        case .screenshot: return L("Screenshot", "螢幕截圖")
+        case .sleepDisplay: return L("Sleep Display", "關閉顯示器")
+        case .nextTrack: return L("Next Track", "下一首曲目")
+        case .previousTrack: return L("Previous Track", "上一首曲目")
         }
     }
 
@@ -106,10 +106,10 @@ public enum TrackpadActiveArea: String, Codable, CaseIterable, Identifiable, Sen
 
     public var title: String {
         switch self {
-        case .full: return "Full Height"
-        case .bottomThreeQuarters: return "Bottom 75%"
-        case .bottomHalf: return "Bottom 50%"
-        case .bottomQuarter: return "Bottom 25%"
+        case .full: return L("Full Height", "全高")
+        case .bottomThreeQuarters: return L("Bottom 75%", "底部 75%")
+        case .bottomHalf: return L("Bottom 50%", "底部 50%")
+        case .bottomQuarter: return L("Bottom 25%", "底部 25%")
         }
     }
 }
@@ -123,9 +123,9 @@ public enum TrackpadRequiredModifier: String, Codable, CaseIterable, Identifiabl
 
     public var title: String {
         switch self {
-        case .none: return "None"
-        case .fn: return "Fn (Globe)"
-        case .option: return "Option (⌥)"
+        case .none: return L("None", "無")
+        case .fn: return L("Fn (Globe)", "Fn（地球儀）")
+        case .option: return L("Option (⌥)", "Option (⌥)")
         }
     }
 }
@@ -140,10 +140,10 @@ public enum TrackpadHapticStrength: String, Codable, CaseIterable, Identifiable,
 
     public var title: String {
         switch self {
-        case .off: return "Off"
-        case .light: return "Light"
-        case .medium: return "Medium"
-        case .strong: return "Strong"
+        case .off: return L("Off", "關閉")
+        case .light: return L("Light", "輕微")
+        case .medium: return L("Medium", "中等")
+        case .strong: return L("Strong", "強烈")
         }
     }
 }
@@ -291,14 +291,14 @@ public enum TrackpadGestureAction: Sendable, Equatable {
     public var summaryText: String {
         switch self {
         case let .volumeStep(delta, fine):
-            return (delta > 0 ? "Volume Up" : "Volume Down") + (fine ? " (Fine)" : "")
+            return (delta > 0 ? L("Volume Up", "調高音量") : L("Volume Down", "調低音量")) + (fine ? L(" (Fine)", "（微調）") : "")
         case let .brightnessStep(delta, fine):
-            return (delta > 0 ? "Brightness Up" : "Brightness Down") + (fine ? " (Fine)" : "")
+            return (delta > 0 ? L("Brightness Up", "調高亮度") : L("Brightness Down", "調低亮度")) + (fine ? L(" (Fine)", "（微調）") : "")
         case let .keyboardLightStep(delta, fine):
-            return (delta > 0 ? "Keyboard Light Up" : "Keyboard Light Down") + (fine ? " (Fine)" : "")
-        case .nextTrack: return "Next Track"
-        case .previousTrack: return "Previous Track"
-        case .playPause: return "Play / Pause"
+            return (delta > 0 ? L("Keyboard Light Up", "調高鍵盤背光") : L("Keyboard Light Down", "調低鍵盤背光")) + (fine ? L(" (Fine)", "（微調）") : "")
+        case .nextTrack: return L("Next Track", "下一首曲目")
+        case .previousTrack: return L("Previous Track", "上一首曲目")
+        case .playPause: return L("Play / Pause", "播放／暫停")
         case let .cornerAction(corner, action):
             return "\(corner.title) · \(action.title)"
         }

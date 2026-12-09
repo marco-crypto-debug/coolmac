@@ -231,7 +231,7 @@
       'tp.spec2Body': '獨立 HID 事件攔截器在第一幀觸碰即釘住鼠標原位，滑動邊緣絕不誤拖視窗或文字。',
       'tp.spec3Title': 'Force Touch 觸覺刻度',
       'tp.spec3Body': '直驅 Apple MTActuator，讓原生 macOS HUD 每增減一格都伴隨一次清脆震動，按住 Shift+Option 更支援四分之一格微調。',
-      'inst.s1Body': '打開下載完成的 <code>CoolMac.dmg</code> (6.3 MB)，將 <code>CoolMac.app</code> 移至 <code>/Applications</code> 資料夾。',
+      'inst.s1Body': '打開下載完成的 <code>CoolMac.dmg</code> (6.4 MB)，將 <code>CoolMac.app</code> 移至 <code>/Applications</code> 資料夾。',
       'inst.s2Title': '首次啟動請按右鍵 →「打開」。',
       'inst.s2Body': 'CoolMac 為獨立免費發行，首次啟動請於 Finder 對 App 按右鍵選「打開」以通過 macOS Gatekeeper 驗證。',
       'inst.s3Title': '需要改寫轉速時再透過 Touch ID 授權。',

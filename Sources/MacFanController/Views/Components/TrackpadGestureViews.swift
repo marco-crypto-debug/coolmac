@@ -36,14 +36,14 @@ public struct TrackpadDashboardView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text("Trackpad Edges")
+                    Text(L("Trackpad Edges", "觸控板邊緣"))
                         .font(.system(size: 20, weight: .bold))
                         .foregroundStyle(.primary)
 
                     statusPill
                 }
 
-                Text("Slide along trackpad edges for volume, brightness, keyboard light, media, and corner double-tap shortcuts")
+                Text(L("Slide along trackpad edges for volume, brightness, keyboard light, media, and corner double-tap shortcuts", "沿著觸控板邊緣滑動控制音量、亮度、鍵盤背光與媒體，並支援角落雙擊捷徑"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -51,7 +51,7 @@ public struct TrackpadDashboardView: View {
             Spacer()
 
             HStack(spacing: 8) {
-                Text(trackpadManager.settings.isEnabled ? "Enabled" : "Disabled")
+                Text(trackpadManager.settings.isEnabled ? L("Enabled", "已啟用") : L("Disabled", "已停用"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(trackpadManager.settings.isEnabled ? .teal : .secondary)
 
@@ -66,14 +66,17 @@ public struct TrackpadDashboardView: View {
         let isLive = trackpadManager.settings.isEnabled && trackpadManager.isMonitoringActive
         let label: String = {
             if trackpadManager.connectedTrackpadCount == 0 {
-                return "No Trackpad"
+                return L("No Trackpad", "未偵測到觸控板")
             }
             if isLive {
                 return trackpadManager.connectedTrackpadCount == 1
-                    ? "Live · 1 Trackpad"
-                    : "Live · \(trackpadManager.connectedTrackpadCount) Trackpads"
+                    ? L("Live · 1 Trackpad", "運行中 · 1 部觸控板")
+                    : L("Live · \(trackpadManager.connectedTrackpadCount) Trackpads", "運行中 · \(trackpadManager.connectedTrackpadCount) 部觸控板")
             }
-            return "\(trackpadManager.connectedTrackpadCount) Trackpad\(trackpadManager.connectedTrackpadCount == 1 ? "" : "s") Ready"
+            return L(
+                "\(trackpadManager.connectedTrackpadCount) Trackpad\(trackpadManager.connectedTrackpadCount == 1 ? "" : "s") Ready",
+                "\(trackpadManager.connectedTrackpadCount) 部觸控板已就緒"
+            )
         }()
 
         return HStack(spacing: 5) {
@@ -100,13 +103,13 @@ public struct TrackpadDashboardView: View {
             TrioSettingsIcon(symbol: isGranted ? "checkmark.shield.fill" : "hand.raised.fill", tint: tint)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(isGranted ? "Accessibility Permission Granted" : "Accessibility Access Needed for System Controls")
+                Text(isGranted ? L("Accessibility Permission Granted", "已授予輔助使用權限") : L("Accessibility Access Needed for System Controls", "需要輔助使用權限以進行系統控制"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(
                     isGranted
-                        ? "CoolMac is authorized to freeze the pointer during edge slides and post native macOS volume, brightness, and media HUD controls."
-                        : "Grant Accessibility permission so CoolMac can post volume, brightness, media, and shortcut events."
+                        ? L("CoolMac is authorized to freeze the pointer during edge slides and post native macOS volume, brightness, and media HUD controls.", "CoolMac 已獲授權，可在邊緣滑動時鎖定指標並觸發原生 macOS 音量、亮度與媒體 HUD 控制。")
+                        : L("Grant Accessibility permission so CoolMac can post volume, brightness, media, and shortcut events.", "請授予輔助使用權限，讓 CoolMac 可發送音量、亮度、媒體與捷徑事件。")
                 )
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
@@ -119,7 +122,7 @@ public struct TrackpadDashboardView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 11, weight: .semibold))
-                    Text("Granted")
+                    Text(L("Granted", "已授權"))
                         .font(.system(size: 11.5, weight: .semibold))
                 }
                 .foregroundStyle(.green)
@@ -130,7 +133,7 @@ public struct TrackpadDashboardView: View {
                 Button {
                     trackpadManager.requestAccessibilityPermission()
                 } label: {
-                    Label("Grant Access", systemImage: "lock.open.fill")
+                    Label(L("Grant Access", "授予權限"), systemImage: "lock.open.fill")
                         .font(.system(size: 11.5, weight: .semibold))
                 }
                 .buttonStyle(.borderedProminent)
@@ -154,8 +157,8 @@ public struct TrackpadDashboardView: View {
 
     private var interactiveTrackpadCard: some View {
         TrioSettingsGroup(
-            "Interactive Trackpad Map",
-            footnote: "Click any edge or corner below to test its action. Active gestures highlight live on the pad."
+            L("Interactive Trackpad Map", "互動觸控板示意圖"),
+            footnote: L("Click any edge or corner below to test its action. Active gestures highlight live on the pad.", "點擊下方任何邊緣或角落即可測試對應動作，觸發手勢時會即時高亮顯示。")
         ) {
             VStack(spacing: 12) {
                 trackpadSurfaceDiagram
@@ -167,12 +170,12 @@ public struct TrackpadDashboardView: View {
                     Image(systemName: "sparkles")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.teal)
-                    Text(trackpadManager.lastTriggeredSummary ?? "Slide an edge or click a zone above to test")
+                    Text(trackpadManager.lastTriggeredSummary ?? L("Slide an edge or click a zone above to test", "滑動邊緣或點擊上方區域進行測試"))
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(trackpadManager.lastTriggeredSummary == nil ? .secondary : .primary)
                     Spacer()
                     if trackpadManager.settings.swapSides {
-                        Text("Sides Swapped")
+                        Text(L("Sides Swapped", "左右已互換"))
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .foregroundStyle(.teal)
                             .padding(.horizontal, 7)
@@ -191,10 +194,10 @@ public struct TrackpadDashboardView: View {
         let leftIsVolume = settings.swapSides
         let leftEnabled = leftIsVolume ? settings.volumeEdgeEnabled : settings.brightnessEdgeEnabled
         let rightEnabled = leftIsVolume ? settings.brightnessEdgeEnabled : settings.volumeEdgeEnabled
-        let leftTitle = leftIsVolume ? "Volume" : "Brightness"
+        let leftTitle = leftIsVolume ? L("Volume", "音量") : L("Brightness", "亮度")
         let leftSymbol = leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill"
         let leftTint: Color = leftIsVolume ? .teal : .orange
-        let rightTitle = leftIsVolume ? "Brightness" : "Volume"
+        let rightTitle = leftIsVolume ? L("Brightness", "亮度") : L("Volume", "音量")
         let rightSymbol = leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill"
         let rightTint: Color = leftIsVolume ? .orange : .teal
 
@@ -220,7 +223,7 @@ public struct TrackpadDashboardView: View {
                     cornerZoneButton(.topLeft, alignment: .topLeading)
                     edgeZoneButton(
                         edge: .top,
-                        title: "Keyboard Light",
+                        title: L("Keyboard Light", "鍵盤背光"),
                         symbol: "light.max",
                         tint: .indigo,
                         enabled: settings.keyboardLightEdgeEnabled,
@@ -248,10 +251,10 @@ public struct TrackpadDashboardView: View {
                         Image(systemName: "hand.draw.fill")
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(.secondary.opacity(0.65))
-                        Text("Normal Trackpad Area")
+                        Text(L("Normal Trackpad Area", "一般觸控板區域"))
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                        Text("Multi-finger & center gestures pass through untouched")
+                        Text(L("Multi-finger & center gestures pass through untouched", "多指與中央區域手勢不受影響"))
                             .font(.system(size: 10))
                             .foregroundStyle(.tertiary)
                             .multilineTextAlignment(.center)
@@ -277,7 +280,7 @@ public struct TrackpadDashboardView: View {
                     cornerZoneButton(.bottomLeft, alignment: .bottomLeading)
                     edgeZoneButton(
                         edge: .bottom,
-                        title: settings.bottomDoubleTapPlayPause ? "Media · Double-Tap Play" : "Media Strip",
+                        title: settings.bottomDoubleTapPlayPause ? L("Media · Double-Tap Play", "媒體 · 雙擊播放") : L("Media Strip", "媒體控制條"),
                         symbol: "playpause.fill",
                         tint: .pink,
                         enabled: settings.mediaStripEnabled || settings.bottomDoubleTapPlayPause,
@@ -325,7 +328,7 @@ public struct TrackpadDashboardView: View {
         }
         .buttonStyle(.plain)
         .opacity(enabled ? 1.0 : 0.55)
-        .help("Test \(title)")
+        .help(L("Test \(title)", "測試\(title)"))
     }
 
     private func verticalEdgeZoneButton(
@@ -365,7 +368,7 @@ public struct TrackpadDashboardView: View {
         }
         .buttonStyle(.plain)
         .opacity(enabled ? 1.0 : 0.55)
-        .help("Test \(title)")
+        .help(L("Test \(title)", "測試\(title)"))
     }
 
     private func cornerZoneButton(_ corner: TrackpadCorner, alignment: Alignment) -> some View {
@@ -399,7 +402,7 @@ public struct TrackpadDashboardView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isConfigured)
-        .help(isConfigured ? "Test \(corner.title): \(action.title)" : "\(corner.title) corner is off")
+        .help(isConfigured ? L("Test \(corner.title): \(action.title)", "測試\(corner.title)：\(action.title)") : L("\(corner.title) corner is off", "\(corner.title)捷徑已關閉"))
     }
 
     // MARK: - Edge Controls Group
@@ -407,15 +410,17 @@ public struct TrackpadDashboardView: View {
     private var edgeControlsGroup: some View {
         let swap = trackpadManager.settings.swapSides
         return TrioSettingsGroup(
-            "Edge Slide Controls",
-            footnote: "Slide a single finger along any enabled trackpad edge. Multi-finger gestures are automatically ignored."
+            L("Edge Slide Controls", "邊緣滑動控制"),
+            footnote: L("Slide a single finger along any enabled trackpad edge. Multi-finger gestures are automatically ignored.", "沿任一已啟用的觸控板邊緣單指滑動；多指手勢會自動忽略。")
         ) {
             VStack(spacing: 0) {
                 TrioSettingsToggleRow(
                     symbol: "speaker.wave.2.fill",
                     tint: .teal,
-                    title: "Volume Edge (\(swap ? "Left" : "Right"))",
-                    subtitle: "Slide up or down along the \(swap ? "left" : "right") edge to adjust system volume",
+                    title: swap ? L("Volume Edge (Left)", "音量邊緣（左側）") : L("Volume Edge (Right)", "音量邊緣（右側）"),
+                    subtitle: swap
+                        ? L("Slide up or down along the left edge to adjust system volume", "沿左邊緣上下滑動以調整系統音量")
+                        : L("Slide up or down along the right edge to adjust system volume", "沿右邊緣上下滑動以調整系統音量"),
                     isOn: $trackpadManager.settings.volumeEdgeEnabled
                 )
                 TrioSettingsDivider()
@@ -423,8 +428,10 @@ public struct TrackpadDashboardView: View {
                 TrioSettingsToggleRow(
                     symbol: "sun.max.fill",
                     tint: .orange,
-                    title: "Brightness Edge (\(swap ? "Right" : "Left"))",
-                    subtitle: "Slide up or down along the \(swap ? "right" : "left") edge to adjust display brightness",
+                    title: swap ? L("Brightness Edge (Right)", "亮度邊緣（右側）") : L("Brightness Edge (Left)", "亮度邊緣（左側）"),
+                    subtitle: swap
+                        ? L("Slide up or down along the right edge to adjust display brightness", "沿右邊緣上下滑動以調整螢幕亮度")
+                        : L("Slide up or down along the left edge to adjust display brightness", "沿左邊緣上下滑動以調整螢幕亮度"),
                     isOn: $trackpadManager.settings.brightnessEdgeEnabled
                 )
                 TrioSettingsDivider()
@@ -432,8 +439,8 @@ public struct TrackpadDashboardView: View {
                 TrioSettingsToggleRow(
                     symbol: "light.max",
                     tint: .indigo,
-                    title: "Keyboard Backlight (Top Edge)",
-                    subtitle: "Slide left or right along the top edge to adjust keyboard illumination",
+                    title: L("Keyboard Backlight (Top Edge)", "鍵盤背光（頂部邊緣）"),
+                    subtitle: L("Slide left or right along the top edge to adjust keyboard illumination", "沿頂部邊緣左右滑動以調整鍵盤背光"),
                     isOn: $trackpadManager.settings.keyboardLightEdgeEnabled
                 )
                 TrioSettingsDivider()
@@ -441,8 +448,8 @@ public struct TrackpadDashboardView: View {
                 TrioSettingsToggleRow(
                     symbol: "forward.end.fill",
                     tint: .pink,
-                    title: "Media Strip (Bottom Edge)",
-                    subtitle: "Swipe right for next track or left for previous track along the bottom edge",
+                    title: L("Media Strip (Bottom Edge)", "媒體控制條（底部邊緣）"),
+                    subtitle: L("Swipe right for next track or left for previous track along the bottom edge", "沿底部邊緣右滑下一首、左滑上一首"),
                     isOn: $trackpadManager.settings.mediaStripEnabled
                 )
                 TrioSettingsDivider()
@@ -450,8 +457,8 @@ public struct TrackpadDashboardView: View {
                 TrioSettingsToggleRow(
                     symbol: "playpause.fill",
                     tint: .purple,
-                    title: "Bottom Double-Tap Play / Pause",
-                    subtitle: "Double-tap along the bottom edge to toggle media playback",
+                    title: L("Bottom Double-Tap Play / Pause", "底部雙擊播放／暫停"),
+                    subtitle: L("Double-tap along the bottom edge to toggle media playback", "在底部邊緣雙擊以切換媒體播放狀態"),
                     isOn: $trackpadManager.settings.bottomDoubleTapPlayPause
                 )
                 TrioSettingsDivider()
@@ -459,8 +466,8 @@ public struct TrackpadDashboardView: View {
                 TrioSettingsToggleRow(
                     symbol: "arrow.left.arrow.right",
                     tint: .blue,
-                    title: "Swap Left & Right Sides",
-                    subtitle: "Place volume on the left edge and display brightness on the right edge",
+                    title: L("Swap Left & Right Sides", "交換左右兩側"),
+                    subtitle: L("Place volume on the left edge and display brightness on the right edge", "將音量移至左邊緣、螢幕亮度移至右邊緣"),
                     isOn: $trackpadManager.settings.swapSides
                 )
             }
@@ -471,8 +478,8 @@ public struct TrackpadDashboardView: View {
 
     private var cornerShortcutsGroup: some View {
         TrioSettingsGroup(
-            "Corner Double-Tap Shortcuts",
-            footnote: "Quickly double-tap any corner of the trackpad to trigger a system shortcut. Dragging out of a corner still slides the adjacent edge."
+            L("Corner Double-Tap Shortcuts", "角落雙擊捷徑"),
+            footnote: L("Quickly double-tap any corner of the trackpad to trigger a system shortcut. Dragging out of a corner still slides the adjacent edge.", "快速雙擊觸控板任一角落即可觸發系統捷徑；從角落拖曳仍會觸發相鄰邊緣滑動。")
         ) {
             VStack(spacing: 0) {
                 cornerActionRow(
@@ -513,8 +520,8 @@ public struct TrackpadDashboardView: View {
         selection: Binding<TrackpadCornerAction>
     ) -> some View {
         TrioSettingsRow(
-            title: "\(corner.title) Corner",
-            subtitle: selection.wrappedValue == .none ? "Disabled" : "Double-tap triggers \(selection.wrappedValue.title)",
+            title: L("\(corner.title) Corner", "\(corner.title)"),
+            subtitle: selection.wrappedValue == .none ? L("Disabled", "已停用") : L("Double-tap triggers \(selection.wrappedValue.title)", "雙擊觸發\(selection.wrappedValue.title)"),
             leading: { TrioSettingsIcon(symbol: symbol, tint: tint) },
             trailing: {
                 Picker("", selection: selection) {
@@ -534,13 +541,13 @@ public struct TrackpadDashboardView: View {
 
     private var ergonomicsGroup: some View {
         TrioSettingsGroup(
-            "Feel & Ergonomics",
-            footnote: "Hold Shift + Option while sliding for quarter-step fine control at any time."
+            L("Feel & Ergonomics", "手感與人體工學"),
+            footnote: L("Hold Shift + Option while sliding for quarter-step fine control at any time.", "滑動時按住 Shift + Option 可隨時進行 1/4 格精細微調。")
         ) {
             VStack(spacing: 0) {
                 TrioSettingsRow(
-                    title: "Haptic Feedback",
-                    subtitle: "Tactile Force Touch click on each gesture step",
+                    title: L("Haptic Feedback", "觸覺回饋"),
+                    subtitle: L("Tactile Force Touch click on each gesture step", "每個手勢刻度提供 Force Touch 震動回饋"),
                     leading: { TrioSettingsIcon(symbol: "waveform.path", tint: .teal) },
                     trailing: {
                         Picker("", selection: $trackpadManager.settings.hapticStrength) {
@@ -558,8 +565,8 @@ public struct TrackpadDashboardView: View {
                 TrioSettingsToggleRow(
                     symbol: "slider.horizontal.3",
                     tint: .blue,
-                    title: "Precise Sliding (Quarter Steps)",
-                    subtitle: "Always emit fine Shift + Option steps for smoother volume and brightness control",
+                    title: L("Precise Sliding (Quarter Steps)", "精細滑動（1/4 格步進）"),
+                    subtitle: L("Always emit fine Shift + Option steps for smoother volume and brightness control", "固定使用 Shift + Option 精細刻度，提供更平順的音量與亮度控制"),
                     isOn: $trackpadManager.settings.preciseSliding
                 )
                 TrioSettingsDivider()
@@ -567,15 +574,15 @@ public struct TrackpadDashboardView: View {
                 TrioSettingsToggleRow(
                     symbol: "cursorarrow.motionlines",
                     tint: .purple,
-                    title: "Pointer Hold While Sliding",
-                    subtitle: "Freeze cursor movement during active edge slides and release immediately on lift",
+                    title: L("Pointer Hold While Sliding", "滑動時鎖定指標"),
+                    subtitle: L("Freeze cursor movement during active edge slides and release immediately on lift", "邊緣滑動時暫時固定游標，手指離開後立即釋放"),
                     isOn: $trackpadManager.settings.pointerHold
                 )
                 TrioSettingsDivider()
 
                 TrioSettingsRow(
-                    title: "Side Edge Active Area",
-                    subtitle: "Limit left and right edge zones to the lower portion of the trackpad",
+                    title: L("Side Edge Active Area", "側邊感應高度"),
+                    subtitle: L("Limit left and right edge zones to the lower portion of the trackpad", "將左右邊緣感應區域限制在觸控板下半部"),
                     leading: { TrioSettingsIcon(symbol: "rectangle.bottomhalf.inset.filled", tint: .indigo) },
                     trailing: {
                         Picker("", selection: $trackpadManager.settings.activeArea) {
@@ -591,8 +598,8 @@ public struct TrackpadDashboardView: View {
                 TrioSettingsDivider()
 
                 TrioSettingsRow(
-                    title: "Require Modifier Key",
-                    subtitle: "Only trigger edge slides while holding a chosen modifier key",
+                    title: L("Require Modifier Key", "需要搭配修飾鍵"),
+                    subtitle: L("Only trigger edge slides while holding a chosen modifier key", "僅在按住指定修飾鍵時才觸發邊緣滑動"),
                     leading: { TrioSettingsIcon(symbol: "keyboard.fill", tint: .orange) },
                     trailing: {
                         Picker("", selection: $trackpadManager.settings.requireModifier) {
@@ -610,8 +617,8 @@ public struct TrackpadDashboardView: View {
                 sliderRow(
                     symbol: "arrow.left.and.right.square.fill",
                     tint: .teal,
-                    title: "Edge Zone Width",
-                    subtitle: "How wide each edge strip extends inward from the trackpad border",
+                    title: L("Edge Zone Width", "邊緣感應寬度"),
+                    subtitle: L("How wide each edge strip extends inward from the trackpad border", "設定邊緣感應區域從觸控板邊界向內延伸的寬度"),
                     valueText: "\(Int(round(trackpadManager.settings.edgeWidth * 100)))%",
                     value: $trackpadManager.settings.edgeWidth,
                     range: 0.04...0.24,
@@ -622,8 +629,8 @@ public struct TrackpadDashboardView: View {
                 sliderRow(
                     symbol: "gauge.with.dots.needle.67percent",
                     tint: .blue,
-                    title: "Slide Sensitivity",
-                    subtitle: "Higher sensitivity triggers steps with shorter finger travel",
+                    title: L("Slide Sensitivity", "滑動靈敏度"),
+                    subtitle: L("Higher sensitivity triggers steps with shorter finger travel", "靈敏度越高，手指滑動越短距離即可觸發刻度"),
                     valueText: String(format: "%.2f×", trackpadManager.settings.sensitivity),
                     value: $trackpadManager.settings.sensitivity,
                     range: 0.5...2.0,
@@ -699,7 +706,7 @@ public struct PopoverTrackpadPage: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             NavigationBackRow(
-                title: "Trackpad Edges",
+                title: L("Trackpad Edges", "觸控板邊緣"),
                 onBack: onBack,
                 trailing: {
                     Toggle("", isOn: $trackpadManager.settings.isEnabled)
@@ -713,19 +720,19 @@ public struct PopoverTrackpadPage: View {
                 Image(systemName: trackpadManager.isAccessibilityTrusted ? "checkmark.shield.fill" : "hand.raised.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(trackpadManager.isAccessibilityTrusted ? .green : .orange)
-                Text(trackpadManager.isAccessibilityTrusted ? "Accessibility permission granted" : "Accessibility permission required")
+                Text(trackpadManager.isAccessibilityTrusted ? L("Accessibility permission granted", "已授予輔助使用權限") : L("Accessibility permission required", "需要輔助使用權限"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.primary)
                 Spacer()
                 if trackpadManager.isAccessibilityTrusted {
-                    Text("Granted")
+                    Text(L("Granted", "已授權"))
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.green)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2.5)
                         .background(Color.green.opacity(colorScheme == .dark ? 0.22 : 0.14), in: Capsule())
                 } else {
-                    Button("Grant") {
+                    Button(L("Grant", "授權")) {
                         trackpadManager.requestAccessibilityPermission()
                     }
                     .buttonStyle(.borderedProminent)
@@ -744,28 +751,28 @@ public struct PopoverTrackpadPage: View {
                 compactToggleRow(
                     symbol: "speaker.wave.2.fill",
                     tint: .teal,
-                    title: "Volume (\(trackpadManager.settings.swapSides ? "Left" : "Right"))",
+                    title: trackpadManager.settings.swapSides ? L("Volume (Left)", "音量（左側）") : L("Volume (Right)", "音量（右側）"),
                     isOn: $trackpadManager.settings.volumeEdgeEnabled
                 )
                 Divider().opacity(0.35).padding(.leading, 34)
                 compactToggleRow(
                     symbol: "sun.max.fill",
                     tint: .orange,
-                    title: "Brightness (\(trackpadManager.settings.swapSides ? "Right" : "Left"))",
+                    title: trackpadManager.settings.swapSides ? L("Brightness (Right)", "亮度（右側）") : L("Brightness (Left)", "亮度（左側）"),
                     isOn: $trackpadManager.settings.brightnessEdgeEnabled
                 )
                 Divider().opacity(0.35).padding(.leading, 34)
                 compactToggleRow(
                     symbol: "light.max",
                     tint: .indigo,
-                    title: "Keyboard Light (Top)",
+                    title: L("Keyboard Light (Top)", "鍵盤背光（頂部）"),
                     isOn: $trackpadManager.settings.keyboardLightEdgeEnabled
                 )
                 Divider().opacity(0.35).padding(.leading, 34)
                 compactToggleRow(
                     symbol: "forward.end.fill",
                     tint: .pink,
-                    title: "Media Strip (Bottom)",
+                    title: L("Media Strip (Bottom)", "媒體控制條（底部）"),
                     isOn: $trackpadManager.settings.mediaStripEnabled
                 )
             }
@@ -783,7 +790,7 @@ public struct PopoverTrackpadPage: View {
                 compactToggleRow(
                     symbol: "arrow.left.arrow.right",
                     tint: .blue,
-                    title: "Swap Left & Right Sides",
+                    title: L("Swap Left & Right Sides", "交換左右兩側"),
                     isOn: $trackpadManager.settings.swapSides
                 )
                 Divider().opacity(0.35).padding(.leading, 34)
@@ -792,7 +799,7 @@ public struct PopoverTrackpadPage: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.teal)
                         .frame(width: 18)
-                    Text("Haptics")
+                    Text(L("Haptics", "觸覺回饋"))
                         .font(.system(size: 11.5, weight: .medium))
                     Spacer()
                     Picker("", selection: $trackpadManager.settings.hapticStrength) {
@@ -825,7 +832,7 @@ public struct PopoverTrackpadPage: View {
                 Button {
                     onOpenTrackpadDashboard()
                 } label: {
-                    Label("Trackpad & Corner Settings", systemImage: "hand.draw.fill")
+                    Label(L("Trackpad & Corner Settings", "觸控板與角落設定"), systemImage: "hand.draw.fill")
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .buttonStyle(.bordered)

@@ -814,25 +814,25 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
         closePopover()
         let menu = NSMenu()
 
-        let dashItem = NSMenuItem(title: "Open Dashboard…", action: #selector(menuOpenCooling), keyEquivalent: "")
+        let dashItem = NSMenuItem(title: L("Open Dashboard…", "開啟控制台…"), action: #selector(menuOpenCooling), keyEquivalent: "")
         dashItem.target = self
         menu.addItem(dashItem)
 
-        let powerItem = NSMenuItem(title: "Battery & Power…", action: #selector(menuOpenPower), keyEquivalent: "")
+        let powerItem = NSMenuItem(title: L("Battery & Power…", "電池與功耗…"), action: #selector(menuOpenPower), keyEquivalent: "")
         powerItem.target = self
         menu.addItem(powerItem)
 
-        let displaysItem = NSMenuItem(title: "Displays & HiDPI…", action: #selector(menuOpenDisplays), keyEquivalent: "")
+        let displaysItem = NSMenuItem(title: L("Displays & HiDPI…", "顯示器與 HiDPI…"), action: #selector(menuOpenDisplays), keyEquivalent: "")
         displaysItem.target = self
         menu.addItem(displaysItem)
 
-        let iconItem = NSMenuItem(title: "Menu Bar & Icon Settings…", action: #selector(menuOpenMenuBarSettings), keyEquivalent: "")
+        let iconItem = NSMenuItem(title: L("Menu Bar & Icon Settings…", "選單列與圖示設定…"), action: #selector(menuOpenMenuBarSettings), keyEquivalent: "")
         iconItem.target = self
         menu.addItem(iconItem)
 
         menu.addItem(.separator())
 
-        let lpmItem = NSMenuItem(title: "Low Power Mode", action: #selector(menuToggleLowPowerMode), keyEquivalent: "")
+        let lpmItem = NSMenuItem(title: L("Low Power Mode", "低耗電模式"), action: #selector(menuToggleLowPowerMode), keyEquivalent: "")
         lpmItem.target = self
         lpmItem.state = viewModel.batteryState.isLowPowerMode ? .on : .off
         menu.addItem(lpmItem)
@@ -840,7 +840,7 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
         menu.addItem(.separator())
 
         for preset in BuiltinPresetType.allCases {
-            let item = NSMenuItem(title: preset.rawValue, action: #selector(menuSelectBuiltinPreset(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: preset.localizedTitle, action: #selector(menuSelectBuiltinPreset(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = preset.rawValue
             item.state = (viewModel.activeSelection == .builtin(preset)) ? .on : .off
@@ -849,7 +849,7 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
 
         menu.addItem(.separator())
 
-        let loginItem = NSMenuItem(title: "Open at Login", action: #selector(menuToggleLaunchAtLogin), keyEquivalent: "")
+        let loginItem = NSMenuItem(title: L("Open at Login", "登入時開啟"), action: #selector(menuToggleLaunchAtLogin), keyEquivalent: "")
         loginItem.target = self
         loginItem.state = LaunchAtLoginService.shared.isEnabled ? .on : .off
         menu.addItem(loginItem)
@@ -857,23 +857,23 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
         let updater = AutoUpdateService.shared
         let updateTitle: String
         if let manifest = updater.availableManifest {
-            updateTitle = "Install Update (v\(manifest.version))…"
+            updateTitle = L("Install Update (v\(manifest.version))…", "安裝更新 (v\(manifest.version))…")
         } else {
-            updateTitle = "Check for Updates…"
+            updateTitle = L("Check for Updates…", "檢查更新…")
         }
         let updateItem = NSMenuItem(title: updateTitle, action: #selector(menuCheckForUpdates), keyEquivalent: "")
         updateItem.target = self
         menu.addItem(updateItem)
 
         if !viewModel.isSimulatedMode && viewModel.isAuthorized && !PrivilegedSMCWriter.shared.isRunningAsRoot {
-            let revokeItem = NSMenuItem(title: "Revoke Root Access (Read-Only Mode)", action: #selector(menuRevokeAuthorization), keyEquivalent: "")
+            let revokeItem = NSMenuItem(title: L("Revoke Root Access (Read-Only Mode)", "撤銷 Root 權限（唯讀模式）"), action: #selector(menuRevokeAuthorization), keyEquivalent: "")
             revokeItem.target = self
             menu.addItem(revokeItem)
         }
 
         menu.addItem(.separator())
 
-        let quitTitle = "Quit CoolMac"
+        let quitTitle = L("Quit CoolMac", "結束 CoolMac")
         let quitItem = NSMenuItem(title: quitTitle, action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)

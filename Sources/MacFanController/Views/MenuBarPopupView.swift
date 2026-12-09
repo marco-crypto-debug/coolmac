@@ -182,7 +182,7 @@ public struct MenuBarPopupView: View {
                                 .foregroundStyle(.primary)
 
                             if let maxCap = viewModel.batteryHealth.displayMaximumCapacityPercent, maxCap < 100 {
-                                Text("\(maxCap)% Health")
+                                Text(L("\(maxCap)% Health", "健康度 \(maxCap)%"))
                                     .font(.system(size: 10, weight: .medium, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
@@ -214,7 +214,7 @@ public struct MenuBarPopupView: View {
             }
             .buttonStyle(.plain)
             .onHover { isBatteryHeaderHovered = $0 }
-            .help("Inspect real-time power flow, adapter details, and battery health")
+            .help(L("Inspect real-time power flow, adapter details, and battery health", "檢視即時電力流向、充電器詳情與電池健康度"))
 
             PowerInfoBarView(state: viewModel.powerInfoBarState)
 
@@ -231,14 +231,14 @@ public struct MenuBarPopupView: View {
         let enabled = manager.settings.isEnabled
         let summaryLabel: String = {
             if !enabled {
-                return "Edge slides & corner shortcuts (Off)"
+                return L("Edge slides & corner shortcuts (Off)", "邊緣滑動與角落捷徑（關閉）")
             }
             if !manager.isAccessibilityTrusted {
-                return "Accessibility permission required"
+                return L("Accessibility permission required", "需要輔助使用權限")
             }
             return manager.settings.swapSides
-                ? "Volume (L) · Brightness (R) · Media"
-                : "Brightness (L) · Volume (R) · Media"
+                ? L("Volume (L) · Brightness (R) · Media", "音量（左）· 亮度（右）· 媒體")
+                : L("Brightness (L) · Volume (R) · Media", "亮度（左）· 音量（右）· 媒體")
         }()
 
         return Button {
@@ -250,7 +250,7 @@ public struct MenuBarPopupView: View {
                     .foregroundStyle(enabled ? .teal : .secondary)
 
                 VStack(alignment: .leading, spacing: 0.5) {
-                    Text("Trackpad Edges")
+                    Text(L("Trackpad Edges", "觸控板邊緣"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.primary)
                     Text(summaryLabel)
@@ -262,7 +262,7 @@ public struct MenuBarPopupView: View {
                 Spacer()
 
                 if enabled {
-                    Text("ON")
+                    Text(L("ON", "開啟"))
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .foregroundStyle(.teal)
                         .padding(.horizontal, 5.5)
@@ -294,11 +294,11 @@ public struct MenuBarPopupView: View {
         let summaryLabel: String = {
             if let main = displays.first {
                 if displays.count > 1 {
-                    return "\(displays.count) Displays · \(main.activeResolutionSummary)"
+                    return L("\(displays.count) Displays · \(main.activeResolutionSummary)", "\(displays.count) 部顯示器 · \(main.activeResolutionSummary)")
                 }
                 return main.activeResolutionSummary
             }
-            return "Brightness, HiDPI & Virtual Screens"
+            return L("Brightness, HiDPI & Virtual Screens", "亮度、HiDPI 與虛擬螢幕")
         }()
 
         return Button {
@@ -310,7 +310,7 @@ public struct MenuBarPopupView: View {
                     .foregroundStyle(xdrActive ? .orange : .purple)
 
                 VStack(alignment: .leading, spacing: 0.5) {
-                    Text("Displays & Brightness")
+                    Text(L("Displays & Brightness", "顯示器與亮度"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.primary)
                     Text(summaryLabel)
@@ -346,7 +346,7 @@ public struct MenuBarPopupView: View {
             )
         }
         .buttonStyle(.plain)
-        .help("Adjust display brightness, DDC/CI contrast, XDR boost, HiDPI scaling, and virtual screens")
+        .help(L("Adjust display brightness, DDC/CI contrast, XDR boost, HiDPI scaling, and virtual screens", "調整顯示器亮度、DDC/CI 對比、XDR 增強、HiDPI 縮放與虛擬螢幕"))
     }
 
     private var lowPowerModeQuickButton: some View {
@@ -359,7 +359,7 @@ public struct MenuBarPopupView: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(isOn ? Color.black.opacity(0.88) : Color.yellow)
 
-                Text("Low Power Mode")
+                Text(L("Low Power Mode", "低耗電模式"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(isOn ? Color.black.opacity(0.88) : Color.primary)
 
@@ -369,7 +369,7 @@ public struct MenuBarPopupView: View {
                     ProgressView()
                         .controlSize(.mini)
                 } else {
-                    Text(isOn ? "On" : "Off")
+                    Text(isOn ? L("On", "開啟") : L("Off", "關閉"))
                         .font(.system(size: 10.5, weight: .bold, design: .rounded))
                         .foregroundStyle(isOn ? Color.black.opacity(0.88) : Color.secondary)
                         .padding(.horizontal, 7)
@@ -400,7 +400,7 @@ public struct MenuBarPopupView: View {
         }
         .buttonStyle(.plain)
         .disabled(viewModel.isTogglingLowPowerMode)
-        .help(isOn ? "Disable macOS Low Power Mode" : "Enable macOS Low Power Mode to reduce energy usage")
+        .help(isOn ? L("Disable macOS Low Power Mode", "停用 macOS 低耗電模式") : L("Enable macOS Low Power Mode to reduce energy usage", "啟用 macOS 低耗電模式以降低耗電量"))
     }
 
     private var coolingSummaryHeader: some View {
@@ -426,7 +426,7 @@ public struct MenuBarPopupView: View {
                 HStack(spacing: 6) {
                     Text(
                         isZeroStop
-                            ? "Cooling · OFF (0 RPM)"
+                            ? L("Cooling · OFF (0 RPM)", "散熱 · 關閉（0 RPM）")
                             : "\(activeModeTitle) · \(viewModel.averageFanPercentage)%"
                     )
                         .font(.system(size: 13.5, weight: .semibold, design: .rounded))
@@ -435,7 +435,7 @@ public struct MenuBarPopupView: View {
                         .lineLimit(1)
 
                     if viewModel.isSimulatedMode {
-                        Text("Sim")
+                        Text(L("Sim", "模擬"))
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .foregroundStyle(.orange)
                             .padding(.horizontal, 6)
@@ -446,7 +446,7 @@ public struct MenuBarPopupView: View {
 
                 HStack(spacing: 5) {
                     if isZeroStop && averageRPM > 100 {
-                        Text("0 RPM target (\(Int(round(averageRPM)).formatted()) spinning down)")
+                        Text(L("0 RPM target (\(Int(round(averageRPM)).formatted()) spinning down)", "目標 0 RPM（\(Int(round(averageRPM)).formatted()) 減速中）"))
                             .foregroundStyle(.orange)
                     } else {
                         Text("\(Int(round(isZeroStop ? 0 : averageRPM)).formatted()) RPM")
@@ -476,7 +476,7 @@ public struct MenuBarPopupView: View {
             }
             .buttonStyle(.plain)
             .onHover { isCoolingHeaderHovered = $0 }
-            .help("Open Cooling & Fan Curves")
+            .help(L("Open Cooling & Fan Curves", "開啟散熱與風扇曲線"))
         }
         .padding(.horizontal, 4)
     }
@@ -493,7 +493,7 @@ public struct MenuBarPopupView: View {
                     .foregroundStyle(isSelected ? Color.white : Color.accentColor)
                     .frame(width: 14)
 
-                Text(preset.rawValue)
+                Text(preset.localizedTitle)
                     .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
                     .lineLimit(1)
             }
@@ -558,7 +558,7 @@ public struct MenuBarPopupView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
-                            Button("Delete Preset", role: .destructive) {
+                            Button(L("Delete Preset", "刪除預設"), role: .destructive) {
                                 viewModel.deleteCustomPreset(id: custom.id)
                             }
                         }
@@ -577,13 +577,13 @@ public struct MenuBarPopupView: View {
                 let isFanOff = sliderValue <= 1.0 && viewModel.activeSelection != .builtin(.auto)
 
                 HStack(spacing: 6) {
-                    Text("Manual Fan Speed")
+                    Text(L("Manual Fan Speed", "手動風扇轉速"))
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.secondary)
 
                     Spacer()
 
-                    Text(isFanOff ? "OFF · 0 RPM" : "\(Int(round(sliderValue)).formatted()) RPM")
+                    Text(isFanOff ? L("OFF · 0 RPM", "關閉 · 0 RPM") : "\(Int(round(sliderValue)).formatted()) RPM")
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(
@@ -601,7 +601,7 @@ public struct MenuBarPopupView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help("Restore System Auto fan control")
+                        .help(L("Restore System Auto fan control", "恢復系統自動風扇控制"))
                     }
                 }
 
@@ -625,10 +625,10 @@ public struct MenuBarPopupView: View {
                 )
 
                 HStack {
-                    Text("Off")
+                    Text(L("Off", "關閉"))
                         .foregroundStyle(isFanOff ? .orange : .secondary)
                     Spacer()
-                    Text("Max (\(Int(maxBound).formatted()) RPM)")
+                    Text(L("Max (\(Int(maxBound).formatted()) RPM)", "最高（\(Int(maxBound).formatted()) RPM）"))
                         .foregroundStyle(.secondary)
                 }
                 .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -654,10 +654,10 @@ public struct MenuBarPopupView: View {
                         .foregroundStyle(isOn ? Color.white : Color.accentColor)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Plug-In Auto Mode")
+                        Text(L("Plug-In Auto Mode", "接電自動模式"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(isOn ? Color.white : Color.primary)
-                        Text("AC: \(acTitle) · Bat: \(batTitle)")
+                        Text(L("AC: \(acTitle) · Bat: \(batTitle)", "電源：\(acTitle) · 電池：\(batTitle)"))
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(isOn ? Color.white.opacity(0.86) : Color.secondary)
                             .lineLimit(1)
@@ -668,7 +668,7 @@ public struct MenuBarPopupView: View {
             .buttonStyle(.plain)
 
             Menu {
-                Section("When Plugged In (AC Power)") {
+                Section(L("When Plugged In (AC Power)", "連接電源時（AC）")) {
                     ForEach(BuiltinPresetType.allCases, id: \.self) { preset in
                         Button {
                             var updated = viewModel.powerAutomation
@@ -677,7 +677,7 @@ public struct MenuBarPopupView: View {
                             viewModel.updatePowerAutomation(updated)
                         } label: {
                             HStack {
-                                Text(preset.rawValue)
+                                Text(preset.localizedTitle)
                                 if autoCfg.pluggedInSelection == .builtin(preset) {
                                     Image(systemName: "checkmark")
                                 }
@@ -701,7 +701,7 @@ public struct MenuBarPopupView: View {
                     }
                 }
 
-                Section("When On Battery") {
+                Section(L("When On Battery", "使用電池時")) {
                     ForEach(BuiltinPresetType.allCases, id: \.self) { preset in
                         Button {
                             var updated = viewModel.powerAutomation
@@ -710,7 +710,7 @@ public struct MenuBarPopupView: View {
                             viewModel.updatePowerAutomation(updated)
                         } label: {
                             HStack {
-                                Text(preset.rawValue)
+                                Text(preset.localizedTitle)
                                 if autoCfg.batterySelection == .builtin(preset) {
                                     Image(systemName: "checkmark")
                                 }
@@ -741,14 +741,14 @@ public struct MenuBarPopupView: View {
                     } label: {
                         Label(
                             viewModel.batteryState.isConnectedToPower
-                                ? "Simulate Unplugging AC Adapter"
-                                : "Simulate Plugging In AC Adapter",
+                                ? L("Simulate Unplugging AC Adapter", "模擬拔除電源充電器")
+                                : L("Simulate Plugging In AC Adapter", "模擬接上電源充電器"),
                             systemImage: viewModel.batteryState.isConnectedToPower ? "powerplug.slash" : "powerplug.fill"
                         )
                     }
                 }
             } label: {
-                Text(isOn ? "On" : "Off")
+                Text(isOn ? L("On", "開啟") : L("Off", "關閉"))
                     .font(.system(size: 10.5, weight: .bold, design: .rounded))
                     .foregroundStyle(isOn ? Color.white : Color.secondary)
                     .padding(.horizontal, 7)
@@ -780,14 +780,14 @@ public struct MenuBarPopupView: View {
             } label: {
                 HStack(spacing: 5) {
                     PanelActionGlyph(systemName: "gearshape", size: 13, isHovered: isGearHovered)
-                    Text("Dashboard")
+                    Text(L("Dashboard", "控制台"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(isGearHovered ? .primary : .secondary)
                 }
             }
             .buttonStyle(.plain)
             .onHover { isGearHovered = $0 }
-            .help("Open CoolMac window")
+            .help(L("Open CoolMac window", "開啟 CoolMac 視窗"))
 
             Spacer()
 
@@ -800,25 +800,25 @@ public struct MenuBarPopupView: View {
                 Button {
                     openDashboard(section: .cooling)
                 } label: {
-                    Label("Cooling & Fans…", systemImage: "fanblades.fill")
+                    Label(L("Cooling & Fans…", "散熱與風扇…"), systemImage: "fanblades.fill")
                 }
 
                 Button {
                     openDashboard(section: .batteryPower)
                 } label: {
-                    Label("Battery & Power…", systemImage: "bolt.batteryblock.fill")
+                    Label(L("Battery & Power…", "電池與電力…"), systemImage: "bolt.batteryblock.fill")
                 }
 
                 Button {
                     openDashboard(section: .displays)
                 } label: {
-                    Label("Displays & HiDPI…", systemImage: "display.2")
+                    Label(L("Displays & HiDPI…", "顯示器與 HiDPI…"), systemImage: "display.2")
                 }
 
                 Button {
                     openDashboard(section: .menuBar)
                 } label: {
-                    Label("Menu Bar & Icon…", systemImage: "menubar.rectangle")
+                    Label(L("Menu Bar & Icon…", "選單列與圖示…"), systemImage: "menubar.rectangle")
                 }
 
                 Divider()
@@ -827,7 +827,7 @@ public struct MenuBarPopupView: View {
                     viewModel.toggleSimulationMode()
                 } label: {
                     Label(
-                        viewModel.isSimulatedMode ? "Use Real Hardware" : "Simulate Hardware",
+                        viewModel.isSimulatedMode ? L("Use Real Hardware", "使用真實硬體") : L("Simulate Hardware", "模擬硬體"),
                         systemImage: viewModel.isSimulatedMode ? "cpu" : "wand.and.stars"
                     )
                 }
@@ -835,14 +835,14 @@ public struct MenuBarPopupView: View {
                 Button {
                     openSystemBatterySettings()
                 } label: {
-                    Label("System Battery Settings…", systemImage: "battery.100percent")
+                    Label(L("System Battery Settings…", "系統電池設定…"), systemImage: "battery.100percent")
                 }
 
                 if !viewModel.isSimulatedMode && viewModel.isAuthorized && !PrivilegedSMCWriter.shared.isRunningAsRoot {
                     Button {
                         viewModel.revokeAuthorization()
                     } label: {
-                        Label("Revoke Root Access (Read-Only)", systemImage: "lock.rotation")
+                        Label(L("Revoke Root Access (Read-Only)", "撤銷管理員權限（唯讀）"), systemImage: "lock.rotation")
                     }
                 }
 
@@ -856,7 +856,7 @@ public struct MenuBarPopupView: View {
                     }
                 } label: {
                     Label(
-                        updater.availableManifest.map { "Install Update (v\($0.version))…" } ?? "Check for Updates…",
+                        updater.availableManifest.map { L("Install Update (v\($0.version))…", "安裝更新（v\($0.version)）…") } ?? L("Check for Updates…", "檢查更新…"),
                         systemImage: "arrow.triangle.2.circlepath.circle"
                     )
                 }
@@ -867,14 +867,14 @@ public struct MenuBarPopupView: View {
                         set: { _ = launchAtLogin.setEnabled($0) }
                     )
                 ) {
-                    Label("Open at Login", systemImage: "power.circle")
+                    Label(L("Open at Login", "登入時開啟"), systemImage: "power.circle")
                 }
 
                 if launchAtLogin.requiresApproval {
                     Button {
                         launchAtLogin.openSystemLoginItemsSettings()
                     } label: {
-                        Label("Approve Login Item in Settings…", systemImage: "gearshape")
+                        Label(L("Approve Login Item in Settings…", "前往設定核准登入項目…"), systemImage: "gearshape")
                     }
                 }
 
@@ -884,7 +884,7 @@ public struct MenuBarPopupView: View {
                         set: { updater.automaticallyChecksForUpdates = $0 }
                     )
                 ) {
-                    Label("Automatically Check for Updates", systemImage: "clock.arrow.2.circlepath")
+                    Label(L("Automatically Check for Updates", "自動檢查更新"), systemImage: "clock.arrow.2.circlepath")
                 }
 
                 Divider()
@@ -892,7 +892,7 @@ public struct MenuBarPopupView: View {
                 Button(role: .destructive) {
                     NSApplication.shared.terminate(nil)
                 } label: {
-                    Label("Quit CoolMac", systemImage: "power")
+                    Label(L("Quit CoolMac", "結束 CoolMac"), systemImage: "power")
                 }
             } label: {
                 PanelActionGlyph(systemName: "ellipsis.circle", size: 14, isHovered: isMenuHovered)
@@ -916,7 +916,7 @@ public struct MenuBarPopupView: View {
                     .padding(.horizontal, 6)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("High Energy Impact")
+                    Text(L("High Energy Impact", "高耗電項目"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
@@ -945,9 +945,9 @@ public struct MenuBarPopupView: View {
                     .onHover { isInfoHovered = $0 }
                     .popover(isPresented: $showTelemetryInfoPopover, arrowEdge: .bottom) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Power Telemetry Sources")
+                            Text(L("Power Telemetry Sources", "電力遙測來源"))
                                 .font(.system(size: 12.5, weight: .semibold))
-                            Text("Reads unprivileged AppleSMC power rails (PSTR system load, PDTR adapter input, B0AV×B0AC battery rail, PDBR display backlight, D1–D4 USB-C output) combined with AppleSmartBattery and SPPowerDataType health metrics.")
+                            Text(L("Reads unprivileged AppleSMC power rails (PSTR system load, PDTR adapter input, B0AV×B0AC battery rail, PDBR display backlight, D1–D4 USB-C output) combined with AppleSmartBattery and SPPowerDataType health metrics.", "讀取非特權 AppleSMC 電力軌道（PSTR 系統負載、PDTR 充電器輸入、B0AV×B0AC 電池軌道、PDBR 顯示器背光、D1–D4 USB-C 輸出），並結合 AppleSmartBattery 與 SPPowerDataType 健康度指標。"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -999,7 +999,7 @@ public struct MenuBarPopupView: View {
                 Button {
                     openDashboard(section: .batteryPower)
                 } label: {
-                    Label("Power Dashboard", systemImage: "chart.xyaxis.line")
+                    Label(L("Power Dashboard", "電力控制台"), systemImage: "chart.xyaxis.line")
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .buttonStyle(.bordered)
@@ -1010,7 +1010,7 @@ public struct MenuBarPopupView: View {
                 Button {
                     openSystemBatterySettings()
                 } label: {
-                    Text("Battery Settings…")
+                    Text(L("Battery Settings…", "電池設定…"))
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
@@ -1026,26 +1026,26 @@ public struct MenuBarPopupView: View {
         let b = viewModel.batteryState
 
         if let sys = p.systemWatts {
-            rows.append(PanelDetailRowModel(id: "sys_w", label: "System Load", value: PowerFormatters.watts(sys)))
+            rows.append(PanelDetailRowModel(id: "sys_w", label: L("System Load", "系統負載"), value: PowerFormatters.watts(sys)))
         }
         if let input = p.adapterInputWatts, b.isConnectedToPower || input >= 1.0 {
-            rows.append(PanelDetailRowModel(id: "in_w", label: "Adapter Input", value: PowerFormatters.watts(input)))
+            rows.append(PanelDetailRowModel(id: "in_w", label: L("Adapter Input", "充電器輸入"), value: PowerFormatters.watts(input)))
         }
         if let signed = p.signedBatteryWatts {
             let role: BatteryTintRole = signed > 0.25 ? .positive : (signed < -0.25 ? .caution : .secondary)
             let prefix = signed > 0.25 ? "+" : (signed < -0.25 ? "−" : "")
             rows.append(PanelDetailRowModel(
                 id: "bat_w",
-                label: "Battery Rail",
+                label: L("Battery Rail", "電池軌道"),
                 value: "\(prefix)\(PowerFormatters.watts(abs(signed)))",
                 valueTint: role
             ))
         }
         if let disp = p.displayWatts, disp >= 0.05 {
-            rows.append(PanelDetailRowModel(id: "disp_w", label: "Display Backlight", value: PowerFormatters.watts(disp)))
+            rows.append(PanelDetailRowModel(id: "disp_w", label: L("Display Backlight", "顯示器背光"), value: PowerFormatters.watts(disp)))
         }
         if let soc = p.socPackageWatts, soc >= 0.1 {
-            rows.append(PanelDetailRowModel(id: "soc_w", label: "SoC Package", value: PowerFormatters.watts(soc)))
+            rows.append(PanelDetailRowModel(id: "soc_w", label: L("SoC Package", "SoC 封裝功耗"), value: PowerFormatters.watts(soc)))
         }
         for port in p.usbPorts {
             rows.append(PanelDetailRowModel(
@@ -1066,47 +1066,47 @@ public struct MenuBarPopupView: View {
             if !adapterParts.isEmpty {
                 rows.append(PanelDetailRowModel(
                     id: "adapter_info",
-                    label: "Power Adapter",
+                    label: L("Power Adapter", "電源轉接器"),
                     value: adapterParts.joined(separator: " · ")
                 ))
             }
         }
 
         if let volts = p.batteryVolts {
-            rows.append(PanelDetailRowModel(id: "volts", label: "Pack Voltage", value: PowerFormatters.volts(volts)))
+            rows.append(PanelDetailRowModel(id: "volts", label: L("Pack Voltage", "電池電壓"), value: PowerFormatters.volts(volts)))
         }
         if let amps = p.batteryAmps {
-            rows.append(PanelDetailRowModel(id: "amps", label: "Pack Current", value: PowerFormatters.amps(amps)))
+            rows.append(PanelDetailRowModel(id: "amps", label: L("Pack Current", "電池電流"), value: PowerFormatters.amps(amps)))
         }
 
         if let maxPct = h.displayMaximumCapacityPercent {
             if let curMAh = h.maximumCapacityMAh {
                 rows.append(PanelDetailRowModel(
                     id: "health_cap",
-                    label: "Maximum Capacity",
+                    label: L("Maximum Capacity", "最大容量"),
                     value: "\(maxPct)% · \(curMAh.formatted()) mAh"
                 ))
             } else {
-                rows.append(PanelDetailRowModel(id: "health_cap", label: "Maximum Capacity", value: "\(maxPct)%"))
+                rows.append(PanelDetailRowModel(id: "health_cap", label: L("Maximum Capacity", "最大容量"), value: "\(maxPct)%"))
             }
         }
         if let cond = h.condition {
             rows.append(PanelDetailRowModel(
                 id: "cond",
-                label: "Condition",
-                value: cond.rawValue,
+                label: L("Condition", "電池狀態"),
+                value: cond.localizedTitle,
                 valueTint: cond == .normal ? .positive : .caution
             ))
         }
         if let cycles = h.cycleCount {
-            rows.append(PanelDetailRowModel(id: "cycles", label: "Cycle Count", value: "\(cycles.formatted())"))
+            rows.append(PanelDetailRowModel(id: "cycles", label: L("Cycle Count", "循環使用次數"), value: "\(cycles.formatted())"))
         }
         if let temp = h.temperatureCelsius {
-            rows.append(PanelDetailRowModel(id: "bat_temp", label: "Battery Temp", value: PowerFormatters.temperature(temp)))
+            rows.append(PanelDetailRowModel(id: "bat_temp", label: L("Battery Temp", "電池溫度"), value: PowerFormatters.temperature(temp)))
         }
         rows.append(PanelDetailRowModel(
             id: "uptime",
-            label: "System Uptime",
+            label: L("System Uptime", "系統運作時間"),
             value: PowerDurationFormatter.uptime(seconds: h.uptimeSeconds)
         ))
         return rows
@@ -1119,7 +1119,7 @@ public struct MenuBarPopupView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
                 .font(.system(size: 11.5))
-            Text(viewModel.safetyMessage ?? "Thermal Watchdog Active (Auto Restored)")
+            Text(viewModel.safetyMessage ?? L("Thermal Watchdog Active (Auto Restored)", "過熱保護已觸發（已恢復自動模式）"))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.red)
                 .lineLimit(2)
@@ -1162,10 +1162,10 @@ public struct MenuBarPopupView: View {
                     .foregroundStyle(.orange)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(viewModel.isAuthorizing ? "Authorizing…" : "Authorize Hardware Control")
+                    Text(viewModel.isAuthorizing ? L("Authorizing…", "正在授權…") : L("Authorize Hardware Control", "授權硬體控制"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text("Administrator access required for SMC fan & charge control")
+                    Text(L("Administrator access required for SMC fan & charge control", "SMC 風扇與充電控制需要管理員權限"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
@@ -1207,7 +1207,7 @@ public struct MenuBarPopupView: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 let titleApp = "CoolMac"
-                Text("\(titleApp) v\(manifest.version) Available")
+                Text(L("\(titleApp) v\(manifest.version) Available", "\(titleApp) v\(manifest.version) 可供更新"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(updater.statusSummaryText)
@@ -1226,7 +1226,7 @@ public struct MenuBarPopupView: View {
                 ProgressView()
                     .controlSize(.small)
             } else {
-                Button("Update") {
+                Button(L("Update", "更新")) {
                     updater.downloadAndInstall(manifest: manifest)
                 }
                 .buttonStyle(.borderedProminent)

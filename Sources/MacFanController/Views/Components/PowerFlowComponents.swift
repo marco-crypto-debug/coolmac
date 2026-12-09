@@ -533,18 +533,18 @@ public struct PowerHistoryChartView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 16) {
-                legendDot(color: .blue, label: "System Load")
-                legendDot(color: .teal, label: "Adapter Input")
+                legendDot(color: .blue, label: L("System Load", "系統負載"))
+                legendDot(color: .teal, label: L("Adapter Input", "充電器輸入"))
 
                 Spacer()
 
                 HStack(spacing: 12) {
-                    Text("Avg \(PowerFormatters.watts(averageSystemWatts))")
+                    Text(L("Avg \(PowerFormatters.watts(averageSystemWatts))", "平均 \(PowerFormatters.watts(averageSystemWatts))"))
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
 
-                    Text("Peak \(PowerFormatters.watts(peakSystemWatts))")
+                    Text(L("Peak \(PowerFormatters.watts(peakSystemWatts))", "峰值 \(PowerFormatters.watts(peakSystemWatts))"))
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -597,7 +597,7 @@ public struct PowerHistoryChartView: View {
                         seriesLinePath(values: points.map(\.systemWatts), maxVal: scaleTop, width: w, height: h)
                             .stroke(Color.blue, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                     } else {
-                        Text("Collecting live power samples…")
+                        Text(L("Collecting live power samples…", "正在收集即時功耗數據…"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -611,9 +611,9 @@ public struct PowerHistoryChartView: View {
                             .padding(6)
                         Spacer()
                         HStack {
-                            Text("60s ago")
+                            Text(L("60s ago", "60 秒前"))
                             Spacer()
-                            Text("Now")
+                            Text(L("Now", "現在"))
                         }
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
@@ -681,7 +681,7 @@ public struct HighEnergyAppsListView: View {
                 Image(systemName: "bolt.shield")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                Text("No apps with significant energy impact right now")
+                Text(L("No apps with significant energy impact right now", "目前沒有高耗電應用程式"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -800,7 +800,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom, spacing: 22) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Battery Level")
+                    Text(L("Battery Level", "電池電量"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                     Text("\(shownPct) %")
@@ -996,7 +996,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Battery Temperature")
+                    Text(L("Battery Temperature", "電池溫度"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                     Text(PowerFormatters.compactTemperature(shownTemp))
@@ -1114,7 +1114,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom, spacing: 11) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Power Consumption")
+                    Text(L("Power Consumption", "功耗"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1132,7 +1132,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
                                 .foregroundStyle(Self.dashedRefOrange)
                                 .offset(y: -0.5)
                         }
-                        .help("Average Power Consumption over \(viewModel.powerGraphTimeRange.rawValue)")
+                        .help(L("Average Power Consumption over \(viewModel.powerGraphTimeRange.rawValue)", "過去 \(viewModel.powerGraphTimeRange.rawValue) 的平均功耗"))
 
                         Text(PowerFormatters.wattsTwoDecimals(shownWatts))
                             .font(.system(size: 18.5, weight: .bold, design: .rounded))
@@ -1144,7 +1144,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Time Remaining")
+                    Text(L("Time Remaining", "剩餘時間"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1194,7 +1194,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
                         }
                     }
                 }
-                .help("Click to cycle time window (15 m / 1 h / 6 h / 24 h)")
+                .help(L("Click to cycle time window (15 m / 1 h / 6 h / 24 h)", "點擊切換時間區間（15 m / 1 h / 6 h / 24 h）"))
             }
             .padding(.horizontal, 2)
 
@@ -1301,7 +1301,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Maximum Capacity")
+                    Text(L("Maximum Capacity", "最大容量"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                     Text("\(shownCap) %")

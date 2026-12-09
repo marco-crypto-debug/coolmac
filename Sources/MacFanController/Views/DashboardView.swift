@@ -67,7 +67,7 @@ public struct DashboardView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(viewModel.isSimulatedMode ? "Simulation Active" : "Thermal & Power")
+                    Text(viewModel.isSimulatedMode ? L("Simulation Active", "模擬模式運作中") : L("Thermal & Power", "散熱與電力"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -140,7 +140,7 @@ public struct DashboardView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize()
                 } else if section == .trackpad && viewModel.trackpadManager.settings.isEnabled {
-                    Text("On")
+                    Text(L("On", "開啟"))
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.teal)
                         .fixedSize()
@@ -176,10 +176,10 @@ public struct DashboardView: View {
                     .frame(width: 7.5, height: 7.5)
 
                 Text(
-                    viewModel.isSimulatedMode ? "Simulated Hardware" :
-                    (viewModel.hardwareFanCount == 0 ? "Passive Cooling" :
-                     (viewModel.isAuthorized ? viewModel.privilegeStatus.rawValue :
-                      (viewModel.isManualOrCurveOverride ? "Auth Required" : "Read-Only (Zero Perms)")))
+                    viewModel.isSimulatedMode ? L("Simulated Hardware", "模擬硬體") :
+                    (viewModel.hardwareFanCount == 0 ? L("Passive Cooling", "被動散熱") :
+                     (viewModel.isAuthorized ? viewModel.privilegeStatus.localizedTitle :
+                      (viewModel.isManualOrCurveOverride ? L("Auth Required", "需要授權") : L("Read-Only (Zero Perms)", "唯讀模式（無需權限）"))))
                 )
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
@@ -190,21 +190,21 @@ public struct DashboardView: View {
                 Button {
                     viewModel.revokeAuthorization()
                 } label: {
-                    Label("Revoke Root Access", systemImage: "lock.rotation")
+                    Label(L("Revoke Root Access", "撤銷管理員權限"), systemImage: "lock.rotation")
                         .font(.system(size: 11.5, weight: .medium))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(viewModel.isAuthorizing)
-                .help("Remove privileged helper and return to zero-permission Read-Only mode")
+                .help(L("Remove privileged helper and return to zero-permission Read-Only mode", "移除特權輔助程式並返回免權限唯讀模式"))
             }
 
             Button {
                 viewModel.toggleSimulationMode()
             } label: {
                 Label(
-                    viewModel.isSimulatedMode ? "Use Real Hardware" : "Simulate Hardware",
+                    viewModel.isSimulatedMode ? L("Use Real Hardware", "使用真實硬體") : L("Simulate Hardware", "模擬硬體"),
                     systemImage: viewModel.isSimulatedMode ? "cpu" : "wand.and.stars"
                 )
                 .font(.system(size: 11.5, weight: .medium))
@@ -262,24 +262,24 @@ public struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: TrioMetrics.groupSpacing) {
                 pageHeader(
-                    title: "Cooling & Fans",
+                    title: L("Cooling & Fans", "散熱與風扇"),
                     subtitle: viewModel.isSimulatedMode
-                        ? "Virtual dual-fan thermal inertia simulation"
-                        : "AppleSMC fan speed control, presets, and custom thermal response curves"
+                        ? L("Virtual dual-fan thermal inertia simulation", "虛擬雙風扇散熱慣性模擬")
+                        : L("AppleSMC fan speed control, presets, and custom thermal response curves", "AppleSMC 風扇轉速控制、預設模式與自訂溫控曲線")
                 ) {
                     if viewModel.fans.count > 1 {
                         Button {
                             viewModel.toggleLinkedManualControl()
                         } label: {
                             Label(
-                                viewModel.isLinkedManualControl ? "Linked Fans" : "Independent Fans",
+                                viewModel.isLinkedManualControl ? L("Linked Fans", "同步風扇") : L("Independent Fans", "獨立風扇"),
                                 systemImage: viewModel.isLinkedManualControl ? "link" : "link.badge.plus"
                             )
                             .font(.system(size: 12, weight: .medium))
                         }
                         .buttonStyle(.bordered)
                         .tint(viewModel.isLinkedManualControl ? .teal : nil)
-                        .help("Synchronize manual RPM percentage across all fans")
+                        .help(L("Synchronize manual RPM percentage across all fans", "同步所有風扇的手動轉速百分比"))
                     }
                 }
 
@@ -307,11 +307,11 @@ public struct DashboardView: View {
 
                 powerSourceAutomationGroup
 
-                TrioSettingsGroup("Thermal Overview") {
+                TrioSettingsGroup(L("Thermal Overview", "溫度總覽")) {
                     HStack(spacing: 16) {
                         ThermalGaugeView(
                             temperature: viewModel.cpuTemperature,
-                            title: "CPU Average",
+                            title: L("CPU Average", "CPU 平均"),
                             icon: "cpu",
                             size: 108
                         )
@@ -319,7 +319,7 @@ public struct DashboardView: View {
 
                         ThermalGaugeView(
                             temperature: viewModel.gpuTemperature,
-                            title: "GPU Peak",
+                            title: L("GPU Peak", "GPU 峰值"),
                             icon: "display",
                             size: 108
                         )
@@ -327,7 +327,7 @@ public struct DashboardView: View {
 
                         ThermalGaugeView(
                             temperature: viewModel.aneTemperature,
-                            title: "Neural Engine",
+                            title: L("Neural Engine", "神經網路引擎"),
                             icon: "brain",
                             size: 108
                         )
@@ -337,7 +337,7 @@ public struct DashboardView: View {
                             temperature: viewModel.batteryTemperature,
                             minTemp: 20.0,
                             maxTemp: 60.0,
-                            title: "Battery Pack",
+                            title: L("Battery Pack", "電池模組"),
                             icon: "battery.100percent",
                             size: 108
                         )
@@ -368,7 +368,7 @@ public struct DashboardView: View {
                         HStack(spacing: 6) {
                             Image(systemName: preset.iconName)
                                 .font(.system(size: 11, weight: .semibold))
-                            Text(preset.rawValue)
+                            Text(preset.localizedTitle)
                                 .font(.system(size: 12, weight: .semibold))
                         }
                         .padding(.horizontal, 13)
@@ -417,7 +417,7 @@ public struct DashboardView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button("Delete Preset", role: .destructive) {
+                        Button(L("Delete Preset", "刪除預設"), role: .destructive) {
                             viewModel.deleteCustomPreset(id: custom.id)
                         }
                     }
@@ -427,7 +427,7 @@ public struct DashboardView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 11, weight: .semibold))
-                        Text("Manual RPM")
+                        Text(L("Manual RPM", "手動轉速"))
                             .font(.system(size: 12, weight: .semibold))
                     }
                     .padding(.horizontal, 13)
@@ -473,7 +473,7 @@ public struct DashboardView: View {
 
                         Spacer()
 
-                        Text(isTargetOff ? "Off (0 RPM)" : (fan.mode == .auto ? "Auto" : "Manual"))
+                        Text(isTargetOff ? L("Off (0 RPM)", "關閉（0 RPM）") : (fan.mode == .auto ? L("Auto", "自動") : L("Manual", "手動")))
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .foregroundStyle(isTargetOff ? .orange : (fan.mode == .auto ? .blue : .teal))
                             .padding(.horizontal, 7)
@@ -497,8 +497,8 @@ public struct DashboardView: View {
 
                         Text(
                             isTargetOff
-                                ? "Target OFF (0%)"
-                                : "Target \(Int(round(fan.targetRPM)).formatted()) (\(Int(round(fan.targetPercentage * 100)))%)"
+                                ? L("Target OFF (0%)", "目標關閉（0%）")
+                                : L("Target \(Int(round(fan.targetRPM)).formatted()) (\(Int(round(fan.targetPercentage * 100)))%)", "目標 \(Int(round(fan.targetRPM)).formatted())（\(Int(round(fan.targetPercentage * 100)))%）")
                         )
                             .font(.system(size: 11, weight: .regular, design: .rounded))
                             .monospacedDigit()
@@ -506,10 +506,10 @@ public struct DashboardView: View {
                     }
 
                     HStack {
-                        Text("Off")
+                        Text(L("Off", "關閉"))
                             .foregroundStyle(isTargetOff ? .orange : .secondary)
                         Spacer()
-                        Text("Max \(Int(fan.maxRPM).formatted()) RPM")
+                        Text(L("Max \(Int(fan.maxRPM).formatted()) RPM", "最高 \(Int(fan.maxRPM).formatted()) RPM"))
                             .foregroundStyle(.secondary)
                     }
                     .font(.system(size: 10.5, weight: .medium, design: .rounded))
@@ -545,7 +545,7 @@ public struct DashboardView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
-                .help("Restore System Auto Mode")
+                .help(L("Restore System Auto Mode", "恢復系統自動模式"))
             }
         }
         .padding(16)
@@ -561,8 +561,8 @@ public struct DashboardView: View {
     private var powerSourceAutomationGroup: some View {
         let autoCfg = viewModel.powerAutomation
         return TrioSettingsGroup(
-            "Power Source Auto-Switch",
-            footnote: "Automatically switches cooling presets when your Mac connects to or disconnects from external AC power."
+            L("Power Source Auto-Switch", "電源自動切換"),
+            footnote: L("Automatically switches cooling presets when your Mac connects to or disconnects from external AC power.", "當 Mac 接上或拔除外部電源時，自動切換散熱預設模式。")
         ) {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
@@ -573,13 +573,13 @@ public struct DashboardView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Auto-Switch Cooling Mode on Power Plug-In")
+                        Text(L("Auto-Switch Cooling Mode on Power Plug-In", "接上電源時自動切換散熱模式"))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
                         Text(
                             viewModel.batteryState.isConnectedToPower
-                                ? "Currently on AC Power — active rule: \(viewModel.displayTitle(for: autoCfg.pluggedInSelection))"
-                                : "Currently on Battery — active rule: \(viewModel.displayTitle(for: autoCfg.batterySelection))"
+                                ? L("Currently on AC Power — active rule: \(viewModel.displayTitle(for: autoCfg.pluggedInSelection))", "目前使用外接電源 — 套用規則：\(viewModel.displayTitle(for: autoCfg.pluggedInSelection))")
+                                : L("Currently on Battery — active rule: \(viewModel.displayTitle(for: autoCfg.batterySelection))", "目前使用電池 — 套用規則：\(viewModel.displayTitle(for: autoCfg.batterySelection))")
                         )
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
@@ -592,7 +592,7 @@ public struct DashboardView: View {
                             viewModel.toggleSimulatedPowerSource()
                         } label: {
                             Label(
-                                viewModel.batteryState.isConnectedToPower ? "Unplug Sim AC" : "Plug In Sim AC",
+                                viewModel.batteryState.isConnectedToPower ? L("Unplug Sim AC", "拔除模擬電源") : L("Plug In Sim AC", "接上模擬電源"),
                                 systemImage: viewModel.batteryState.isConnectedToPower ? "powerplug.slash" : "powerplug.fill"
                             )
                             .font(.system(size: 11.5, weight: .medium))
@@ -624,13 +624,13 @@ public struct DashboardView: View {
                         Image(systemName: "powerplug.fill")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.green)
-                        Text("When Plugged In (AC):")
+                        Text(L("When Plugged In (AC):", "連接電源時（AC）："))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
 
                         Menu {
                             ForEach(BuiltinPresetType.allCases, id: \.self) { preset in
-                                Button(preset.rawValue) {
+                                Button(preset.localizedTitle) {
                                     var next = viewModel.powerAutomation
                                     next.pluggedInSelection = .builtin(preset)
                                     viewModel.updatePowerAutomation(next)
@@ -660,13 +660,13 @@ public struct DashboardView: View {
                         Image(systemName: "battery.75percent")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.orange)
-                        Text("When On Battery:")
+                        Text(L("When On Battery:", "使用電池時："))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
 
                         Menu {
                             ForEach(BuiltinPresetType.allCases, id: \.self) { preset in
-                                Button(preset.rawValue) {
+                                Button(preset.localizedTitle) {
                                     var next = viewModel.powerAutomation
                                     next.batterySelection = .builtin(preset)
                                     viewModel.updatePowerAutomation(next)
@@ -701,10 +701,10 @@ public struct DashboardView: View {
                 .font(.system(size: 24))
                 .foregroundStyle(.blue)
 
-            Text("No Physical Fans Detected")
+            Text(L("No Physical Fans Detected", "未偵測到實體風扇"))
                 .font(.system(size: 14, weight: .semibold))
 
-            Text("This Mac uses passive cooling. Enable Simulation Mode to test virtual dual-fan curves and thermal response.")
+            Text(L("This Mac uses passive cooling. Enable Simulation Mode to test virtual dual-fan curves and thermal response.", "這部 Mac 採用被動散熱。請啟用模擬模式以測試虛擬雙風扇曲線與散熱反應。"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -713,7 +713,7 @@ public struct DashboardView: View {
             Button {
                 viewModel.toggleSimulationMode()
             } label: {
-                Label("Simulate Hardware", systemImage: "wand.and.stars")
+                Label(L("Simulate Hardware", "模擬硬體"), systemImage: "wand.and.stars")
                     .font(.system(size: 12, weight: .semibold))
             }
             .buttonStyle(.borderedProminent)
@@ -735,8 +735,8 @@ public struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: TrioMetrics.groupSpacing) {
                 pageHeader(
-                    title: "Battery & Power",
-                    subtitle: "Real-time AppleSMC power flow, quad telemetry graphs, adapter rails, and battery health"
+                    title: L("Battery & Power", "電池與電力"),
+                    subtitle: L("Real-time AppleSMC power flow, quad telemetry graphs, adapter rails, and battery health", "即時 AppleSMC 電力流向、四宮格遙測圖表、電源軌道與電池健康度")
                 ) {
                     HStack(spacing: 8) {
                         Button {
@@ -746,7 +746,7 @@ public struct DashboardView: View {
                                 Image(systemName: "leaf.fill")
                                     .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(viewModel.batteryState.isLowPowerMode ? Color.black.opacity(0.88) : Color.orange)
-                                Text(viewModel.batteryState.isLowPowerMode ? "Low Power: On" : "Low Power Mode")
+                                Text(viewModel.batteryState.isLowPowerMode ? L("Low Power: On", "低耗電：開啟") : L("Low Power Mode", "低耗電模式"))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(viewModel.batteryState.isLowPowerMode ? Color.black.opacity(0.88) : Color.primary)
                             }
@@ -776,7 +776,7 @@ public struct DashboardView: View {
                                 NSWorkspace.shared.open(url)
                             }
                         } label: {
-                            Label("Battery Settings…", systemImage: "arrow.up.forward.app")
+                            Label(L("Battery Settings…", "電池設定…"), systemImage: "arrow.up.forward.app")
                                 .font(.system(size: 12, weight: .medium))
                         }
                         .buttonStyle(.bordered)
@@ -800,7 +800,7 @@ public struct DashboardView: View {
                                         .monospacedDigit()
 
                                     if let cond = viewModel.batteryHealth.condition {
-                                        Text(cond.rawValue)
+                                        Text(cond.localizedTitle)
                                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                             .foregroundStyle(cond == .normal ? .green : .orange)
                                             .padding(.horizontal, 7)
@@ -822,7 +822,7 @@ public struct DashboardView: View {
                                         .font(.system(size: 18, weight: .bold, design: .rounded))
                                         .monospacedDigit()
                                         .foregroundStyle(.primary)
-                                    Text("Max Capacity")
+                                    Text(L("Max Capacity", "最大容量"))
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(.secondary)
                                 }
@@ -840,7 +840,7 @@ public struct DashboardView: View {
 
                 if viewModel.isSimulatedMode {
                     HStack(spacing: 10) {
-                        Label("Simulation Bench", systemImage: "wand.and.stars")
+                        Label(L("Simulation Bench", "模擬測試台"), systemImage: "wand.and.stars")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.orange)
 
@@ -850,7 +850,7 @@ public struct DashboardView: View {
                             viewModel.toggleSimulatedPowerSource()
                         } label: {
                             Label(
-                                viewModel.batteryState.isConnectedToPower ? "Unplug Virtual Adapter" : "Plug In Virtual Adapter",
+                                viewModel.batteryState.isConnectedToPower ? L("Unplug Virtual Adapter", "拔除虛擬充電器") : L("Plug In Virtual Adapter", "接上虛擬充電器"),
                                 systemImage: viewModel.batteryState.isConnectedToPower ? "powerplug.slash" : "powerplug.fill"
                             )
                             .font(.system(size: 11.5, weight: .medium))
@@ -868,8 +868,8 @@ public struct DashboardView: View {
 
                 if let flow = viewModel.powerFlowState {
                     TrioSettingsGroup(
-                        "Real-Time Power Flow",
-                        footnote: "Proportional Sankey distribution across DC input, battery pack charging/discharging, built-in display backlight, USB-C ports, and residual system load."
+                        L("Real-Time Power Flow", "即時電力流向"),
+                        footnote: L("Proportional Sankey distribution across DC input, battery pack charging/discharging, built-in display backlight, USB-C ports, and residual system load.", "依比例呈現直流輸入、電池充放電、內建螢幕背光、USB-C 連接埠與其餘系統負載的桑基圖電力分配。")
                     ) {
                         BatteryPowerFlowView(
                             state: flow,
@@ -881,33 +881,33 @@ public struct DashboardView: View {
                 }
 
                 TrioSettingsGroup(
-                    "Battery & Power Telemetry Graphs",
-                    footnote: "Hover any graph to scrub historical readings. Use the time window pill on Power Consumption (15 m / 1 h / 6 h / 24 h) to adjust the timeline."
+                    L("Battery & Power Telemetry Graphs", "電池與電力遙測圖表"),
+                    footnote: L("Hover any graph to scrub historical readings. Use the time window pill on Power Consumption (15 m / 1 h / 6 h / 24 h) to adjust the timeline.", "將游標移至任一圖表即可檢視歷史讀數；點擊功耗圖表上的時間區間按鈕（15 m / 1 h / 6 h / 24 h）可調整時間軸。")
                 ) {
                     BatteryTelemetryQuadGraphsView(viewModel: viewModel)
                         .padding(18)
                 }
 
-                TrioSettingsGroup("Power History (Last 60 Seconds)") {
+                TrioSettingsGroup(L("Power History (Last 60 Seconds)", "功耗歷史（最近 60 秒）")) {
                     PowerHistoryChartView(points: viewModel.powerHistory)
                         .padding(16)
                 }
 
                 HStack(alignment: .top, spacing: 16) {
-                    TrioSettingsGroup("Battery Health") {
+                    TrioSettingsGroup(L("Battery Health", "電池健康度")) {
                         PanelDetailRowsView(rows: batteryHealthRows, showDividers: true)
                     }
                     .frame(maxWidth: .infinity)
 
-                    TrioSettingsGroup("Electrical & Adapter") {
+                    TrioSettingsGroup(L("Electrical & Adapter", "電氣與充電器資訊")) {
                         PanelDetailRowsView(rows: electricalAndAdapterRows, showDividers: true)
                     }
                     .frame(maxWidth: .infinity)
                 }
 
                 TrioSettingsGroup(
-                    "High Energy Impact Applications",
-                    footnote: "Sampled from per-process CPU energy counters over a rolling window."
+                    L("High Energy Impact Applications", "高耗電應用程式"),
+                    footnote: L("Sampled from per-process CPU energy counters over a rolling window.", "從各程序 CPU 耗電計數器的滑動時間窗取樣計算。")
                 ) {
                     HighEnergyAppsListView(apps: viewModel.topEnergyApps, compact: false)
                 }
@@ -925,36 +925,36 @@ public struct DashboardView: View {
 
         rows.append(PanelDetailRowModel(
             id: "charge_lvl",
-            label: "Current Charge",
-            value: b.isPresent ? "\(b.percentage)%" : "AC Only"
+            label: L("Current Charge", "目前電量"),
+            value: b.isPresent ? "\(b.percentage)%" : L("AC Only", "僅外接電源")
         ))
         if let maxPct = h.displayMaximumCapacityPercent {
-            rows.append(PanelDetailRowModel(id: "max_pct", label: "Maximum Capacity", value: "\(maxPct)%"))
+            rows.append(PanelDetailRowModel(id: "max_pct", label: L("Maximum Capacity", "最大容量"), value: "\(maxPct)%"))
         }
         if let fullMAh = h.maximumCapacityMAh {
-            rows.append(PanelDetailRowModel(id: "full_mah", label: "Full Charge Capacity", value: "\(fullMAh.formatted()) mAh"))
+            rows.append(PanelDetailRowModel(id: "full_mah", label: L("Full Charge Capacity", "完全充電容量"), value: "\(fullMAh.formatted()) mAh"))
         }
         if let desMAh = h.designCapacityMAh {
-            rows.append(PanelDetailRowModel(id: "des_mah", label: "Design Capacity", value: "\(desMAh.formatted()) mAh"))
+            rows.append(PanelDetailRowModel(id: "des_mah", label: L("Design Capacity", "設計容量"), value: "\(desMAh.formatted()) mAh"))
         }
         if let cond = h.condition {
             rows.append(PanelDetailRowModel(
                 id: "cond",
-                label: "Battery Condition",
-                value: cond.rawValue,
+                label: L("Battery Condition", "電池狀態"),
+                value: cond.localizedTitle,
                 valueTint: cond == .normal ? .positive : .caution
             ))
         }
         if let cycles = h.cycleCount {
-            rows.append(PanelDetailRowModel(id: "cycles", label: "Cycle Count", value: "\(cycles.formatted())"))
+            rows.append(PanelDetailRowModel(id: "cycles", label: L("Cycle Count", "循環使用次數"), value: "\(cycles.formatted())"))
         }
         if let temp = h.temperatureCelsius {
-            rows.append(PanelDetailRowModel(id: "temp", label: "Pack Temperature", value: PowerFormatters.temperature(temp)))
+            rows.append(PanelDetailRowModel(id: "temp", label: L("Pack Temperature", "電池溫度"), value: PowerFormatters.temperature(temp)))
         }
         rows.append(PanelDetailRowModel(
             id: "lpm",
-            label: "Low Power Mode",
-            value: b.isLowPowerMode ? "Enabled" : "Off",
+            label: L("Low Power Mode", "低耗電模式"),
+            value: b.isLowPowerMode ? L("Enabled", "已啟用") : L("Off", "關閉"),
             valueTint: b.isLowPowerMode ? .caution : .secondary
         ))
         return rows
@@ -968,40 +968,40 @@ public struct DashboardView: View {
 
         rows.append(PanelDetailRowModel(
             id: "sys_w",
-            label: "System Total (PSTR)",
+            label: L("System Total (PSTR)", "系統總功耗 (PSTR)"),
             value: p.systemWatts.map { PowerFormatters.watts($0) } ?? "—"
         ))
         rows.append(PanelDetailRowModel(
             id: "in_w",
-            label: "Adapter Input (PDTR)",
+            label: L("Adapter Input (PDTR)", "充電器輸入 (PDTR)"),
             value: p.adapterInputWatts.map { PowerFormatters.watts($0) } ?? (b.isConnectedToPower ? "—" : "0.0 W")
         ))
         if let soc = p.socPackageWatts {
-            rows.append(PanelDetailRowModel(id: "soc_w", label: "SoC Package (PHPC)", value: PowerFormatters.watts(soc)))
+            rows.append(PanelDetailRowModel(id: "soc_w", label: L("SoC Package (PHPC)", "SoC 封裝功耗 (PHPC)"), value: PowerFormatters.watts(soc)))
         }
         if let disp = p.displayWatts {
-            rows.append(PanelDetailRowModel(id: "disp_w", label: "Display Backlight", value: PowerFormatters.watts(disp)))
+            rows.append(PanelDetailRowModel(id: "disp_w", label: L("Display Backlight", "顯示器背光"), value: PowerFormatters.watts(disp)))
         }
         if let volts = p.batteryVolts {
-            rows.append(PanelDetailRowModel(id: "volts", label: "Battery Voltage", value: PowerFormatters.volts(volts)))
+            rows.append(PanelDetailRowModel(id: "volts", label: L("Battery Voltage", "電池電壓"), value: PowerFormatters.volts(volts)))
         }
         if let amps = p.batteryAmps {
-            rows.append(PanelDetailRowModel(id: "amps", label: "Battery Current", value: PowerFormatters.amps(amps)))
+            rows.append(PanelDetailRowModel(id: "amps", label: L("Battery Current", "電池電流"), value: PowerFormatters.amps(amps)))
         }
         rows.append(PanelDetailRowModel(
             id: "adapter",
-            label: "Power Adapter",
+            label: L("Power Adapter", "電源轉接器"),
             value: b.isConnectedToPower
-                ? ([p.adapterRatedWatts.map { "\($0) W" }, p.chargingPortType].compactMap { $0 }.joined(separator: " · ").nonEmpty ?? "Connected")
-                : "Disconnected",
+                ? ([p.adapterRatedWatts.map { "\($0) W" }, p.chargingPortType].compactMap { $0 }.joined(separator: " · ").nonEmpty ?? L("Connected", "已連接"))
+                : L("Disconnected", "未連接"),
             valueTint: b.isConnectedToPower ? .primary : .secondary
         ))
         if let usb = p.usbOutputWatts, usb >= 0.05 {
-            rows.append(PanelDetailRowModel(id: "usb_total", label: "USB-C Accessory Output", value: PowerFormatters.watts(usb)))
+            rows.append(PanelDetailRowModel(id: "usb_total", label: L("USB-C Accessory Output", "USB-C 配件輸出"), value: PowerFormatters.watts(usb)))
         }
         rows.append(PanelDetailRowModel(
             id: "uptime",
-            label: "System Uptime",
+            label: L("System Uptime", "系統運作時間"),
             value: PowerDurationFormatter.uptime(seconds: h.uptimeSeconds)
         ))
         return rows
@@ -1019,6 +1019,7 @@ public struct DashboardView: View {
                 if !q.isEmpty {
                     return sensor.name.localizedCaseInsensitiveContains(q)
                         || sensor.category.rawValue.localizedCaseInsensitiveContains(q)
+                        || sensor.category.localizedTitle.localizedCaseInsensitiveContains(q)
                 }
                 return true
             }
@@ -1034,14 +1035,14 @@ public struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: TrioMetrics.groupSpacing) {
                 pageHeader(
-                    title: "Thermal Matrix",
-                    subtitle: "Live readings across all \(viewModel.sensors.count) hardware temperature channels"
+                    title: L("Thermal Matrix", "溫度矩陣"),
+                    subtitle: L("Live readings across all \(viewModel.sensors.count) hardware temperature channels", "全部 \(viewModel.sensors.count) 個硬體溫度通道的即時讀數")
                 ) {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
-                        TextField("Filter sensors…", text: $sensorSearchText)
+                        TextField(L("Filter sensors…", "篩選感測器…"), text: $sensorSearchText)
                             .textFieldStyle(.plain)
                             .font(.system(size: 12))
                             .frame(width: 150)
@@ -1068,14 +1069,14 @@ public struct DashboardView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        sensorCategoryChip(title: "All (\(viewModel.sensors.count))", icon: "square.grid.2x2", isSelected: selectedSensorCategory == nil) {
+                        sensorCategoryChip(title: L("All (\(viewModel.sensors.count))", "全部（\(viewModel.sensors.count)）"), icon: "square.grid.2x2", isSelected: selectedSensorCategory == nil) {
                             selectedSensorCategory = nil
                         }
                         ForEach(SensorCategory.allCases, id: \.self) { category in
                             let count = viewModel.sensors.filter { $0.category == category }.count
                             if count > 0 {
                                 sensorCategoryChip(
-                                    title: "\(category.rawValue) (\(count))",
+                                    title: "\(category.localizedTitle) (\(count))",
                                     icon: category.iconName,
                                     isSelected: selectedSensorCategory == category
                                 ) {
@@ -1086,10 +1087,10 @@ public struct DashboardView: View {
                     }
                 }
 
-                TrioSettingsGroup("Detected Thermal Channels (\(filteredSensors.count))") {
+                TrioSettingsGroup(L("Detected Thermal Channels (\(filteredSensors.count))", "已偵測溫度通道（\(filteredSensors.count)）")) {
                     if filteredSensors.isEmpty {
                         HStack {
-                            Text("No sensors match your current filter.")
+                            Text(L("No sensors match your current filter.", "找不到符合篩選條件的感測器。"))
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -1108,7 +1109,7 @@ public struct DashboardView: View {
                                         Text(sensor.name)
                                             .font(.system(size: 12.5, weight: .regular))
                                             .foregroundStyle(.primary)
-                                        Text(sensor.category.rawValue)
+                                        Text(sensor.category.localizedTitle)
                                             .font(.system(size: 10.5))
                                             .foregroundStyle(.secondary)
                                     }
@@ -1179,8 +1180,8 @@ public struct DashboardView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 pageHeader(
-                    title: "Menu Bar & Icon",
-                    subtitle: "Customize the Trio composite status ring and inline menu bar telemetry"
+                    title: L("Menu Bar & Icon", "選單列與圖示"),
+                    subtitle: L("Customize the Trio composite status ring and inline menu bar telemetry", "自訂 Trio 複合狀態環與選單列即時數據顯示")
                 )
 
                 MenuBarLivePreviewCard(
@@ -1197,12 +1198,12 @@ public struct DashboardView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: TrioMetrics.groupSpacing) {
-                    TrioSettingsGroup("Status Icon Design") {
+                    TrioSettingsGroup(L("Status Icon Design", "狀態圖示設計")) {
                         TrioSettingsToggleRow(
                             symbol: "sparkles.rectangle.stack.fill",
                             tint: .indigo,
-                            title: "Show Menu Bar Icon",
-                            subtitle: "Display the status icon alongside any enabled text metrics",
+                            title: L("Show Menu Bar Icon", "顯示選單列圖示"),
+                            subtitle: L("Display the status icon alongside any enabled text metrics", "在已啟用的文字數值旁顯示狀態圖示"),
                             isOn: menuBarFlagBinding(\.showIcon)
                         )
 
@@ -1211,8 +1212,8 @@ public struct DashboardView: View {
                         TrioSettingsPictureRow(
                             symbol: "circle.hexagongrid.fill",
                             tint: .blue,
-                            title: "Icon Style",
-                            subtitle: "Trio Ring combines battery arc, center metric, and fan dots in one compact glyph",
+                            title: L("Icon Style", "圖示樣式"),
+                            subtitle: L("Trio Ring combines battery arc, center metric, and fan dots in one compact glyph", "Trio 狀態環將電池弧線、中央數值與風扇圓點整合於單一精簡圖示"),
                             selection: menuBarSelectionBinding(\.iconStyle),
                             options: MenuBarIconStyle.allCases,
                             previewSize: CGSize(width: 68, height: 42),
@@ -1227,8 +1228,8 @@ public struct DashboardView: View {
                             TrioSettingsPictureRow(
                                 symbol: "battery.100percent.bolt",
                                 tint: .green,
-                                title: "Top Ring Indicator",
-                                subtitle: "What appears in the top gap of the outer battery ring",
+                                title: L("Top Ring Indicator", "頂部環狀指示"),
+                                subtitle: L("What appears in the top gap of the outer battery ring", "外圈電池環頂部缺口所顯示的樣式"),
                                 selection: menuBarSelectionBinding(\.trioTopStyle),
                                 options: TrioTopBatteryStyle.allCases,
                                 previewSize: CGSize(width: 68, height: 42),
@@ -1244,8 +1245,8 @@ public struct DashboardView: View {
                             TrioSettingsPictureRow(
                                 symbol: "scope",
                                 tint: .teal,
-                                title: "Center Slot",
-                                subtitle: "Choose the glyph or live numeric reading inside the ring",
+                                title: L("Center Slot", "中央顯示項目"),
+                                subtitle: L("Choose the glyph or live numeric reading inside the ring", "選擇狀態環中央顯示的符號或即時數值"),
                                 selection: menuBarSelectionBinding(\.trioCenterSlot),
                                 options: TrioCenterSlot.allCases,
                                 previewSize: CGSize(width: 62, height: 42),
@@ -1261,8 +1262,8 @@ public struct DashboardView: View {
                             TrioSettingsPictureRow(
                                 symbol: "ellipsis",
                                 tint: .cyan,
-                                title: "Bottom Fan Indicator",
-                                subtitle: "Displays live fan speed percentage underneath the battery arc",
+                                title: L("Bottom Fan Indicator", "底部風扇指示"),
+                                subtitle: L("Displays live fan speed percentage underneath the battery arc", "在電池弧線下方顯示即時風扇轉速百分比"),
                                 selection: menuBarSelectionBinding(\.trioBottomStyle),
                                 options: TrioBottomStyle.allCases,
                                 previewSize: CGSize(width: 68, height: 42),
@@ -1276,14 +1277,14 @@ public struct DashboardView: View {
                     }
 
                     TrioSettingsGroup(
-                        "Inline Text Readouts",
-                        footnote: "Selected metrics appear next to the menu bar icon using tabular monospaced digits."
+                        L("Inline Text Readouts", "選單列文字數據"),
+                        footnote: L("Selected metrics appear next to the menu bar icon using tabular monospaced digits.", "所選數據將以等寬數字顯示於選單列圖示旁。")
                     ) {
                         TrioSettingsToggleRow(
                             symbol: "bolt.fill",
                             tint: .orange,
-                            title: "System Power (W)",
-                            subtitle: "Live system wattage from AppleSMC PSTR",
+                            title: L("System Power (W)", "系統功耗 (W)"),
+                            subtitle: L("Live system wattage from AppleSMC PSTR", "來自 AppleSMC PSTR 的即時系統瓦數"),
                             isOn: menuBarFlagBinding(\.showPowerWatts)
                         )
 
@@ -1292,8 +1293,8 @@ public struct DashboardView: View {
                         TrioSettingsToggleRow(
                             symbol: "battery.100percent",
                             tint: .green,
-                            title: "Battery Percentage (%)",
-                            subtitle: "Current battery state of charge",
+                            title: L("Battery Percentage (%)", "電池電量百分比 (%)"),
+                            subtitle: L("Current battery state of charge", "目前電池電量百分比"),
                             isOn: menuBarFlagBinding(\.showBatteryPercent)
                         )
 
@@ -1302,8 +1303,8 @@ public struct DashboardView: View {
                         TrioSettingsToggleRow(
                             symbol: "percent",
                             tint: .teal,
-                            title: "Fan Speed Percentage (%)",
-                            subtitle: "Average fan speed across active blowers",
+                            title: L("Fan Speed Percentage (%)", "風扇轉速百分比 (%)"),
+                            subtitle: L("Average fan speed across active blowers", "所有運作中風扇的平均轉速百分比"),
                             isOn: menuBarFlagBinding(\.showPercentage)
                         )
 
@@ -1312,8 +1313,8 @@ public struct DashboardView: View {
                         TrioSettingsToggleRow(
                             symbol: "gauge.with.needle",
                             tint: .blue,
-                            title: "Fan Speed (RPM)",
-                            subtitle: "Exact rotational speed in revolutions per minute",
+                            title: L("Fan Speed (RPM)", "風扇轉速 (RPM)"),
+                            subtitle: L("Exact rotational speed in revolutions per minute", "以每分鐘轉速 (RPM) 顯示精確轉速"),
                             isOn: menuBarFlagBinding(\.showRPM)
                         )
 
@@ -1322,8 +1323,8 @@ public struct DashboardView: View {
                         TrioSettingsToggleRow(
                             symbol: "cpu",
                             tint: .red,
-                            title: "CPU Temperature (°C)",
-                            subtitle: "Average Apple Silicon CPU die temperature",
+                            title: L("CPU Temperature (°C)", "CPU 溫度 (°C)"),
+                            subtitle: L("Average Apple Silicon CPU die temperature", "Apple Silicon CPU 核心平均溫度"),
                             isOn: menuBarFlagBinding(\.showCPUTemp)
                         )
 
@@ -1332,20 +1333,20 @@ public struct DashboardView: View {
                         TrioSettingsToggleRow(
                             symbol: "display",
                             tint: .purple,
-                            title: "GPU Temperature (°C)",
-                            subtitle: "Peak GPU cluster temperature",
+                            title: L("GPU Temperature (°C)", "GPU 溫度 (°C)"),
+                            subtitle: L("Peak GPU cluster temperature", "GPU 核心叢集最高溫度"),
                             isOn: menuBarFlagBinding(\.showGPUTemp)
                         )
                     }
 
                     TrioSettingsGroup(
-                        "Startup & Login",
-                        footnote: "Registers CoolMac in macOS Login Items so fan curves and telemetry start automatically when you log in."
+                        L("Startup & Login", "啟動與登入"),
+                        footnote: L("Registers CoolMac in macOS Login Items so fan curves and telemetry start automatically when you log in.", "將 CoolMac 註冊至 macOS 登入項目，讓風扇曲線與遙測在登入時自動啟動。")
                     ) {
                         TrioSettingsToggleRow(
                             symbol: "power.circle.fill",
                             tint: .green,
-                            title: "Open at Login",
+                            title: L("Open at Login", "登入時開啟"),
                             subtitle: LaunchAtLoginService.shared.statusDescription,
                             isOn: Binding(
                                 get: { LaunchAtLoginService.shared.isEnabled },
@@ -1360,17 +1361,17 @@ public struct DashboardView: View {
                                 TrioSettingsIcon(symbol: "gearshape.fill", tint: .orange, size: 26)
 
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Login Item Approval Required")
+                                    Text(L("Login Item Approval Required", "需要核准登入項目"))
                                         .font(.system(size: 13, weight: .medium))
                                         .foregroundStyle(.primary)
-                                    Text("Allow CoolMac under System Settings → General → Login Items.")
+                                    Text(L("Allow CoolMac under System Settings → General → Login Items.", "請在「系統設定」→「一般」→「登入項目」中允許 CoolMac。"))
                                         .font(.system(size: 11))
                                         .foregroundStyle(.secondary)
                                 }
 
                                 Spacer()
 
-                                Button("Open Login Items…") {
+                                Button(L("Open Login Items…", "開啟登入項目…")) {
                                     LaunchAtLoginService.shared.openSystemLoginItemsSettings()
                                 }
                                 .buttonStyle(.bordered)
@@ -1438,8 +1439,8 @@ public struct DashboardView: View {
                         TrioSettingsToggleRow(
                             symbol: "clock.arrow.2.circlepath",
                             tint: .blue,
-                            title: "Automatically Check for Updates",
-                            subtitle: "Periodically check coolmac.pages.dev in the background",
+                            title: L("Automatically Check for Updates", "自動檢查更新"),
+                            subtitle: L("Periodically check coolmac.pages.dev in the background", "定期在背景檢查 coolmac.pages.dev 是否有新版本"),
                             isOn: Binding(
                                 get: { AutoUpdateService.shared.automaticallyChecksForUpdates },
                                 set: { AutoUpdateService.shared.automaticallyChecksForUpdates = $0 }
@@ -1470,10 +1471,10 @@ public struct DashboardView: View {
                                     if AutoUpdateService.shared.isBusy {
                                         HStack(spacing: 6) {
                                             ProgressView().controlSize(.small)
-                                            Text("Updating…")
+                                            Text(L("Updating…", "更新中…"))
                                         }
                                     } else {
-                                        Label("Install v\(manifest.version) & Relaunch", systemImage: "arrow.triangle.2.circlepath")
+                                        Label(L("Install v\(manifest.version) & Relaunch", "安裝 v\(manifest.version) 並重新啟動"), systemImage: "arrow.triangle.2.circlepath")
                                     }
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -1486,10 +1487,10 @@ public struct DashboardView: View {
                                     if AutoUpdateService.shared.isBusy {
                                         HStack(spacing: 6) {
                                             ProgressView().controlSize(.small)
-                                            Text("Checking…")
+                                            Text(L("Checking…", "檢查中…"))
                                         }
                                     } else {
-                                        Text("Check for Updates…")
+                                        Text(L("Check for Updates…", "檢查更新…"))
                                     }
                                 }
                                 .buttonStyle(.bordered)
@@ -1598,10 +1599,10 @@ public struct DashboardView: View {
             TrioSettingsIcon(symbol: "lock.shield.fill", tint: .orange, size: 30)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Administrator Privileges Required for Hardware Control")
+                Text(L("Administrator Privileges Required for Hardware Control", "硬體控制需要管理員權限"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
-                Text("Authorize once to enable AppleSMC fan speed and battery charge limit writes via Privileged Helper.")
+                Text(L("Authorize once to enable AppleSMC fan speed and battery charge limit writes via Privileged Helper.", "授權一次即可透過特權輔助程式啟用 AppleSMC 風扇轉速與電池充電上限寫入。"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }
@@ -1614,10 +1615,10 @@ public struct DashboardView: View {
                 if viewModel.isAuthorizing {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text("Authorizing…")
+                        Text(L("Authorizing…", "正在授權…"))
                     }
                 } else {
-                    Label("Authorize Hardware Control", systemImage: "touchid")
+                    Label(L("Authorize Hardware Control", "授權硬體控制"), systemImage: "touchid")
                         .font(.system(size: 12, weight: .semibold))
                 }
             }
@@ -1639,7 +1640,7 @@ public struct DashboardView: View {
                 .font(.system(size: 17))
                 .foregroundStyle(.red)
 
-            Text(viewModel.lastErrorMessage ?? "Hardware write error")
+            Text(viewModel.lastErrorMessage ?? L("Hardware write error", "硬體寫入錯誤"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.primary)
 
@@ -1669,7 +1670,7 @@ public struct DashboardView: View {
                 .foregroundStyle(.red)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Thermal Watchdog Activated")
+                Text(L("Thermal Watchdog Activated", "已觸發過熱保護機制"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.red)
                 if let msg = viewModel.safetyMessage {
@@ -1681,7 +1682,7 @@ public struct DashboardView: View {
 
             Spacer()
 
-            Button("Acknowledge") {
+            Button(L("Acknowledge", "知道了")) {
                 viewModel.isSafetyTripped = false
             }
             .buttonStyle(.bordered)

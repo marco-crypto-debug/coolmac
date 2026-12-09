@@ -215,19 +215,22 @@ public final class AutoUpdateService {
             if let last = lastCheckDate {
                 let fmt = RelativeDateTimeFormatter()
                 fmt.unitsStyle = .abbreviated
-                return "Last checked \(fmt.localizedString(for: last, relativeTo: Date()))"
+                fmt.locale = AppLanguageManager.shared.current.locale
+                let rel = fmt.localizedString(for: last, relativeTo: Date())
+                return L("Last checked \(rel)", "上次檢查：\(rel)")
             }
-            return "Current version v\(currentVersionString) (Build \(currentBuildNumber))"
+            return L("Current version v\(currentVersionString) (Build \(currentBuildNumber))", "目前版本 v\(currentVersionString)（建置 \(currentBuildNumber)）")
         case .checking:
-            return "Checking coolmac.pages.dev for updates…"
+            return L("Checking coolmac.pages.dev for updates…", "正在檢查 coolmac.pages.dev 更新…")
         case .upToDate(let ver, _):
-            return "Up to date (v\(ver))"
+            return L("Up to date (v\(ver))", "已是最新版本 (v\(ver))")
         case .updateAvailable(let manifest):
-            return "Update v\(manifest.version) available"
+            return L("Update v\(manifest.version) available", "有可用更新 v\(manifest.version)")
         case .downloading(let manifest, let progress):
-            return "Downloading v\(manifest.version)… \(Int((progress * 100).rounded()))%"
+            let pct = Int((progress * 100).rounded())
+            return L("Downloading v\(manifest.version)… \(pct)%", "正在下載 v\(manifest.version)… \(pct)%")
         case .installing(let manifest):
-            return "Verifying & installing v\(manifest.version)…"
+            return L("Verifying & installing v\(manifest.version)…", "正在驗證並安裝 v\(manifest.version)…")
         case .failed(let message):
             return message
         }
@@ -319,7 +322,7 @@ public final class AutoUpdateService {
                 let (data, response) = try await URLSession.shared.data(for: request)
                 guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                     throw NSError(domain: "AutoUpdate", code: 1, userInfo: [
-                        NSLocalizedDescriptionKey: "Update server returned an unexpected response."
+                        NSLocalizedDescriptionKey: L("Update server returned an unexpected response.", "更新伺服器回傳異常回應。")
                     ])
                 }
 
@@ -347,10 +350,10 @@ public final class AutoUpdateService {
             } catch is CancellationError {
                 self.state = .idle
             } catch {
-                let msg = "Update check failed: \(error.localizedDescription)"
+                let msg = L("Update check failed: \(error.localizedDescription)", "檢查更新失敗：\(error.localizedDescription)")
                 self.state = .failed(msg)
                 if userInitiated {
-                    self.presentErrorAlert(title: "Update Check Failed", message: error.localizedDescription)
+                    self.presentErrorAlert(title: L("Update Check Failed", "檢查更新失敗"), message: error.localizedDescription)
                 }
             }
         }
@@ -365,7 +368,7 @@ public final class AutoUpdateService {
         }
 
         guard let dmgURL = URL(string: manifest.downloadURL), dmgURL.scheme == "https" else {
-            state = .failed("Invalid HTTPS update URL.")
+            state = .failed(L("Invalid HTTPS update URL.", "無效的 HTTPS 更新網址。"))
             return
         }
 
@@ -392,7 +395,7 @@ public final class AutoUpdateService {
                 guard validHash else {
                     try? FileManager.default.removeItem(at: workDir)
                     throw NSError(domain: "AutoUpdate", code: 2, userInfo: [
-                        NSLocalizedDescriptionKey: "Downloaded DMG failed SHA-256 integrity verification."
+                        NSLocalizedDescriptionKey: L("Downloaded DMG failed SHA-256 integrity verification.", "下載的 DMG 未通過 SHA-256 完整性驗證。")
                     ])
                 }
 
@@ -407,7 +410,7 @@ public final class AutoUpdateService {
             } catch {
                 try? FileManager.default.removeItem(at: workDir)
                 self.state = .failed(error.localizedDescription)
-                self.presentErrorAlert(title: "Update Installation Failed", message: error.localizedDescription)
+                self.presentErrorAlert(title: L("Update Installation Failed", "安裝更新失敗"), message: error.localizedDescription)
             }
         }
     }
@@ -419,8 +422,9 @@ public final class AutoUpdateService {
 
         let (bytes, response) = try await URLSession.shared.bytes(for: req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             throw NSError(domain: "AutoUpdate", code: 3, userInfo: [
-                NSLocalizedDescriptionKey: "Failed to download MacFanController.dmg (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))."
+                NSLocalizedDescriptionKey: L("Failed to download MacFanController.dmg (HTTP \(code)).", "下載 MacFanController.dmg 失敗（HTTP \(code)）。")
             ])
         }
 
@@ -477,14 +481,14 @@ public final class AutoUpdateService {
         guard let plist = try PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any],
               let entities = plist["system-entities"] as? [[String: Any]] else {
             throw NSError(domain: "AutoUpdate", code: 5, userInfo: [
-                NSLocalizedDescriptionKey: "Could not parse mounted DMG volume list."
+                NSLocalizedDescriptionKey: L("Could not parse mounted DMG volume list.", "無法解析已掛載的 DMG 磁碟區清單。")
             ])
         }
 
         let mountPoint = entities.compactMap { $0["mount-point"] as? String }.first
         guard let mountPoint else {
             throw NSError(domain: "AutoUpdate", code: 6, userInfo: [
-                NSLocalizedDescriptionKey: "No mount point found in update DMG."
+                NSLocalizedDescriptionKey: L("No mount point found in update DMG.", "在更新 DMG 中找不到掛載點。")
             ])
         }
 
@@ -507,7 +511,7 @@ public final class AutoUpdateService {
 
         guard let mountedAppURL else {
             throw NSError(domain: "AutoUpdate", code: 7, userInfo: [
-                NSLocalizedDescriptionKey: "\(expectedApp) was not found inside the downloaded DMG."
+                NSLocalizedDescriptionKey: L("\(expectedApp) was not found inside the downloaded DMG.", "在下載的 DMG 中找不到 \(expectedApp)。")
             ])
         }
 
@@ -517,7 +521,7 @@ public final class AutoUpdateService {
               let bundleID = infoDict["CFBundleIdentifier"] as? String,
               bundleID == allowedBundleID else {
             throw NSError(domain: "AutoUpdate", code: 8, userInfo: [
-                NSLocalizedDescriptionKey: "Downloaded application bundle identifier did not match CoolMac bundle identifiers."
+                NSLocalizedDescriptionKey: L("Downloaded application bundle identifier did not match CoolMac bundle identifiers.", "下載的應用程式 Bundle 識別碼與 CoolMac 不符。")
             ])
         }
 
@@ -638,15 +642,15 @@ public final class AutoUpdateService {
         NSApp.activate()
         let alert = NSAlert()
         alert.alertStyle = .informational
-        alert.messageText = "A New Version of CoolMac is Available (v\(manifest.version))"
+        alert.messageText = L("A New Version of CoolMac is Available (v\(manifest.version))", "CoolMac 有新版本可用 (v\(manifest.version))")
         let notes = manifest.releaseNotes?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let notes, !notes.isEmpty {
-            alert.informativeText = "You are currently running v\(currentVersionString).\n\nWhat’s New:\n\(notes)"
+            alert.informativeText = L("You are currently running v\(currentVersionString).\n\nWhat’s New:\n\(notes)", "您目前使用版本 v\(currentVersionString)。\n\n更新內容：\n\(notes)")
         } else {
-            alert.informativeText = "CoolMac v\(manifest.version) (Build \(manifest.build)) is ready to download and install. You are currently running v\(currentVersionString)."
+            alert.informativeText = L("CoolMac v\(manifest.version) (Build \(manifest.build)) is ready to download and install. You are currently running v\(currentVersionString).", "CoolMac v\(manifest.version)（建置 \(manifest.build)）已可下載安裝。您目前使用版本 v\(currentVersionString)。")
         }
-        alert.addButton(withTitle: "Install & Relaunch")
-        alert.addButton(withTitle: "Later")
+        alert.addButton(withTitle: L("Install & Relaunch", "安裝並重新啟動"))
+        alert.addButton(withTitle: L("Later", "稍後"))
 
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
@@ -658,9 +662,9 @@ public final class AutoUpdateService {
         NSApp.activate()
         let alert = NSAlert()
         alert.alertStyle = .informational
-        alert.messageText = "You’re Up to Date!"
-        alert.informativeText = "CoolMac v\(version) (Build \(currentBuildNumber)) is currently the newest version available."
-        alert.addButton(withTitle: "OK")
+        alert.messageText = L("You’re Up to Date!", "已是最新版本！")
+        alert.informativeText = L("CoolMac v\(version) (Build \(currentBuildNumber)) is currently the newest version available.", "CoolMac v\(version)（建置 \(currentBuildNumber)）已是目前的最新版本。")
+        alert.addButton(withTitle: L("OK", "好"))
         alert.runModal()
     }
 
@@ -670,7 +674,7 @@ public final class AutoUpdateService {
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = message
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: L("OK", "好"))
         alert.runModal()
     }
 }

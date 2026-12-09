@@ -7,9 +7,9 @@ public enum FanMode: Int, Codable, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .auto:
-            return "System Auto"
+            return L("System Auto", "系統自動")
         case .manual:
-            return "Manual Forced"
+            return L("Manual Forced", "手動強制")
         }
     }
 }
@@ -128,6 +128,23 @@ public enum SensorCategory: String, Codable, CaseIterable, Sendable {
     case battery = "Battery"
     case storage = "Storage"
 
+    public var localizedTitle: String {
+        switch self {
+        case .cpu:
+            return L("CPU", "CPU")
+        case .gpu:
+            return L("GPU", "GPU")
+        case .ane:
+            return L("Neural Engine", "神經網路引擎")
+        case .system:
+            return L("System / Ambient", "系統／環境")
+        case .battery:
+            return L("Battery", "電池")
+        case .storage:
+            return L("Storage", "儲存空間")
+        }
+    }
+
     public var iconName: String {
         switch self {
         case .cpu:
@@ -210,9 +227,9 @@ public enum MenuBarIconStyle: String, Codable, CaseIterable, Identifiable, Senda
     public var title: String {
         switch self {
         case .trioRing:
-            return "Trio Ring"
+            return L("Trio Ring", "三合一圓環")
         case .fanBlades:
-            return "Classic Fan"
+            return L("Classic Fan", "經典風扇")
         }
     }
 }
@@ -227,11 +244,11 @@ public enum TrioTopBatteryStyle: String, Codable, CaseIterable, Identifiable, Se
     public var title: String {
         switch self {
         case .smart:
-            return "Bolt / Plug"
+            return L("Bolt / Plug", "充電／插頭")
         case .percentage:
-            return "Battery %"
+            return L("Battery %", "電量 %")
         case .ringOnly:
-            return "Ring Only"
+            return L("Ring Only", "僅顯示圓環")
         }
     }
 }
@@ -247,13 +264,13 @@ public enum TrioCenterSlot: String, Codable, CaseIterable, Identifiable, Sendabl
     public var title: String {
         switch self {
         case .fanGlyph:
-            return "Fan Icon"
+            return L("Fan Icon", "風扇圖示")
         case .powerWatts:
-            return "Power (W)"
+            return L("Power (W)", "功耗 (W)")
         case .batteryPercent:
-            return "Battery %"
+            return L("Battery %", "電量 %")
         case .fanPercent:
-            return "Fan %"
+            return L("Fan %", "風扇 %")
         }
     }
 }
@@ -268,11 +285,11 @@ public enum TrioBottomStyle: String, Codable, CaseIterable, Identifiable, Sendab
     public var title: String {
         switch self {
         case .dots:
-            return "4 Dots"
+            return L("4 Dots", "4 點指示")
         case .arc:
-            return "Fan Arc"
+            return L("Fan Arc", "風扇弧線")
         case .hidden:
-            return "Hidden"
+            return L("Hidden", "隱藏")
         }
     }
 }

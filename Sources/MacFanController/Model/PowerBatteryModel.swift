@@ -18,13 +18,14 @@ public enum BatteryChargeTimeState: Codable, Sendable, Equatable {
     public var formattedDescription: String? {
         switch self {
         case .estimated(let minutes):
-            return PowerDurationFormatter.hoursMinutes(minutes: minutes) + " until full"
+            let duration = PowerDurationFormatter.hoursMinutes(minutes: minutes)
+            return L("\(duration) until full", "距離充滿 \(duration)")
         case .calculating:
-            return "Calculating time until full…"
+            return L("Calculating time until full…", "正在計算充滿時間…")
         case .charged:
-            return "Fully charged"
+            return L("Fully charged", "已充滿")
         case .paused:
-            return "Charging on hold"
+            return L("Charging on hold", "暫停充電")
         case .unavailable:
             return nil
         }
@@ -34,6 +35,15 @@ public enum BatteryChargeTimeState: Codable, Sendable, Equatable {
 public enum BatteryCondition: String, Codable, Sendable, Equatable {
     case normal = "Normal"
     case service = "Service Recommended"
+
+    public var localizedTitle: String {
+        switch self {
+        case .normal:
+            return L("Normal", "正常")
+        case .service:
+            return L("Service Recommended", "建議維修")
+        }
+    }
 }
 
 public struct BatteryStateSnapshot: Sendable, Equatable {
@@ -97,42 +107,43 @@ public struct BatteryStateSnapshot: Sendable, Equatable {
     public func summaryTitle(systemWatts: Double?) -> String {
         guard isPresent else {
             if let w = systemWatts, w.isFinite, w > 0 {
-                return "AC Power · \(PowerFormatters.watts(w))"
+                return L("AC Power · \(PowerFormatters.watts(w))", "外接電源 · \(PowerFormatters.watts(w))")
             }
-            return "AC Power"
+            return L("AC Power", "外接電源")
         }
-        return "Battery · \(percentage)%"
+        return L("Battery · \(percentage)%", "電池 · \(percentage)%")
     }
 
     public var summarySubtitle: String {
         guard isPresent else {
-            return "Connected to external power"
+            return L("Connected to external power", "已連接外部電源")
         }
         var parts: [String] = []
         if isCharging {
             if let desc = chargeTime.formattedDescription {
-                parts.append("Charging · \(desc)")
+                parts.append(L("Charging · \(desc)", "充電中 · \(desc)"))
             } else {
-                parts.append("Charging")
+                parts.append(L("Charging", "充電中"))
             }
         } else if isConnectedToPower {
             if isCharged || chargeTime == .charged {
-                parts.append("Connected to power · Fully charged")
+                parts.append(L("Connected to power · Fully charged", "已接上電源 · 已充滿"))
             } else if chargeTime == .paused {
-                parts.append("Connected to power · Charging on hold")
+                parts.append(L("Connected to power · Charging on hold", "已接上電源 · 暫停充電"))
             } else {
-                parts.append("Connected to power")
+                parts.append(L("Connected to power", "已接上電源"))
             }
         } else {
             if let rem = timeToEmptyMinutes, rem > 0, rem <= 10_080 {
-                parts.append("On battery · \(PowerDurationFormatter.hoursMinutes(minutes: rem)) remaining")
+                let duration = PowerDurationFormatter.hoursMinutes(minutes: rem)
+                parts.append(L("On battery · \(duration) remaining", "使用電池 · 剩餘 \(duration)"))
             } else {
-                parts.append("On battery power")
+                parts.append(L("On battery power", "使用電池電源"))
             }
         }
 
         if isLowPowerMode {
-            parts.append("Low Power Mode")
+            parts.append(L("Low Power Mode", "低耗電模式"))
         }
         return parts.joined(separator: " · ")
     }
@@ -154,7 +165,7 @@ public struct USBPortPower: Identifiable, Sendable, Equatable {
         if let name = deviceName, !name.isEmpty {
             return name
         }
-        return "USB-C Port \(channel)"
+        return L("USB-C Port \(channel)", "USB-C 連接埠 \(channel)")
     }
 }
 
@@ -512,26 +523,26 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
         let (chargeTitle, chargeVal): (String, String) = {
             if battery.isCharging {
                 if case .estimated(let mins) = battery.chargeTime, mins > 0 {
-                    return ("Time to full", PowerDurationFormatter.hoursMinutes(minutes: mins))
+                    return (L("Time to full", "充滿時間"), PowerDurationFormatter.hoursMinutes(minutes: mins))
                 }
                 let fullWh = Double(health.maximumCapacityMAh ?? 5800) * (power.batteryVolts ?? 12.2) / 1000.0
                 let missingWh = max(1.0, fullWh * (1.0 - livePct / 100.0))
                 let chgW = max(6.0, power.chargingWatts ?? 18.0)
                 let estMins = max(5, Int(round((missingWh / chgW) * 60.0)))
-                return ("Time to full", PowerDurationFormatter.hoursMinutes(minutes: estMins))
+                return (L("Time to full", "充滿時間"), PowerDurationFormatter.hoursMinutes(minutes: estMins))
             } else if battery.isConnectedToPower {
                 if battery.chargeTime == .paused {
-                    return ("Charging Status", "On Hold")
+                    return (L("Charging Status", "充電狀態"), L("On Hold", "暫停中"))
                 }
-                return ("Time to full", battery.percentage >= 99 ? "Full" : "Charged")
+                return (L("Time to full", "充滿時間"), battery.percentage >= 99 ? L("Full", "已滿") : L("Charged", "已充滿"))
             } else {
                 if let rem = battery.timeToEmptyMinutes, rem > 0, rem <= 10_080 {
-                    return ("Time Remaining", PowerDurationFormatter.hoursMinutes(minutes: rem))
+                    return (L("Time Remaining", "剩餘時間"), PowerDurationFormatter.hoursMinutes(minutes: rem))
                 }
                 let fullWh = Double(health.maximumCapacityMAh ?? 5800) * (power.batteryVolts ?? 11.8) / 1000.0
                 let curWh = max(1.0, fullWh * (livePct / 100.0))
                 let estMins = max(5, Int(round((curWh / max(2.5, avgW)) * 60.0)))
-                return ("Time Remaining", PowerDurationFormatter.hoursMinutes(minutes: estMins))
+                return (L("Time Remaining", "剩餘時間"), PowerDurationFormatter.hoursMinutes(minutes: estMins))
             }
         }()
 
@@ -572,15 +583,15 @@ public enum PowerInfoBarKind: String, Sendable, Equatable, Identifiable {
     public var title: String {
         switch self {
         case .input, .inputDisconnected:
-            return "Input"
+            return L("Input", "輸入")
         case .batteryCharging:
-            return "Charging"
+            return L("Charging", "充電")
         case .batteryDischarging:
-            return "Battery"
+            return L("Battery", "電池")
         case .batteryIdle:
-            return "Battery"
+            return L("Battery", "電池")
         case .system:
-            return "System"
+            return L("System", "系統")
         }
     }
 }
@@ -611,17 +622,17 @@ public struct PowerInfoBarState: Sendable, Equatable {
         // 1. Charger / DC Input card
         if battery.isConnectedToPower || (power.adapterInputWatts ?? 0) >= 1.0 {
             let inputVal = power.adapterInputWatts.map { PowerFormatters.watts($0) } ?? "—"
-            let detail = power.adapterRatedWatts.map { " (\($0) W adapter)" } ?? ""
+            let detail = power.adapterRatedWatts.map { L(" (\($0) W adapter)", "（\($0) W 充電器）") } ?? ""
             list.append(PowerInfoBarItem(
                 kind: .input,
                 value: inputVal,
-                helpText: "DC Adapter Input Power\(detail)"
+                helpText: L("DC Adapter Input Power\(detail)", "DC 充電器輸入功耗\(detail)")
             ))
         } else {
             list.append(PowerInfoBarItem(
                 kind: .inputDisconnected,
                 value: "0.0 W",
-                helpText: "Power adapter disconnected"
+                helpText: L("Power adapter disconnected", "電源轉換器未連接")
             ))
         }
 
@@ -632,26 +643,26 @@ public struct PowerInfoBarState: Sendable, Equatable {
                     list.append(PowerInfoBarItem(
                         kind: .batteryCharging,
                         value: PowerFormatters.watts(abs(signed)),
-                        helpText: "Power charging into battery pack"
+                        helpText: L("Power charging into battery pack", "充入電池組的功耗")
                     ))
                 } else if signed < -0.25 || (!battery.isConnectedToPower && abs(signed) > 0.05) {
                     list.append(PowerInfoBarItem(
                         kind: .batteryDischarging,
                         value: PowerFormatters.watts(abs(signed)),
-                        helpText: "Power drawn from battery pack"
+                        helpText: L("Power drawn from battery pack", "從電池組輸出的功耗")
                     ))
                 } else {
                     list.append(PowerInfoBarItem(
                         kind: .batteryIdle,
                         value: "0.0 W",
-                        helpText: "Battery pack idle (held / full)"
+                        helpText: L("Battery pack idle (held / full)", "電池組待機（暫停／已滿）")
                     ))
                 }
             } else {
                 list.append(PowerInfoBarItem(
                     kind: battery.isCharging ? .batteryCharging : (battery.isConnectedToPower ? .batteryIdle : .batteryDischarging),
                     value: nil,
-                    helpText: "Battery power telemetry"
+                    helpText: L("Battery power telemetry", "電池功耗遙測")
                 ))
             }
         }
@@ -661,7 +672,7 @@ public struct PowerInfoBarState: Sendable, Equatable {
         list.append(PowerInfoBarItem(
             kind: .system,
             value: sysText,
-            helpText: "Total Mac system load (AppleSMC PSTR)"
+            helpText: L("Total Mac system load (AppleSMC PSTR)", "Mac 系統總功耗 (AppleSMC PSTR)")
         ))
 
         return PowerInfoBarState(items: list)
@@ -751,23 +762,23 @@ public struct PowerFlowDiagramState: Sendable, Equatable {
 
             var branches: [(id: String, kind: Kind, label: String, help: String, watts: Double)] = []
             if chargingW >= 0.25 {
-                branches.append(("charging", .charging, "Charging", "Battery pack charging power", chargingW))
+                branches.append(("charging", .charging, L("Charging", "充電中"), L("Battery pack charging power", "電池組充電功耗"), chargingW))
             }
             if let d = displayW, d >= 0.10 {
-                branches.append(("display", .display, "Display", "Built-in display backlight (PDBR / PBLR)", d))
+                branches.append(("display", .display, L("Display", "顯示器"), L("Built-in display backlight (PDBR / PBLR)", "內建顯示器背光 (PDBR / PBLR)"), d))
             }
             if let u = usbW, u >= 0.20 {
                 if power.usbPorts.count == 1, let single = power.usbPorts.first {
-                    branches.append(("usb_\(single.channel)", .usb, single.displayLabel, "Accessory USB-C output", single.watts))
+                    branches.append(("usb_\(single.channel)", .usb, single.displayLabel, L("Accessory USB-C output", "配件 USB-C 輸出"), single.watts))
                 } else if power.usbPorts.count > 1 {
                     for port in power.usbPorts {
-                        branches.append(("usb_\(port.channel)", .usb, port.displayLabel, "Accessory USB-C output (Port \(port.channel))", port.watts))
+                        branches.append(("usb_\(port.channel)", .usb, port.displayLabel, L("Accessory USB-C output (Port \(port.channel))", "配件 USB-C 輸出（連接埠 \(port.channel)）"), port.watts))
                     }
                 } else {
-                    branches.append(("usb", .usb, "USB Output", "USB / Thunderbolt accessory power", u))
+                    branches.append(("usb", .usb, L("USB Output", "USB 輸出"), L("USB / Thunderbolt accessory power", "USB／Thunderbolt 配件功耗"), u))
                 }
             }
-            branches.append(("system", .system, "System", "SoC, memory, fans, storage & board residual", max(0.1, resolvedSystemW)))
+            branches.append(("system", .system, L("System", "系統"), L("SoC, memory, fans, storage & board residual", "晶片、記憶體、風扇、儲存與主機板耗電"), max(0.1, resolvedSystemW)))
 
             let totalOut = max(0.1, branches.reduce(0) { $0 + $1.watts })
             let portDetail = power.chargingPortType ?? (power.adapterRatedWatts.map { "\($0) W" })
@@ -775,9 +786,9 @@ public struct PowerFlowDiagramState: Sendable, Equatable {
                 id: "input",
                 kind: .input,
                 value: PowerFormatters.watts(adapterW),
-                label: "Input",
+                label: L("Input", "輸入"),
                 detail: portDetail,
-                help: "External DC adapter input (PDTR)",
+                help: L("External DC adapter input (PDTR)", "外部 DC 充電器輸入 (PDTR)"),
                 watts: adapterW,
                 fraction: 1.0
             )
@@ -813,18 +824,18 @@ public struct PowerFlowDiagramState: Sendable, Equatable {
         var branches: [(id: String, kind: Kind, label: String, help: String, watts: Double)] = []
         if includeSubBranches {
             if let d = displayW, d >= 0.10 {
-                branches.append(("display", .display, "Display", "Built-in display backlight (PDBR / PBLR)", d))
+                branches.append(("display", .display, L("Display", "顯示器"), L("Built-in display backlight (PDBR / PBLR)", "內建顯示器背光 (PDBR / PBLR)"), d))
             }
             if let u = usbW, u >= 0.20 {
                 for port in power.usbPorts {
-                    branches.append(("usb_\(port.channel)", .usb, port.displayLabel, "Accessory USB-C output", port.watts))
+                    branches.append(("usb_\(port.channel)", .usb, port.displayLabel, L("Accessory USB-C output", "配件 USB-C 輸出"), port.watts))
                 }
                 if power.usbPorts.isEmpty {
-                    branches.append(("usb", .usb, "USB Output", "USB / Thunderbolt accessory power", u))
+                    branches.append(("usb", .usb, L("USB Output", "USB 輸出"), L("USB / Thunderbolt accessory power", "USB／Thunderbolt 配件功耗"), u))
                 }
             }
         }
-        branches.append(("system", .system, "System", "SoC, memory, fans, storage & board load", resolvedSystemW))
+        branches.append(("system", .system, L("System", "系統"), L("SoC, memory, fans, storage & board load", "晶片、記憶體、風扇、儲存與主機板耗電"), resolvedSystemW))
 
         let totalOut = max(0.1, branches.reduce(0) { $0 + $1.watts })
         let sourceIsPack = !battery.isConnectedToPower || dischargingW >= batteryFloor
@@ -832,9 +843,9 @@ public struct PowerFlowDiagramState: Sendable, Equatable {
             id: sourceIsPack ? "battery_source" : "input",
             kind: sourceIsPack ? .batterySource : .input,
             value: PowerFormatters.watts(sourceW),
-            label: sourceIsPack ? "Battery" : "Input",
+            label: sourceIsPack ? L("Battery", "電池") : L("Input", "輸入"),
             detail: sourceIsPack ? "\(battery.percentage)%" : power.chargingPortType,
-            help: sourceIsPack ? "Battery discharge supplying Mac load" : "External power source",
+            help: sourceIsPack ? L("Battery discharge supplying Mac load", "由電池放電供應 Mac 系統負載") : L("External power source", "外部電源輸入"),
             watts: sourceW,
             fraction: 1.0
         )
@@ -898,6 +909,15 @@ public struct BatteryHealthSnapshot: Sendable, Equatable {
 public enum AppEnergyBasis: String, Sendable, Equatable {
     case cpuEnergy = "CPU Energy"
     case cpuActivity = "CPU Activity"
+
+    public var localizedTitle: String {
+        switch self {
+        case .cpuEnergy:
+            return L("CPU Energy", "CPU 能耗")
+        case .cpuActivity:
+            return L("CPU Activity", "CPU 活動")
+        }
+    }
 }
 
 public struct AppEnergyEntry: Identifiable, Sendable, Equatable {
