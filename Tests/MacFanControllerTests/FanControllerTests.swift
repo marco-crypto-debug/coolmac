@@ -836,6 +836,32 @@ final class FanControllerTests: XCTestCase {
         XCTAssertFalse(wrongVerified)
     }
 
+    func testAutoUpdateTargetResolutionForDMGAndAppTranslocation() {
+        let installed = AutoUpdateService.resolveUpdateTarget(
+            currentBundleURL: URL(fileURLWithPath: "/Applications/CoolMac.app", isDirectory: true)
+        )
+        XCTAssertEqual(installed.targetAppURL.path, "/Applications/CoolMac.app")
+        XCTAssertNil(installed.legacyBundleToRemove)
+
+        let legacy = AutoUpdateService.resolveUpdateTarget(
+            currentBundleURL: URL(fileURLWithPath: "/Applications/MacFanController.app", isDirectory: true)
+        )
+        XCTAssertEqual(legacy.targetAppURL.path, "/Applications/CoolMac.app")
+        XCTAssertEqual(legacy.legacyBundleToRemove, "/Applications/MacFanController.app")
+
+        let mountedDMG = AutoUpdateService.resolveUpdateTarget(
+            currentBundleURL: URL(fileURLWithPath: "/Volumes/CoolMac/CoolMac.app", isDirectory: true)
+        )
+        XCTAssertEqual(mountedDMG.targetAppURL.path, "/Applications/CoolMac.app")
+        XCTAssertNil(mountedDMG.legacyBundleToRemove)
+
+        let translocated = AutoUpdateService.resolveUpdateTarget(
+            currentBundleURL: URL(fileURLWithPath: "/private/var/folders/xx/yy/T/AppTranslocation/1234/d/CoolMac.app", isDirectory: true)
+        )
+        XCTAssertEqual(translocated.targetAppURL.path, "/Applications/CoolMac.app")
+        XCTAssertNil(translocated.legacyBundleToRemove)
+    }
+
     func testFanSpeedDamping2000ToZeroAndCompleteFanStop() {
         let detent = FanSpeedDamping.detentRPM(minRPM: 2000.0, maxRPM: 6500.0)
         XCTAssertEqual(detent, 2000.0, accuracy: 0.1)

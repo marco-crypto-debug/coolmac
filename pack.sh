@@ -26,8 +26,16 @@ if pgrep -x "CoolMac" >/dev/null 2>&1 || pgrep -x "MacFanController" >/dev/null 
     sleep 0.2
   fi
 fi
-swift build -c release
-BIN_DIR="$(swift build -c release --show-bin-path)"
+swift build -c release --arch arm64 --arch x86_64
+BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+
+for bin in "${BIN_DIR}/MacFanController" "${BIN_DIR}/MacFanHelper"; do
+  ARCHS=$(lipo -archs "$bin")
+  if [[ "$ARCHS" != *"arm64"* ]] || [[ "$ARCHS" != *"x86_64"* ]]; then
+    echo "❌ Expected universal binary (arm64 + x86_64) for $bin, got: $ARCHS"
+    exit 1
+  fi
+done
 
 echo "=== Assembling CoolMac.app ==="
 rm -rf CoolMac.app MacFanController.app
@@ -52,6 +60,7 @@ if [ -z "$SIGN_IDENTITY" ]; then
   SIGN_IDENTITY="-"
 fi
 echo "=== Signing CoolMac.app (Identity: ${SIGN_IDENTITY}) ==="
+xattr -cr CoolMac.app 2>/dev/null || true
 codesign --force --sign "${SIGN_IDENTITY}" CoolMac.app/Contents/MacOS/MacFanHelper
 codesign --force --sign "${SIGN_IDENTITY}" "CoolMac.app/Contents/MacOS/${EXEC_NAME}"
 codesign --force --sign "${SIGN_IDENTITY}" CoolMac.app
@@ -60,22 +69,28 @@ codesign --verify --deep --strict --verbose=2 CoolMac.app
 echo "=== Creating CoolMac.dmg ==="
 rm -rf .dmg_stage MacFanController.dmg CoolMac.dmg
 mkdir -p .dmg_stage
-cp -R CoolMac.app .dmg_stage/CoolMac.app
+ditto --noextattr CoolMac.app .dmg_stage/CoolMac.app
+xattr -cr .dmg_stage/CoolMac.app 2>/dev/null || true
 ln -s /Applications .dmg_stage/Applications
-hdiutil create -volname "CoolMac" -srcfolder .dmg_stage -ov -format UDZO CoolMac.dmg
+hdiutil create -volname "CoolMac" -srcfolder .dmg_stage -fs HFS+ -ov -format UDZO CoolMac.dmg
+hdiutil verify CoolMac.dmg
 cp CoolMac.dmg MacFanController.dmg
 rm -rf .dmg_stage
 
 SHA256_DMG=$(shasum -a 256 CoolMac.dmg | awk '{print $1}')
-echo "✅ CoolMac.dmg SHA-256: ${SHA256_DMG}"
+DMG_BYTES=$(stat -f%z CoolMac.dmg)
+DMG_SIZE_MB=$(awk -v b="${DMG_BYTES}" 'BEGIN { printf "%.1f MB", b / 1000000 }')
+echo "✅ CoolMac.dmg SHA-256: ${SHA256_DMG} (${DMG_SIZE_MB})"
 
 if [ -d "web" ]; then
   echo "=== 3. Syncing DMG & version.json to web/ ==="
   cp CoolMac.dmg web/CoolMac.dmg
   cp CoolMac.dmg web/MacFanController.dmg
 
-  # Update SHA-256 hash in HTML
+  # Update SHA-256 hash and displayed DMG size in web assets
   sed -i '' -E "s/<span class=\"cmd-hash\">[a-f0-9]*<\/span>/<span class=\"cmd-hash\">${SHA256_DMG}<\/span>/g" web/index.html
+  sed -i '' -E "s/(<code>CoolMac\.dmg<\/code> \()[0-9]+\.[0-9]+ MB(\))/\1${DMG_SIZE_MB}\2/g" web/index.html
+  sed -i '' -E "s/(<code>CoolMac\.dmg<\/code> \()[0-9]+\.[0-9]+ MB(\))/\1${DMG_SIZE_MB}\2/g" web/app.js
 
   cat > web/version.json <<EOF
 {

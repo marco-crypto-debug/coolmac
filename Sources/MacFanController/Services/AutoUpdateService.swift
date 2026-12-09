@@ -537,26 +537,44 @@ public final class AutoUpdateService {
         return stagedAppURL
     }
 
-    private func launchDetachedInstallerAndTerminate(stagedAppURL: URL, workDir: URL) throws {
-        let currentBundleURL = Bundle.main.bundleURL
+    public nonisolated static func resolveUpdateTarget(currentBundleURL: URL) -> (targetAppURL: URL, legacyBundleToRemove: String?) {
         let targetAppName = "CoolMac.app"
-        let targetAppURL: URL
-        let legacyBundleToRemove: String?
-        if currentBundleURL.pathExtension == "app" {
-            if currentBundleURL.lastPathComponent != targetAppName {
-                targetAppURL = currentBundleURL.deletingLastPathComponent().appendingPathComponent(targetAppName, isDirectory: true)
-                legacyBundleToRemove = currentBundleURL.path
-            } else {
-                targetAppURL = currentBundleURL
-                legacyBundleToRemove = nil
-            }
-        } else {
-            targetAppURL = URL(fileURLWithPath: "/Applications/\(targetAppName)", isDirectory: true)
-            legacyBundleToRemove = "/Applications/MacFanController.app"
+        let applicationsTarget = URL(fileURLWithPath: "/Applications/\(targetAppName)", isDirectory: true)
+        let path = currentBundleURL.standardizedFileURL.path
+        let isEphemeralOrReadOnlyMount = path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/")
+
+        guard currentBundleURL.pathExtension == "app", !isEphemeralOrReadOnlyMount else {
+            let legacy = currentBundleURL.pathExtension == "app" ? nil : "/Applications/MacFanController.app"
+            return (applicationsTarget, legacy)
         }
+
+        if currentBundleURL.lastPathComponent != targetAppName {
+            let renamedTarget = currentBundleURL.deletingLastPathComponent().appendingPathComponent(targetAppName, isDirectory: true)
+            return (renamedTarget, currentBundleURL.path)
+        }
+        return (currentBundleURL, nil)
+    }
+
+    private nonisolated static func shellSingleQuoted(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private nonisolated static func appleScriptDoubleQuoted(_ value: String) -> String {
+        let escaped = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"" + escaped + "\""
+    }
+
+    private func launchDetachedInstallerAndTerminate(stagedAppURL: URL, workDir: URL) throws {
+        let (targetAppURL, legacyBundleToRemove) = Self.resolveUpdateTarget(currentBundleURL: Bundle.main.bundleURL)
 
         let pid = ProcessInfo.processInfo.processIdentifier
         let scriptURL = workDir.appendingPathComponent("install_update.sh")
+
+        let legacyRemoveCommand = legacyBundleToRemove.map { "rm -rf \(Self.shellSingleQuoted($0)) 2>/dev/null || true" } ?? "true"
+        let adminSwapCmd = "TMP_NEW=\(Self.shellSingleQuoted(targetAppURL.path + ".new")); BACKUP=\(Self.shellSingleQuoted(targetAppURL.path + ".bak")); TARGET=\(Self.shellSingleQuoted(targetAppURL.path)); STAGED=\(Self.shellSingleQuoted(stagedAppURL.path)); rm -rf \"$TMP_NEW\" \"$BACKUP\" && ditto \"$STAGED\" \"$TMP_NEW\" && ( [ ! -e \"$TARGET\" ] || mv \"$TARGET\" \"$BACKUP\" ) && mv \"$TMP_NEW\" \"$TARGET\" && rm -rf \"$BACKUP\" && /usr/bin/xattr -cr \"$TARGET\""
+        let osascriptSource = "do shell script \(Self.appleScriptDoubleQuoted(adminSwapCmd)) with administrator privileges"
 
         let script = """
         #!/bin/sh
@@ -564,19 +582,37 @@ public final class AutoUpdateService {
         STAGED="$1"
         TARGET="$2"
         WORKDIR="$3"
+        TMP_NEW="${TARGET}.new"
+        BACKUP="${TARGET}.bak"
 
-        # Wait up to 10 seconds for current process to exit and restore Auto SMC
         i=0
         while kill -0 "$PID" 2>/dev/null && [ $i -lt 50 ]; do
           sleep 0.2
           i=$((i + 1))
         done
 
-        if rm -rf "$TARGET" 2>/dev/null && ditto "$STAGED" "$TARGET" 2>/dev/null; then
-          \(legacyBundleToRemove.map { "rm -rf '\($0)' 2>/dev/null || true" } ?? "true")
+        swap_app() {
+          rm -rf "$TMP_NEW" "$BACKUP" 2>/dev/null || return 1
+          ditto "$STAGED" "$TMP_NEW" 2>/dev/null || return 1
+          if [ -e "$TARGET" ]; then
+            mv "$TARGET" "$BACKUP" 2>/dev/null || { rm -rf "$TMP_NEW" 2>/dev/null; return 1; }
+          fi
+          if mv "$TMP_NEW" "$TARGET" 2>/dev/null; then
+            rm -rf "$BACKUP" 2>/dev/null || true
+            return 0
+          fi
+          if [ -e "$BACKUP" ]; then
+            mv "$BACKUP" "$TARGET" 2>/dev/null || true
+          fi
+          rm -rf "$TMP_NEW" 2>/dev/null || true
+          return 1
+        }
+
+        if swap_app; then
+          \(legacyRemoveCommand)
           /usr/bin/xattr -cr "$TARGET" 2>/dev/null || true
         else
-          /usr/bin/osascript -e "do shell script \\"rm -rf '$TARGET' && ditto '$STAGED' '$TARGET' && /usr/bin/xattr -cr '$TARGET'\\" with administrator privileges" >/dev/null 2>&1
+          /usr/bin/osascript -e \(Self.shellSingleQuoted(osascriptSource)) >/dev/null 2>&1
         fi
 
         /usr/bin/open "$TARGET" >/dev/null 2>&1 &

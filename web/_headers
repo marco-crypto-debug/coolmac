@@ -8,17 +8,12 @@
 /CoolMac.dmg
   Content-Type: application/x-apple-diskimage
   Content-Disposition: attachment; filename="CoolMac.dmg"
-  Cache-Control: public, max-age=3600
-
-/CoolMac-Boost.dmg
-  Content-Type: application/x-apple-diskimage
-  Content-Disposition: attachment; filename="CoolMac-Boost.dmg"
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=0, must-revalidate
 
 /MacFanController.dmg
   Content-Type: application/x-apple-diskimage
   Content-Disposition: attachment; filename="CoolMac.dmg"
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=0, must-revalidate
 
 /version.json
   Content-Type: application/json; charset=utf-8

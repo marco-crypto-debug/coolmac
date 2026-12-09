@@ -15,17 +15,17 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .cooling:
-            return "Cooling & Fans"
+            return L("Cooling & Fans", "散熱與風扇")
         case .batteryPower:
-            return "Battery & Power"
+            return L("Battery & Power", "電池與功耗")
         case .displays:
-            return "Displays & HiDPI"
+            return L("Displays & HiDPI", "顯示器與 HiDPI")
         case .trackpad:
-            return "Trackpad Edges"
+            return L("Trackpad Edges", "觸控板邊緣")
         case .sensors:
-            return "Thermal Matrix"
+            return L("Thermal Matrix", "溫度感測器")
         case .menuBar:
-            return "Menu Bar & Icon"
+            return L("Menu Bar & Icon", "選單列與圖示")
         }
     }
 

@@ -1399,8 +1399,41 @@ public struct DashboardView: View {
                     }
 
                     TrioSettingsGroup(
-                        "Software Updates",
-                        footnote: "Updates are verified against the official SHA-256 manifest on coolmac.pages.dev before replacing the app bundle."
+                        L("Language", "語言"),
+                        footnote: L(
+                            "Switches the interface language immediately across the menu bar popover, dashboard, and system menus.",
+                            "立即切換選單列彈窗、主控制台與系統選單的介面語言。"
+                        )
+                    ) {
+                        TrioSettingsRow(
+                            title: L("App Language", "應用程式語言"),
+                            subtitle: L("Choose English or Traditional Chinese", "選擇英文或繁體中文"),
+                            leading: { TrioSettingsIcon(symbol: "globe", tint: .indigo) },
+                            trailing: {
+                                Picker(
+                                    "",
+                                    selection: Binding(
+                                        get: { AppLanguageManager.shared.current },
+                                        set: { AppLanguageManager.shared.current = $0 }
+                                    )
+                                ) {
+                                    ForEach(AppLanguage.allCases) { option in
+                                        Text(option.displayName).tag(option)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .frame(width: TrioMetrics.menuPickerWidth)
+                            }
+                        )
+                    }
+
+                    TrioSettingsGroup(
+                        L("Software Updates", "軟體更新"),
+                        footnote: L(
+                            "Updates are verified against the official SHA-256 manifest on coolmac.pages.dev before replacing the app bundle.",
+                            "更新前會先以 coolmac.pages.dev 官方 SHA-256 雜湊清單進行驗證，再替換應用程式套件。"
+                        )
                     ) {
                         TrioSettingsToggleRow(
                             symbol: "clock.arrow.2.circlepath",

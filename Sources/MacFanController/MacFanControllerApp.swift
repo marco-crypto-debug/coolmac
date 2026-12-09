@@ -11,6 +11,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Strictly run as a menu-bar-only accessory app (no Dock icon)
         NSApp.setActivationPolicy(.accessory)
         installStandardMenus()
+        AppLanguageManager.shared.onLanguageChanged = { [weak self] in
+            self?.installStandardMenus()
+        }
 
         let viewModel = FanViewModel.shared
         let dashboardController = DashboardWindowController(viewModel: viewModel)
@@ -65,23 +68,23 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenuItem = NSMenuItem(title: "CoolMac", action: nil, keyEquivalent: "")
         let appMenu = NSMenu(title: "CoolMac")
         appMenu.addItem(
-            withTitle: "Open Dashboard…",
+            withTitle: L("Open Dashboard…", "開啟控制台…"),
             action: #selector(handleMenuOpenDashboard),
             keyEquivalent: "d"
         ).target = self
         appMenu.addItem(
-            withTitle: "Settings…",
+            withTitle: L("Settings…", "設定…"),
             action: #selector(handleMenuOpenSettings),
             keyEquivalent: ","
         ).target = self
         appMenu.addItem(
-            withTitle: "Check for Updates…",
+            withTitle: L("Check for Updates…", "檢查更新…"),
             action: #selector(handleMenuCheckForUpdates),
             keyEquivalent: "u"
         ).target = self
         appMenu.addItem(.separator())
         appMenu.addItem(
-            withTitle: "Quit CoolMac",
+            withTitle: L("Quit CoolMac", "結束 CoolMac"),
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
@@ -90,9 +93,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // File / Window shortcuts (⌘W closes active Dashboard window without quitting)
         let fileMenuItem = NSMenuItem()
-        let fileMenu = NSMenu(title: "File")
+        let fileMenu = NSMenu(title: L("File", "檔案"))
         fileMenu.addItem(
-            withTitle: "Close Window",
+            withTitle: L("Close Window", "關閉視窗"),
             action: #selector(NSWindow.performClose(_:)),
             keyEquivalent: "w"
         )
@@ -101,14 +104,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Edit menu so TextFields (Custom Curve name, Sensor search) support ⌘C/⌘V/⌘X/⌘A/⌘Z
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        let editMenu = NSMenu(title: L("Edit", "編輯"))
+        editMenu.addItem(withTitle: L("Undo", "還原"), action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: L("Redo", "重做"), action: Selector(("redo:")), keyEquivalent: "Z")
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(withTitle: L("Cut", "剪下"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L("Copy", "拷貝"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L("Paste", "貼上"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L("Select All", "全選"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
