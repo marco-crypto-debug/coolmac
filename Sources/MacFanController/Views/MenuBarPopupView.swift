@@ -233,11 +233,69 @@ public struct MenuBarPopupView: View {
 
             lowPowerModeQuickButton
 
+            cinemaModeQuickToggle
+
             keepAwakeQuickButton
 
             displaysQuickButton
 
             trackpadQuickButton
+        }
+    }
+
+    private var cinemaModeQuickToggle: some View {
+        let manager = viewModel.cinemaSoundManager
+        let isActive = manager.isEnabled
+        let errorMessage = manager.lastErrorMessage
+        let summaryLabel: String = {
+            if let errorMessage {
+                return errorMessage
+            }
+            if isActive {
+                let device = manager.activeDeviceName.isEmpty ? L("System Output", "系統輸出") : manager.activeDeviceName
+                return L("Spatial surround · \(device)", "空間環繞音效 · \(device)")
+            }
+            return L("Spatial surround & bass boost", "空間立體環繞與低音強化")
+        }()
+
+        return HStack(spacing: 8) {
+            Image(systemName: errorMessage != nil ? "exclamationmark.triangle.fill" : "hifispeaker.2.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(errorMessage != nil ? .orange : (isActive ? .purple : .secondary))
+
+            VStack(alignment: .leading, spacing: 0.5) {
+                Text(L("Cinema Mode", "劇院模式"))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(summaryLabel)
+                    .font(.system(size: 10, design: .rounded))
+                    .foregroundStyle(errorMessage != nil ? .orange : .secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Toggle("", isOn: Binding(
+                get: { manager.isEnabled },
+                set: { manager.setEnabled($0) }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .labelsHidden()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isActive ? Color.purple.opacity(colorScheme == .dark ? 0.16 : 0.10) : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(isActive ? Color.purple.opacity(0.35) : Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            manager.toggle()
         }
     }
 

@@ -181,6 +181,35 @@ public struct DashboardView: View {
 
     private var sidebarHardwareFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "hifispeaker.2.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(viewModel.cinemaSoundManager.isEnabled ? .purple : .secondary)
+                Text(L("Cinema Mode", "劇院模式"))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Toggle("", isOn: Binding(
+                    get: { viewModel.cinemaSoundManager.isEnabled },
+                    set: { viewModel.cinemaSoundManager.setEnabled($0) }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(viewModel.cinemaSoundManager.isEnabled ? Color.purple.opacity(colorScheme == .dark ? 0.18 : 0.10) : Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(viewModel.cinemaSoundManager.isEnabled ? Color.purple.opacity(0.32) : Color.primary.opacity(0.08), lineWidth: 1)
+            )
+            .help(viewModel.cinemaSoundManager.lastErrorMessage ?? L("Spatial surround & bass boost", "空間立體環繞與低音強化"))
+
             HStack(spacing: 6) {
                 Circle()
                     .fill(

@@ -131,13 +131,15 @@ public final class FanViewModel: @unchecked Sendable {
     public let displayManager: DisplayControlManager
     public let trackpadManager: TrackpadGestureManager
     public let awakeManager: AwakeSessionManager
+    public let cinemaSoundManager: CinemaSoundManager
 
     public init(
         autoStartTelemetry: Bool = true,
         presetManager: FanPresetManager = .shared,
         displayManager: DisplayControlManager? = nil,
         trackpadManager: TrackpadGestureManager? = nil,
-        awakeManager: AwakeSessionManager? = nil
+        awakeManager: AwakeSessionManager? = nil,
+        cinemaSoundManager: CinemaSoundManager? = nil
     ) {
         self.presetManager = presetManager
         if let dm = displayManager {
@@ -161,16 +163,30 @@ public final class FanViewModel: @unchecked Sendable {
         } else {
             self.awakeManager = DispatchQueue.main.sync { AwakeSessionManager.shared }
         }
+        if let cm = cinemaSoundManager {
+            self.cinemaSoundManager = cm
+        } else if Thread.isMainThread {
+            self.cinemaSoundManager = MainActor.assumeIsolated { CinemaSoundManager.shared }
+        } else {
+            self.cinemaSoundManager = DispatchQueue.main.sync { CinemaSoundManager.shared }
+        }
         checkHardware()
         loadPresets()
         setupTerminationObserver()
         if autoStartTelemetry {
             startTelemetry()
             let tm = self.trackpadManager
+            let cm = self.cinemaSoundManager
             if Thread.isMainThread {
-                MainActor.assumeIsolated { tm.startIfNeeded() }
+                MainActor.assumeIsolated {
+                    tm.startIfNeeded()
+                    cm.startIfNeeded()
+                }
             } else {
-                DispatchQueue.main.async { tm.startIfNeeded() }
+                DispatchQueue.main.async {
+                    tm.startIfNeeded()
+                    cm.startIfNeeded()
+                }
             }
             let am = self.awakeManager
             Task { @MainActor in
@@ -760,6 +776,7 @@ public final class FanViewModel: @unchecked Sendable {
                 displayManager.cleanupOnTermination()
                 trackpadManager.stop()
                 awakeManager.cleanupOnTermination()
+                cinemaSoundManager.cleanupOnTermination()
             }
         }
 

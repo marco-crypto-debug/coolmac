@@ -845,6 +845,11 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
 
         menu.addItem(.separator())
 
+        let cinemaItem = NSMenuItem(title: L("Cinema Mode", "劇院模式"), action: #selector(menuToggleCinemaMode), keyEquivalent: "")
+        cinemaItem.target = self
+        cinemaItem.state = viewModel.cinemaSoundManager.isEnabled ? .on : .off
+        menu.addItem(cinemaItem)
+
         let lpmItem = NSMenuItem(title: L("Low Power Mode", "低耗電模式"), action: #selector(menuToggleLowPowerMode), keyEquivalent: "")
         lpmItem.target = self
         lpmItem.state = viewModel.batteryState.isLowPowerMode ? .on : .off
@@ -923,6 +928,10 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
 
     @objc private func menuOpenMenuBarSettings() {
         onOpenDashboard(.menuBar)
+    }
+
+    @objc private func menuToggleCinemaMode() {
+        viewModel.cinemaSoundManager.toggle()
     }
 
     @objc private func menuToggleLowPowerMode() {
