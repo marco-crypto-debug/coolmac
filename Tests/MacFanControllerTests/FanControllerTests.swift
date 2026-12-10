@@ -577,6 +577,40 @@ final class FanControllerTests: XCTestCase {
         }
     }
 
+    func testTrioAdvancedSettingsCodableClampingAndCustomColorsRender() throws {
+        var settings = MenuBarDisplaySettings()
+        settings.trioTopStyle = .percentage
+        settings.trioBottomStyle = .arc
+        settings.trioIconPointSize = 99.0
+        settings.trioTopNumberFontSize = 5.0
+        settings.trioTopNumberColor = TrioRGBAColor(red: 1.0, green: 0.5, blue: 0.1)
+        settings.trioOuterRingColor = TrioRGBAColor(red: 0.2, green: 0.9, blue: 0.4)
+        settings.trioBottomArcColor = TrioRGBAColor(red: 0.1, green: 0.6, blue: 1.0)
+
+        let sanitized = settings.sanitized()
+        XCTAssertEqual(sanitized.trioIconPointSize, MenuBarDisplaySettings.maxTrioIconPointSize, accuracy: 0.01)
+        XCTAssertEqual(sanitized.trioTopNumberFontSize, MenuBarDisplaySettings.minTrioTopNumberFontSize, accuracy: 0.01)
+
+        let encoded = try JSONEncoder().encode(sanitized)
+        let decoded = try JSONDecoder().decode(MenuBarDisplaySettings.self, from: encoded)
+        XCTAssertEqual(decoded, sanitized)
+
+        let battery = BatteryStateSnapshot(isPresent: true, percentage: 93, isCharging: false, isConnectedToPower: true)
+        let power = PowerTelemetrySnapshot(systemWatts: 45.0, adapterInputWatts: 65.0)
+        let key = TrioMenuBarIconRenderer.makeKey(
+            pointSize: CGFloat(decoded.trioIconPointSize),
+            isDarkAppearance: true,
+            settings: decoded,
+            battery: battery,
+            power: power,
+            fanPercentage: 70,
+            isManualOverride: false
+        )
+        let img = TrioMenuBarIconRenderer.render(key: key, scaleFactor: 2.0)
+        XCTAssertNotNil(img)
+        XCTAssertEqual(img?.size.width ?? 0, CGFloat(MenuBarDisplaySettings.maxTrioIconPointSize), accuracy: 0.1)
+    }
+
     func testLiveSMCPowerAndBatteryReadOnlyTelemetry() {
         let smcPower = SMCService.shared.readPowerAndBatterySensors()
         if let sysW = smcPower.systemWatts {
@@ -1410,13 +1444,13 @@ final class FanControllerTests: XCTestCase {
         )
         XCTAssertEqual(
             button.contentHuggingPriority(for: .horizontal),
-            .required,
-            "Status bar button must have .required horizontal hugging priority"
+            .defaultLow,
+            "Status bar button must allow menu bar container width/padding without shifting the highlight pill"
         )
         XCTAssertEqual(
             button.contentHuggingPriority(for: .vertical),
-            .required,
-            "Status bar button must have .required vertical hugging priority"
+            .defaultLow,
+            "Status bar button must allow menu bar container vertical centering"
         )
         XCTAssertEqual(button.lineBreakMode, .byClipping, "Status bar button must use .byClipping to prevent word wrapping")
         XCTAssertFalse(button.wantsLayer, "Status bar button must not force layer backing")

@@ -5,6 +5,7 @@ import AppKit
 public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
     case cooling
     case batteryPower
+    case keepAwake
     case displays
     case trackpad
     case sensors
@@ -18,6 +19,8 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
             return L("Cooling & Fans", "散熱與風扇")
         case .batteryPower:
             return L("Battery & Power", "電池與功耗")
+        case .keepAwake:
+            return L("Keep Awake", "防休眠")
         case .displays:
             return L("Displays & HiDPI", "顯示器與 HiDPI")
         case .trackpad:
@@ -35,6 +38,8 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
             return "fanblades.fill"
         case .batteryPower:
             return "bolt.batteryblock.fill"
+        case .keepAwake:
+            return "eye.fill"
         case .displays:
             return "display.2"
         case .trackpad:
@@ -125,12 +130,14 @@ public final class FanViewModel: @unchecked Sendable {
     private let writer = PrivilegedSMCWriter.shared
     public let displayManager: DisplayControlManager
     public let trackpadManager: TrackpadGestureManager
+    public let awakeManager: AwakeSessionManager
 
     public init(
         autoStartTelemetry: Bool = true,
         presetManager: FanPresetManager = .shared,
         displayManager: DisplayControlManager? = nil,
-        trackpadManager: TrackpadGestureManager? = nil
+        trackpadManager: TrackpadGestureManager? = nil,
+        awakeManager: AwakeSessionManager? = nil
     ) {
         self.presetManager = presetManager
         if let dm = displayManager {
@@ -147,6 +154,13 @@ public final class FanViewModel: @unchecked Sendable {
         } else {
             self.trackpadManager = DispatchQueue.main.sync { TrackpadGestureManager.shared }
         }
+        if let am = awakeManager {
+            self.awakeManager = am
+        } else if Thread.isMainThread {
+            self.awakeManager = MainActor.assumeIsolated { AwakeSessionManager.shared }
+        } else {
+            self.awakeManager = DispatchQueue.main.sync { AwakeSessionManager.shared }
+        }
         checkHardware()
         loadPresets()
         setupTerminationObserver()
@@ -157,6 +171,10 @@ public final class FanViewModel: @unchecked Sendable {
                 MainActor.assumeIsolated { tm.startIfNeeded() }
             } else {
                 DispatchQueue.main.async { tm.startIfNeeded() }
+            }
+            let am = self.awakeManager
+            Task { @MainActor in
+                await am.reconcileOnLaunch()
             }
         } else {
             pollTelemetry()
@@ -741,6 +759,7 @@ public final class FanViewModel: @unchecked Sendable {
             MainActor.assumeIsolated {
                 displayManager.cleanupOnTermination()
                 trackpadManager.stop()
+                awakeManager.cleanupOnTermination()
             }
         }
 
@@ -839,6 +858,7 @@ public final class FanViewModel: @unchecked Sendable {
             }
 
             applyPowerSourceAutomationIfNeeded(isConnectedToPower: light.battery.isConnectedToPower)
+            evaluateAwakeFloorRulesIfNeeded(battery: light.battery)
             if isAnyUIVisible || activeSelection == .manualFixed {
                 syncManualRPM(from: snapshot)
             }
@@ -916,7 +936,19 @@ public final class FanViewModel: @unchecked Sendable {
 
         syncManualRPM(from: snapshot)
         applyPowerSourceAutomationIfNeeded(isConnectedToPower: powerBundle.battery.isConnectedToPower)
+        evaluateAwakeFloorRulesIfNeeded(battery: powerBundle.battery)
         checkSafetyWatchdog()
+    }
+
+    private func evaluateAwakeFloorRulesIfNeeded(battery: BatteryStateSnapshot) {
+        let am = self.awakeManager
+        let onBattery = !battery.isConnectedToPower
+        let pct = battery.isPresent ? battery.percentage : nil
+        let thermal = ProcessInfo.processInfo.thermalState
+        Task { @MainActor in
+            guard am.isSessionActive else { return }
+            await am.evaluateFloorRules(onBattery: onBattery, batteryPercent: pct, thermalState: thermal)
+        }
     }
 
     private func syncManualRPM(from snapshot: TelemetrySnapshot) {

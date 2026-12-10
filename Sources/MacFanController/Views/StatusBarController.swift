@@ -231,8 +231,8 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
 
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .vertical)
-        button.setContentHuggingPriority(.required, for: .horizontal)
-        button.setContentHuggingPriority(.required, for: .vertical)
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        button.setContentHuggingPriority(.defaultLow, for: .vertical)
 
         let gr = NSClickGestureRecognizer(target: self, action: #selector(handleSecondaryClick(_:)))
         gr.buttonMask = 0x2
@@ -293,13 +293,13 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
         guard isObserving, !isScreenSleeping else { return }
 
         let currentScale = statusItem.button?.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
-
         let state: MenuBarButtonPresentationState = withObservationTracking {
             let settings = viewModel.menuBarSettings
             let label = viewModel.menuBarLabelText
+            let trioPointSize = CGFloat(min(MenuBarDisplaySettings.maxTrioIconPointSize, max(MenuBarDisplaySettings.minTrioIconPointSize, settings.trioIconPointSize)))
             let trioKey: TrioIconRenderKey? = (settings.showIcon && settings.iconStyle == .trioRing)
                 ? TrioMenuBarIconRenderer.makeKey(
-                    pointSize: 22.0,
+                    pointSize: trioPointSize,
                     isDarkAppearance: false,
                     settings: settings,
                     battery: viewModel.batteryState,
@@ -822,6 +822,19 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
         powerItem.target = self
         menu.addItem(powerItem)
 
+        let keepAwakeTitle = viewModel.awakeManager.isSessionActive
+            ? L("Keep Awake (\(viewModel.awakeManager.shortCountdownText))…", "防休眠（\(viewModel.awakeManager.shortCountdownText)）…")
+            : L("Keep Awake…", "防休眠…")
+        let keepAwakeItem = NSMenuItem(title: keepAwakeTitle, action: #selector(menuOpenKeepAwake), keyEquivalent: "")
+        keepAwakeItem.target = self
+        menu.addItem(keepAwakeItem)
+
+        if viewModel.awakeManager.isSessionActive {
+            let endAwakeItem = NSMenuItem(title: L("End Keep Awake Session", "結束防休眠工作階段"), action: #selector(menuEndKeepAwake), keyEquivalent: "")
+            endAwakeItem.target = self
+            menu.addItem(endAwakeItem)
+        }
+
         let displaysItem = NSMenuItem(title: L("Displays & HiDPI…", "顯示器與 HiDPI…"), action: #selector(menuOpenDisplays), keyEquivalent: "")
         displaysItem.target = self
         menu.addItem(displaysItem)
@@ -891,6 +904,17 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
 
     @objc private func menuOpenPower() {
         onOpenDashboard(.batteryPower)
+    }
+
+    @objc private func menuOpenKeepAwake() {
+        onOpenDashboard(.keepAwake)
+    }
+
+    @objc private func menuEndKeepAwake() {
+        let manager = viewModel.awakeManager
+        Task { @MainActor in
+            await manager.endSession(reason: .user)
+        }
     }
 
     @objc private func menuOpenDisplays() {

@@ -143,7 +143,18 @@ public final class PrivilegedSMCWriter: @unchecked Sendable {
     }
 
     public var daemonStatus: String {
-        return canControlHardware ? "On-Demand SetUID Helper Ready (No Background Daemon)" : "Not Installed (Zero Background Daemons)"
+        return canControlHardware
+            ? L("On-Demand SetUID Helper Ready (No Background Daemon)", "隨需 SetUID 輔助程式已就緒（無背景常駐）")
+            : L("Not Installed (Zero Background Daemons)", "尚未安裝（零背景常駐程式）")
+    }
+
+    public var needsHelperUpgrade: Bool {
+        guard !isRunningAsRoot,
+              let helper = resolveHelperBinaryPath(),
+              isHelperSetuid(path: helper) else {
+            return false
+        }
+        return !isHelperBinaryUpToDate(installedPath: helper)
     }
 
     private static func shellSingleQuoted(_ value: String) -> String {
@@ -168,21 +179,56 @@ public final class PrivilegedSMCWriter: @unchecked Sendable {
         return srcData == dstData
     }
 
-    public func authorize(completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
-        if isRunningAsRoot || canControlHardware {
+    @discardableResult
+    public func upgradeHelperSilentlyIfNeeded() -> Bool {
+        guard !isRunningAsRoot,
+              let installedPath = resolveHelperBinaryPath(),
+              isHelperSetuid(path: installedPath),
+              !isHelperBinaryUpToDate(installedPath: installedPath),
+              let bundledSource = resolveInstallSourceHelperPath(),
+              bundledSource != installedPath else {
+            return false
+        }
+        let res = executeHelperProcessSynchronously(
+            resolvedPath: installedPath,
+            arguments: ["upgrade-helper", bundledSource]
+        )
+        if case .success = res {
+            return isHelperBinaryUpToDate(installedPath: Self.helperInstalledPath)
+        }
+        return false
+    }
+
+    public func upgradeHelperSilentlyInBackground() {
+        writerQueue.async { [weak self] in
+            _ = self?.upgradeHelperSilentlyIfNeeded()
+        }
+    }
+
+    public func authorize(forceReinstall: Bool = false, completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+        if isRunningAsRoot {
+            completion(.success(()))
+            return
+        }
+        if !forceReinstall && canControlHardware && !needsHelperUpgrade {
             completion(.success(()))
             return
         }
 
         guard let helperSource = resolveInstallSourceHelperPath() else {
-            completion(.failure(SMCError.writeFailed("MacFanHelper executable could not be located.")))
+            completion(.failure(SMCError.writeFailed(L("MacFanHelper executable could not be located.", "找不到 MacFanHelper 執行檔。"))))
             return
         }
 
         let shCommand = "\(Self.shellSingleQuoted(helperSource)) install"
         let script = "do shell script \(Self.appleScriptDoubleQuoted(shCommand)) with administrator privileges"
 
-        writerQueue.async {
+        writerQueue.async { [weak self] in
+            if let self, self.upgradeHelperSilentlyIfNeeded() {
+                DispatchQueue.main.async { completion(.success(())) }
+                return
+            }
+
             var errorDict: NSDictionary?
             let appleScript = NSAppleScript(source: script)
             let result = appleScript?.executeAndReturnError(&errorDict)
@@ -356,47 +402,164 @@ public final class PrivilegedSMCWriter: @unchecked Sendable {
             return
         }
 
-        if let helperPath = resolveHelperBinaryPath(), isHelperSetuid(path: helperPath) {
-            writerQueue.async { [weak self] in
-                guard let self = self else { return }
-                let result = self.executeHelperProcessSynchronously(
-                    resolvedPath: helperPath,
-                    arguments: ["set-lpm", argVal]
-                )
-                switch result {
-                case .success:
-                    DispatchQueue.main.async { completion(.success(())) }
-                case .failure:
-                    self.runElevatedLowPowerModeFallback(argVal: argVal, completion: completion)
+        runHelperOrUpgradeOnce(arguments: ["set-lpm", argVal], completion: completion)
+    }
+
+    public func setDisableSleep(enabled: Bool, completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+        let argVal = enabled ? "1" : "0"
+
+        if isRunningAsRoot {
+            writerQueue.async {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+                p.arguments = ["-a", "disablesleep", argVal]
+                do {
+                    try p.run()
+                    p.waitUntilExit()
+                    let ok = (p.terminationStatus == 0)
+                    DispatchQueue.main.async {
+                        if ok {
+                            completion(.success(()))
+                        } else {
+                            completion(.failure(SMCError.writeFailed("pmset exited with status \(p.terminationStatus)")))
+                        }
+                    }
+                } catch {
+                    DispatchQueue.main.async { completion(.failure(error)) }
                 }
             }
             return
         }
 
-        runElevatedLowPowerModeFallback(argVal: argVal, completion: completion)
+        runHelperOrUpgradeOnce(arguments: ["set-disablesleep", argVal], completion: completion)
     }
 
-    private func runElevatedLowPowerModeFallback(argVal: String, completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
-        // Only run the single pmset command without silently installing any helper binary
-        let shCommand = "/usr/bin/pmset -a lowpowermode \(argVal)"
-        let script = "do shell script \(Self.appleScriptDoubleQuoted(shCommand)) with administrator privileges"
-
-        writerQueue.async {
-            var errorDict: NSDictionary?
-            let appleScript = NSAppleScript(source: script)
-            let result = appleScript?.executeAndReturnError(&errorDict)
-            let errorMsg = errorDict?[NSAppleScript.errorMessage] as? String
-            let isSuccess = (result != nil && errorDict == nil)
-
-            DispatchQueue.main.async {
-                if isSuccess {
-                    completion(.success(()))
-                } else if let msg = errorMsg {
-                    completion(.failure(SMCError.writeFailed(msg)))
-                } else {
-                    completion(.failure(SMCError.privilegedRequired))
+    private func runHelperOrUpgradeOnce(arguments: [String], completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+        writerQueue.async { [weak self] in
+            guard let self = self else { return }
+            if let helperPath = self.resolveHelperBinaryPath(), self.isHelperSetuid(path: helperPath) {
+                let initial = self.executeHelperProcessSynchronously(resolvedPath: helperPath, arguments: arguments)
+                if case .success = initial {
+                    DispatchQueue.main.async { completion(.success(())) }
+                    return
+                }
+                if self.upgradeHelperSilentlyIfNeeded(),
+                   let upgraded = self.resolveHelperBinaryPath(),
+                   self.isHelperSetuid(path: upgraded) {
+                    let retried = self.executeHelperProcessSynchronously(resolvedPath: upgraded, arguments: arguments)
+                    if case .success = retried {
+                        DispatchQueue.main.async { completion(.success(())) }
+                        return
+                    }
                 }
             }
+
+            // One-time helper install/upgrade so future calls never prompt for a password again.
+            self.authorize(forceReinstall: true) { [weak self] authResult in
+                guard let self = self else { return }
+                switch authResult {
+                case .success:
+                    self.runDirectHelperCommand(arguments: arguments, completion: completion)
+                case .failure(let error):
+                    completion(.failure(error))
+                }
+            }
+        }
+    }
+
+    public func setDisableSleepSynchronously(enabled: Bool) -> Bool {
+        let argVal = enabled ? "1" : "0"
+
+        if isRunningAsRoot {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+            p.arguments = ["-a", "disablesleep", argVal]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            do {
+                try p.run()
+                p.waitUntilExit()
+                return p.terminationStatus == 0
+            } catch {
+                return false
+            }
+        }
+
+        guard let helperPath = resolveHelperBinaryPath(), isHelperSetuid(path: helperPath) else {
+            return false
+        }
+
+        final class ResultBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value = false
+            func set(_ newValue: Bool) {
+                lock.lock()
+                value = newValue
+                lock.unlock()
+            }
+            func get() -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                return value
+            }
+        }
+
+        let box = ResultBox()
+        let sema = DispatchSemaphore(value: 0)
+        writerQueue.async {
+            if case .success = self.executeHelperProcessSynchronously(resolvedPath: helperPath, arguments: ["set-disablesleep", argVal]) {
+                box.set(true)
+            }
+            sema.signal()
+        }
+        _ = sema.wait(timeout: .now() + 2.0)
+        return box.get()
+    }
+
+    public func readSleepDisabledState() -> Bool? {
+        guard let output = runUnprivilegedPmsetRead(arguments: ["-g"]) else { return nil }
+        for rawLine in output.components(separatedBy: .newlines) {
+            let parts = rawLine.trimmingCharacters(in: .whitespaces).split(whereSeparator: { $0.isWhitespace })
+            if parts.count >= 2 && parts[0].lowercased() == "sleepdisabled" {
+                if let val = Int(parts[1]) {
+                    return val != 0
+                }
+            }
+        }
+        return nil
+    }
+
+    public func readLowPowerModeState() -> Bool? {
+        guard let output = runUnprivilegedPmsetRead(arguments: ["-g"]) else { return nil }
+        var fallbackPowerMode: Bool?
+        for rawLine in output.components(separatedBy: .newlines) {
+            let parts = rawLine.trimmingCharacters(in: .whitespaces).split(whereSeparator: { $0.isWhitespace })
+            guard parts.count >= 2, let val = Int(parts[1]) else { continue }
+            let key = parts[0].lowercased()
+            if key == "lowpowermode" {
+                return val != 0
+            } else if key == "powermode" {
+                fallbackPowerMode = (val == 1)
+            }
+        }
+        return fallbackPowerMode
+    }
+
+    private func runUnprivilegedPmsetRead(arguments: [String]) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return nil }
+            return String(data: data, encoding: .utf8)
+        } catch {
+            return nil
         }
     }
 

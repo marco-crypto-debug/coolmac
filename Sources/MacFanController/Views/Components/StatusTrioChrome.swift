@@ -583,7 +583,7 @@ public struct MenuBarLivePreviewCard: View {
                     if viewModel.menuBarSettings.showIcon {
                         switch viewModel.menuBarSettings.iconStyle {
                         case .trioRing:
-                            if let nsImg = viewModel.menuBarTrioImage(pointSize: 22, isDarkAppearance: isDarkBackground) {
+                            if let nsImg = viewModel.menuBarTrioImage(pointSize: CGFloat(viewModel.menuBarSettings.trioIconPointSize), isDarkAppearance: isDarkBackground) {
                                 Image(nsImage: nsImg)
                                     .interpolation(.high)
                             } else {

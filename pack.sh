@@ -162,9 +162,22 @@ if [ "${SKIP_GITHUB_SYNC:-0}" != "1" ]; then
   fi
 fi
 
+INSTALLED_APP="/Applications/CoolMac.app"
+RELAUNCH_TARGET="CoolMac.app"
+if [ -d "$INSTALLED_APP" ] && [ -w "$INSTALLED_APP" ]; then
+  echo "=== Syncing freshly packaged CoolMac.app to /Applications/CoolMac.app ==="
+  rm -rf "${INSTALLED_APP}.new" "${INSTALLED_APP}.bak"
+  ditto CoolMac.app "${INSTALLED_APP}.new"
+  mv "$INSTALLED_APP" "${INSTALLED_APP}.bak"
+  mv "${INSTALLED_APP}.new" "$INSTALLED_APP"
+  rm -rf "${INSTALLED_APP}.bak"
+  xattr -cr "$INSTALLED_APP" 2>/dev/null || true
+  RELAUNCH_TARGET="$INSTALLED_APP"
+fi
+
 if [ "$WAS_RUNNING" = "1" ]; then
   echo "=== Relaunching freshly packaged CoolMac ==="
-  open CoolMac.app
+  open -n "$RELAUNCH_TARGET"
 fi
 
 echo "=== All Packaging and Deployment Pipelines Finished Successfully ==="

@@ -576,8 +576,11 @@ public final class AutoUpdateService {
         let pid = ProcessInfo.processInfo.processIdentifier
         let scriptURL = workDir.appendingPathComponent("install_update.sh")
 
+        let currentUID = getuid()
+        let currentGID = getgid()
+        let helperInstalled = PrivilegedSMCWriter.helperInstalledPath
         let legacyRemoveCommand = legacyBundleToRemove.map { "rm -rf \(Self.shellSingleQuoted($0)) 2>/dev/null || true" } ?? "true"
-        let adminSwapCmd = "TMP_NEW=\(Self.shellSingleQuoted(targetAppURL.path + ".new")); BACKUP=\(Self.shellSingleQuoted(targetAppURL.path + ".bak")); TARGET=\(Self.shellSingleQuoted(targetAppURL.path)); STAGED=\(Self.shellSingleQuoted(stagedAppURL.path)); rm -rf \"$TMP_NEW\" \"$BACKUP\" && ditto \"$STAGED\" \"$TMP_NEW\" && ( [ ! -e \"$TARGET\" ] || mv \"$TARGET\" \"$BACKUP\" ) && mv \"$TMP_NEW\" \"$TARGET\" && rm -rf \"$BACKUP\" && /usr/bin/xattr -cr \"$TARGET\""
+        let adminSwapCmd = "TMP_NEW=\(Self.shellSingleQuoted(targetAppURL.path + ".new")); BACKUP=\(Self.shellSingleQuoted(targetAppURL.path + ".bak")); TARGET=\(Self.shellSingleQuoted(targetAppURL.path)); STAGED=\(Self.shellSingleQuoted(stagedAppURL.path)); rm -rf \"$TMP_NEW\" \"$BACKUP\" && ditto \"$STAGED\" \"$TMP_NEW\" && ( [ ! -e \"$TARGET\" ] || mv \"$TARGET\" \"$BACKUP\" ) && mv \"$TMP_NEW\" \"$TARGET\" && rm -rf \"$BACKUP\" && /usr/sbin/chown -R \(currentUID):\(currentGID) \"$TARGET\" && /usr/bin/xattr -cr \"$TARGET\""
         let osascriptSource = "do shell script \(Self.appleScriptDoubleQuoted(adminSwapCmd)) with administrator privileges"
 
         let script = """
@@ -586,6 +589,7 @@ public final class AutoUpdateService {
         STAGED="$1"
         TARGET="$2"
         WORKDIR="$3"
+        HELPER=\(Self.shellSingleQuoted(helperInstalled))
         TMP_NEW="${TARGET}.new"
         BACKUP="${TARGET}.bak"
 
@@ -619,8 +623,14 @@ public final class AutoUpdateService {
           /usr/bin/osascript -e \(Self.shellSingleQuoted(osascriptSource)) >/dev/null 2>&1
         fi
 
-        /usr/bin/open "$TARGET" >/dev/null 2>&1 &
-        rm -rf "$WORKDIR" >/dev/null 2>&1 &
+        if [ -u "$HELPER" ] && [ -x "$HELPER" ] && [ -x "$TARGET/Contents/MacOS/MacFanHelper" ]; then
+          "$HELPER" upgrade-helper "$TARGET/Contents/MacOS/MacFanHelper" >/dev/null 2>&1 || true
+        fi
+
+        sleep 0.4
+        /usr/bin/open -n "$TARGET" >/dev/null 2>&1 &
+        sleep 1.0
+        rm -rf "$WORKDIR" >/dev/null 2>&1
         """
 
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)

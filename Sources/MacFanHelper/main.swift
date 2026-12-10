@@ -167,7 +167,7 @@ final class DirectSMCOperator {
             guard byteArray.count >= 2 else { return nil }
             let rawVal = Int16(bitPattern: (UInt16(byteArray[0]) << 8) | UInt16(byteArray[1]))
             return Double(rawVal) / 256.0
-        case "ui8 ":
+        case "ui8 ", "flag":
             guard let b0 = byteArray.first else { return nil }
             return Double(b0)
         case "si8 ":
@@ -183,6 +183,10 @@ final class DirectSMCOperator {
             guard byteArray.count >= 4 else { return nil }
             let val = (UInt32(byteArray[0]) << 24) | (UInt32(byteArray[1]) << 16) | (UInt32(byteArray[2]) << 8) | UInt32(byteArray[3])
             return Double(val)
+        case "si32":
+            guard byteArray.count >= 4 else { return nil }
+            let rawVal = (UInt32(byteArray[0]) << 24) | (UInt32(byteArray[1]) << 16) | (UInt32(byteArray[2]) << 8) | UInt32(byteArray[3])
+            return Double(Int32(bitPattern: rawVal))
         default:
             if byteArray.count == 1 { return Double(byteArray[0]) }
             if byteArray.count == 2 { return Double((UInt16(byteArray[0]) << 8) | UInt16(byteArray[1])) }
@@ -278,6 +282,11 @@ final class DirectSMCOperator {
         }
     }
 
+    private func setThermalMonitorUnlock(_ unlocked: Bool) -> Bool {
+        guard readKeyInfo(key: "Ftst") != nil else { return false }
+        return writeRaw(key: "Ftst", bytes: [unlocked ? 1 : 0], dataType: "ui8 ")
+    }
+
     func setFanMode(index: Int, mode: Int) -> Bool {
         guard index >= 0 && index < 16 else { return false }
         var modeSuccess = false
@@ -288,6 +297,15 @@ final class DirectSMCOperator {
             let byteVal: UInt8 = (mode == 1) ? 1 : 0
             if writeRaw(key: modeKey, bytes: [byteVal], dataType: "ui8 ") {
                 modeSuccess = true
+            } else if mode == 1, setThermalMonitorUnlock(true) {
+                // M3/M4 Macs require Ftst=1 for thermalmonitord to release fan control.
+                for _ in 0..<12 {
+                    usleep(400_000)
+                    if writeRaw(key: modeKey, bytes: [1], dataType: "ui8 ") {
+                        modeSuccess = true
+                        break
+                    }
+                }
             }
         }
 
@@ -303,6 +321,20 @@ final class DirectSMCOperator {
             let bytes = [UInt8((mask >> 8) & 0xFF), UInt8(mask & 0xFF)]
             if writeRaw(key: "FS! ", bytes: bytes, dataType: "ui16") {
                 modeSuccess = true
+            }
+        }
+
+        if mode == 0 && modeSuccess {
+            let count = readFanCount()
+            var anyManual = false
+            for i in 0..<count {
+                if let m = readNumber(key: "F\(i)Md"), Int(m) != 0 {
+                    anyManual = true
+                    break
+                }
+            }
+            if !anyManual {
+                _ = setThermalMonitorUnlock(false)
             }
         }
 
@@ -326,6 +358,11 @@ final class DirectSMCOperator {
                 anyReset = true
             }
         }
+
+        if setThermalMonitorUnlock(false) {
+            anyReset = true
+        }
+
         if !anyReset && detectedCount == 0 && readKeyInfo(key: "F0Md") == nil && readKeyInfo(key: "FS! ") == nil {
             return true
         }
@@ -380,6 +417,31 @@ func executePmsetLowPowerMode(enabled: Bool) -> Bool {
     }
 }
 
+func executePmsetDisableSleep(enabled: Bool) -> Bool {
+    guard isCallerAuthorizedAdmin(), geteuid() == 0 else {
+        return false
+    }
+    _ = setgid(0)
+    _ = setuid(0)
+
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+    p.arguments = ["-a", "disablesleep", enabled ? "1" : "0"]
+    p.environment = [
+        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "LANG": "C"
+    ]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    do {
+        try p.run()
+        p.waitUntilExit()
+        return p.terminationStatus == 0
+    } catch {
+        return false
+    }
+}
+
 func cleanupLegacyBackgroundItems() {
     let fm = FileManager.default
     if fm.fileExists(atPath: legacyDaemonPlistPath) {
@@ -397,16 +459,59 @@ func cleanupLegacyBackgroundItems() {
     }
 }
 
-func installHelperBinary() -> Bool {
+func verifyCandidateHelperBinary(at path: String) -> String? {
+    let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    guard resolved.hasSuffix("/Contents/MacOS/MacFanHelper") else {
+        fputs("Error: Helper upgrade source must be a CoolMac bundle MacFanHelper binary.\n", stderr)
+        return nil
+    }
+    var st = stat()
+    guard lstat(resolved, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else {
+        fputs("Error: Helper upgrade source is not a regular file.\n", stderr)
+        return nil
+    }
+    let callerUID = getuid()
+    guard st.st_uid == 0 || st.st_uid == callerUID else {
+        fputs("Error: Helper upgrade source has unexpected owner.\n", stderr)
+        return nil
+    }
+    let verify = Process()
+    verify.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    verify.arguments = ["--verify", "--strict", resolved]
+    verify.standardOutput = FileHandle.nullDevice
+    verify.standardError = FileHandle.nullDevice
+    do {
+        try verify.run()
+        verify.waitUntilExit()
+        guard verify.terminationStatus == 0 else {
+            fputs("Error: Helper upgrade source failed code signature verification.\n", stderr)
+            return nil
+        }
+    } catch {
+        fputs("Error: Unable to run codesign verification.\n", stderr)
+        return nil
+    }
+    return resolved
+}
+
+func installHelperBinary(from sourcePathOverride: String? = nil) -> Bool {
     guard geteuid() == 0 && isCallerAuthorizedAdmin() else {
         fputs("Error: Helper installation requires administrator privileges.\n", stderr)
         return false
     }
+    let resolvedSource: String
+    if let override = sourcePathOverride {
+        guard let verified = verifyCandidateHelperBinary(at: override) else {
+            return false
+        }
+        resolvedSource = verified
+    } else {
+        let currentExecutable = Bundle.main.executablePath ?? CommandLine.arguments[0]
+        resolvedSource = URL(fileURLWithPath: currentExecutable).resolvingSymlinksInPath().path
+    }
     _ = setgid(0)
     _ = setuid(0)
 
-    let currentExecutable = Bundle.main.executablePath ?? CommandLine.arguments[0]
-    let resolvedSource = URL(fileURLWithPath: currentExecutable).resolvingSymlinksInPath().path
     let fm = FileManager.default
 
     do {
@@ -469,7 +574,7 @@ func uninstallHelperBinary(smc: DirectSMCOperator) -> Bool {
 
 let args = ProcessInfo.processInfo.arguments
 guard args.count > 1 else {
-    fputs("Usage: MacFanHelper <ping|status|install|uninstall|set-rpm|set-mode|reset-auto|set-lpm>\n", stderr)
+    fputs("Usage: MacFanHelper <ping|status|install|uninstall|set-rpm|set-mode|reset-auto|set-lpm|set-disablesleep>\n", stderr)
     exit(1)
 }
 
@@ -487,8 +592,20 @@ case "status":
     print("EUID: \(geteuid()) | Root: \(isRoot) | Fans: \(fanCount)")
     exit(isRoot ? 0 : 1)
 
+case "capabilities":
+    print("set-rpm,set-mode,reset-auto,set-lpm,set-disablesleep,upgrade-helper")
+    exit(0)
+
 case "install":
     let ok = installHelperBinary()
+    exit(ok ? 0 : 1)
+
+case "upgrade-helper":
+    guard args.count >= 3 else {
+        fputs("Usage: MacFanHelper upgrade-helper <bundled_helper_path>\n", stderr)
+        exit(1)
+    }
+    let ok = installHelperBinary(from: args[2])
     exit(ok ? 0 : 1)
 
 case "uninstall":
@@ -542,6 +659,19 @@ case "set-lpm":
     }
     let enabled = (args[2] == "1" || args[2].lowercased() == "true" || args[2].lowercased() == "on")
     let ok = executePmsetLowPowerMode(enabled: enabled)
+    exit(ok ? 0 : 2)
+
+case "set-disablesleep":
+    guard isCallerAuthorizedAdmin(), geteuid() == 0 else {
+        fputs("Error: Administrator privileges required.\n", stderr)
+        exit(2)
+    }
+    guard args.count >= 3 else {
+        fputs("Usage: MacFanHelper set-disablesleep <0|1>\n", stderr)
+        exit(1)
+    }
+    let enabled = (args[2] == "1" || args[2].lowercased() == "true" || args[2].lowercased() == "on")
+    let ok = executePmsetDisableSleep(enabled: enabled)
     exit(ok ? 0 : 2)
 
 default:

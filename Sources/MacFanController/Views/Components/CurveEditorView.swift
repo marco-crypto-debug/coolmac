@@ -40,7 +40,7 @@ public struct CurveEditorView: View {
             _points = State(initialValue: existing.controlPoints.sorted { $0.temperature < $1.temperature })
         } else {
             _editingPresetId = State(initialValue: nil)
-            _presetName = State(initialValue: "Custom Performance")
+            _presetName = State(initialValue: L("Custom Performance", "自訂效能曲線"))
             _sensorBinding = State(initialValue: .cpuAverage)
             _points = State(initialValue: Self.defaultPoints())
         }
@@ -59,7 +59,7 @@ public struct CurveEditorView: View {
 
     private func resetToNewDraft() {
         editingPresetId = nil
-        presetName = "Custom Performance"
+        presetName = L("Custom Performance", "自訂效能曲線")
         sensorBinding = .cpuAverage
         points = Self.defaultPoints()
         selectedPointId = nil

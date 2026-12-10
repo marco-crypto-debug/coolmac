@@ -21,6 +21,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusBarController = StatusBarController(viewModel: viewModel) { [weak dashboardController] section in
             dashboardController?.show(section: section)
         }
+        PrivilegedSMCWriter.shared.upgradeHelperSilentlyInBackground()
         AutoUpdateService.shared.startAutomaticUpdateScheduler()
         LaunchAtLoginService.shared.refreshOnLaunch()
 
@@ -279,6 +280,22 @@ public struct MacFanControllerApp: App {
         let axTrusted = AXIsProcessTrusted()
         let trackpadCount = MultitouchTrackpadMonitor.detectConnectedTrackpadCount()
         print("Accessibility Trusted: \(axTrusted) | Multitouch Trackpads Detected: \(trackpadCount)")
+
+        print("\n=== KEEP AWAKE (INSOMNIA ENGINE) VERIFICATION ===")
+        let awakeBackend = LiveAwakeSystemBackend.shared
+        let lidState = awakeBackend.currentLidState()
+        let sleepDisabled = awakeBackend.readClosedLidSleepDisabled().map(String.init) ?? "Unknown"
+        let (awakePhaseLabel, journalDirty) = MainActor.assumeIsolated { () -> (String, Bool) in
+            let mgr = AwakeSessionManager(backend: awakeBackend, autoStartObservers: false)
+            let phaseText: String
+            switch mgr.phase {
+            case .idle: phaseText = "idle"
+            case .active(let s): phaseText = "active (\(s.formattedRemaining()))"
+            case .needsRecovery(let r): phaseText = "needsRecovery (\(r.description))"
+            }
+            return (phaseText, mgr.journal.isDirty)
+        }
+        print("Lid State: \(lidState.rawValue) | pmset SleepDisabled: \(sleepDisabled) | Phase: \(awakePhaseLabel) | Recovery Journal: \(journalDirty ? "dirty" : "clean")")
 
         print("\nALL HARDWARE, POWER, DISPLAY & SIMULATION CHECKS PASSED.")
         exit(0)

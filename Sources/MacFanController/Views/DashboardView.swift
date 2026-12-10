@@ -23,6 +23,7 @@ public struct DashboardView: View {
     }
 
     public var body: some View {
+        let currentLanguage = AppLanguageManager.shared.current
         HStack(spacing: 0) {
             sidebarPane
                 .frame(width: 236)
@@ -36,6 +37,8 @@ public struct DashboardView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(nsColor: .windowBackgroundColor))
         }
+        .id(currentLanguage)
+        .environment(\.locale, currentLanguage.locale)
         .frame(minWidth: 880, idealWidth: 960, minHeight: 650, idealHeight: 750)
         .ignoresSafeArea(.container, edges: .top)
     }
@@ -98,6 +101,7 @@ public struct DashboardView: View {
         switch section {
         case .cooling: return .blue
         case .batteryPower: return .green
+        case .keepAwake: return .cyan
         case .displays: return .purple
         case .trackpad: return .teal
         case .sensors: return .orange
@@ -133,6 +137,18 @@ public struct DashboardView: View {
                         .monospacedDigit()
                         .foregroundStyle(viewModel.batteryState.isCharging ? .green : .secondary)
                         .fixedSize()
+                } else if section == .keepAwake {
+                    if viewModel.awakeManager.isSessionActive {
+                        Text(viewModel.awakeManager.shortCountdownText)
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.cyan)
+                            .fixedSize()
+                    } else if case .needsRecovery = viewModel.awakeManager.phase {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.orange)
+                    }
                 } else if section == .displays && !viewModel.displayManager.displays.isEmpty {
                     Text("\(viewModel.displayManager.displays.count)")
                         .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -199,19 +215,6 @@ public struct DashboardView: View {
                 .disabled(viewModel.isAuthorizing)
                 .help(L("Remove privileged helper and return to zero-permission Read-Only mode", "移除特權輔助程式並返回免權限唯讀模式"))
             }
-
-            Button {
-                viewModel.toggleSimulationMode()
-            } label: {
-                Label(
-                    viewModel.isSimulatedMode ? L("Use Real Hardware", "使用真實硬體") : L("Simulate Hardware", "模擬硬體"),
-                    systemImage: viewModel.isSimulatedMode ? "cpu" : "wand.and.stars"
-                )
-                .font(.system(size: 11.5, weight: .medium))
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
         }
     }
 
@@ -224,6 +227,8 @@ public struct DashboardView: View {
             coolingDetailPage
         case .batteryPower:
             batteryPowerDetailPage
+        case .keepAwake:
+            DashboardKeepAwakePage(manager: viewModel.awakeManager, viewModel: viewModel)
         case .displays:
             DisplaysDetailView(viewModel: viewModel, displayManager: viewModel.displayManager)
         case .trackpad:
@@ -704,20 +709,11 @@ public struct DashboardView: View {
             Text(L("No Physical Fans Detected", "未偵測到實體風扇"))
                 .font(.system(size: 14, weight: .semibold))
 
-            Text(L("This Mac uses passive cooling. Enable Simulation Mode to test virtual dual-fan curves and thermal response.", "這部 Mac 採用被動散熱。請啟用模擬模式以測試虛擬雙風扇曲線與散熱反應。"))
+            Text(L("This Mac uses passive cooling without physical fans.", "這部 Mac 採用無實體風扇的被動散熱設計。"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 440)
-
-            Button {
-                viewModel.toggleSimulationMode()
-            } label: {
-                Label(L("Simulate Hardware", "模擬硬體"), systemImage: "wand.and.stars")
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            .buttonStyle(.borderedProminent)
-            .padding(.top, 2)
         }
         .padding(22)
         .frame(maxWidth: .infinity)
@@ -1276,6 +1272,109 @@ public struct DashboardView: View {
                         }
                     }
 
+                    if viewModel.menuBarSettings.iconStyle == .trioRing {
+                        TrioSettingsGroup(
+                            L("Advanced Icon Settings", "進階圖示設定"),
+                            footnote: L("Adjust menu bar Trio icon size, top number scale, and custom colors for the top number and both rings. Leave color overrides off to follow live battery and fan status automatically.", "自訂選單列 Trio 圖示大小、頂部電量數字大小，以及頂部數字與內外兩個圓環的顏色。關閉自訂顏色時將自動跟隨電池與風扇狀態變色。")
+                        ) {
+                            TrioSettingsRow(
+                                title: L("Icon Size", "圖示大小"),
+                                subtitle: L("Rendered menu bar icon diameter in points (18–34 pt)", "選單列圖示顯示尺寸（18–34 pt）"),
+                                leading: { TrioSettingsIcon(symbol: "arrow.up.left.and.arrow.down.right", tint: .cyan) },
+                                trailing: {
+                                    HStack(spacing: 8) {
+                                        Slider(
+                                            value: menuBarDoubleBinding(\.trioIconPointSize),
+                                            in: MenuBarDisplaySettings.minTrioIconPointSize...MenuBarDisplaySettings.maxTrioIconPointSize,
+                                            step: 1
+                                        )
+                                        .frame(width: 110)
+                                        Text("\(Int(round(viewModel.menuBarSettings.trioIconPointSize))) pt")
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .monospacedDigit()
+                                            .frame(width: 42, alignment: .trailing)
+                                    }
+                                }
+                            )
+
+                            TrioSettingsDivider()
+
+                            TrioSettingsRow(
+                                title: L("Top Number Size", "頂部數字大小"),
+                                subtitle: L("Battery percentage text scale inside the top ring gap (22–38)", "頂部電量百分比數字的字體大小（22–38）"),
+                                leading: { TrioSettingsIcon(symbol: "textformat.size", tint: .blue) },
+                                trailing: {
+                                    HStack(spacing: 8) {
+                                        Slider(
+                                            value: menuBarDoubleBinding(\.trioTopNumberFontSize),
+                                            in: MenuBarDisplaySettings.minTrioTopNumberFontSize...MenuBarDisplaySettings.maxTrioTopNumberFontSize,
+                                            step: 1
+                                        )
+                                        .frame(width: 110)
+                                        Text("\(Int(round(viewModel.menuBarSettings.trioTopNumberFontSize)))")
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .monospacedDigit()
+                                            .frame(width: 42, alignment: .trailing)
+                                    }
+                                }
+                            )
+
+                            TrioSettingsDivider()
+
+                            trioColorOverrideRow(
+                                symbol: "number.circle.fill",
+                                tint: .green,
+                                title: L("Top Number Color", "頂部數字顏色"),
+                                subtitle: L("Custom color for the top battery percentage number", "自訂頂部電量數字顏色"),
+                                keyPath: \.trioTopNumberColor,
+                                defaultColor: TrioRGBAColor(red: 0.20, green: 0.85, blue: 0.35)
+                            )
+
+                            TrioSettingsDivider()
+
+                            trioColorOverrideRow(
+                                symbol: "circle.dashed",
+                                tint: .mint,
+                                title: L("Outer Battery Ring Color", "外圈電池圓環顏色"),
+                                subtitle: L("Custom color for the outer battery progress ring", "自訂外圈電池進度環顏色"),
+                                keyPath: \.trioOuterRingColor,
+                                defaultColor: TrioRGBAColor(red: 0.20, green: 0.85, blue: 0.35)
+                            )
+
+                            TrioSettingsDivider()
+
+                            trioColorOverrideRow(
+                                symbol: "aqi.medium",
+                                tint: .cyan,
+                                title: L("Bottom Fan Ring Color", "底部風扇圓環顏色"),
+                                subtitle: L("Custom color for the bottom fan speed arc or dots", "自訂底部風扇轉速弧線／圓點顏色"),
+                                keyPath: \.trioBottomArcColor,
+                                defaultColor: TrioRGBAColor(red: 0.12, green: 0.72, blue: 1.0)
+                            )
+
+                            TrioSettingsDivider()
+
+                            TrioSettingsRow(
+                                title: L("Reset Advanced Appearance", "重設進階外觀"),
+                                subtitle: L("Restore default icon size, number scale, and automatic status colors", "恢復預設圖示大小、數字比例與自動狀態配色"),
+                                leading: { TrioSettingsIcon(symbol: "arrow.counterclockwise", tint: .secondary) },
+                                trailing: {
+                                    Button(L("Reset", "重設")) {
+                                        var updated = viewModel.menuBarSettings
+                                        updated.trioIconPointSize = MenuBarDisplaySettings.defaultTrioIconPointSize
+                                        updated.trioTopNumberFontSize = MenuBarDisplaySettings.defaultTrioTopNumberFontSize
+                                        updated.trioTopNumberColor = nil
+                                        updated.trioOuterRingColor = nil
+                                        updated.trioBottomArcColor = nil
+                                        viewModel.updateMenuBarSettings(updated)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+                            )
+                        }
+                    }
+
                     TrioSettingsGroup(
                         L("Inline Text Readouts", "選單列文字數據"),
                         footnote: L("Selected metrics appear next to the menu bar icon using tabular monospaced digits.", "所選數據將以等寬數字顯示於選單列圖示旁。")
@@ -1527,6 +1626,76 @@ public struct DashboardView: View {
                 var copy = viewModel.menuBarSettings
                 copy[keyPath: keyPath] = newVal
                 viewModel.updateMenuBarSettings(copy)
+            }
+        )
+    }
+
+    private func menuBarDoubleBinding(_ keyPath: WritableKeyPath<MenuBarDisplaySettings, Double>) -> Binding<Double> {
+        Binding<Double>(
+            get: { viewModel.menuBarSettings[keyPath: keyPath] },
+            set: { newVal in
+                var copy = viewModel.menuBarSettings
+                copy[keyPath: keyPath] = newVal
+                viewModel.updateMenuBarSettings(copy)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func trioColorOverrideRow(
+        symbol: String,
+        tint: Color,
+        title: String,
+        subtitle: String,
+        keyPath: WritableKeyPath<MenuBarDisplaySettings, TrioRGBAColor?>,
+        defaultColor: TrioRGBAColor
+    ) -> some View {
+        let currentOverride = viewModel.menuBarSettings[keyPath: keyPath]
+        let enabledBinding = Binding<Bool>(
+            get: { viewModel.menuBarSettings[keyPath: keyPath] != nil },
+            set: { isOn in
+                var copy = viewModel.menuBarSettings
+                copy[keyPath: keyPath] = isOn ? (copy[keyPath: keyPath] ?? defaultColor) : nil
+                viewModel.updateMenuBarSettings(copy)
+            }
+        )
+        let colorBinding = Binding<Color>(
+            get: {
+                let c = viewModel.menuBarSettings[keyPath: keyPath] ?? defaultColor
+                return Color(.sRGB, red: c.red, green: c.green, blue: c.blue, opacity: c.alpha)
+            },
+            set: { newColor in
+                let nsColor = NSColor(newColor).usingColorSpace(.sRGB) ?? NSColor.systemCyan
+                var copy = viewModel.menuBarSettings
+                copy[keyPath: keyPath] = TrioRGBAColor(
+                    red: Double(nsColor.redComponent),
+                    green: Double(nsColor.greenComponent),
+                    blue: Double(nsColor.blueComponent),
+                    alpha: Double(nsColor.alphaComponent)
+                )
+                viewModel.updateMenuBarSettings(copy)
+            }
+        )
+
+        TrioSettingsRow(
+            title: title,
+            subtitle: subtitle,
+            leading: { TrioSettingsIcon(symbol: symbol, tint: tint) },
+            trailing: {
+                HStack(spacing: 10) {
+                    if currentOverride != nil {
+                        ColorPicker("", selection: colorBinding, supportsOpacity: false)
+                            .labelsHidden()
+                    } else {
+                        Text(L("Auto", "自動"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    Toggle("", isOn: enabledBinding)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
             }
         )
     }

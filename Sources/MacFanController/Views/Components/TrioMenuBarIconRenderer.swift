@@ -17,6 +17,10 @@ public struct TrioIconRenderKey: Hashable, Sendable {
     public var fanPercentage: Int
     public var isManualOverride: Bool
     public var isChargeHeldByLimiter: Bool
+    public var topNumberFontSize: Int
+    public var topNumberColor: TrioRGBAColor?
+    public var outerRingColor: TrioRGBAColor?
+    public var bottomArcColor: TrioRGBAColor?
 
     public init(
         pointSize: Int,
@@ -32,7 +36,11 @@ public struct TrioIconRenderKey: Hashable, Sendable {
         centerText: String,
         fanPercentage: Int,
         isManualOverride: Bool,
-        isChargeHeldByLimiter: Bool = false
+        isChargeHeldByLimiter: Bool = false,
+        topNumberFontSize: Int = Int(MenuBarDisplaySettings.defaultTrioTopNumberFontSize),
+        topNumberColor: TrioRGBAColor? = nil,
+        outerRingColor: TrioRGBAColor? = nil,
+        bottomArcColor: TrioRGBAColor? = nil
     ) {
         self.pointSize = pointSize
         self.isDarkAppearance = isDarkAppearance
@@ -48,6 +56,10 @@ public struct TrioIconRenderKey: Hashable, Sendable {
         self.fanPercentage = max(0, min(100, fanPercentage))
         self.isManualOverride = isManualOverride
         self.isChargeHeldByLimiter = isChargeHeldByLimiter
+        self.topNumberFontSize = max(20, min(42, topNumberFontSize))
+        self.topNumberColor = topNumberColor
+        self.outerRingColor = outerRingColor
+        self.bottomArcColor = bottomArcColor
     }
 }
 
@@ -60,8 +72,11 @@ public enum TrioMenuBarIconRenderer {
     private static let batteryStart: CGFloat = 148.69008689281117 * .pi / 180.0
     private static let batterySweep: CGFloat = 242.6198262143777 * .pi / 180.0
     private static let boltTopGapWidth: CGFloat = 52.0
-    private static let valueTopGapWidth: CGFloat = 66.0
+    private static let valueTopGapWidth: CGFloat = 72.0
+    private static let valueThreeDigitTopGapWidth: CGFloat = 82.0
     private static let ringLineWidth: CGFloat = 10.8
+    private static let bottomArcLineWidth: CGFloat = 13.0
+    private static let bottomArcRadius: CGFloat = 52.2
     private static let inactiveTrackAlpha: CGFloat = 0.24
 
     private static let bottomDots: [CGPoint] = [
@@ -71,8 +86,8 @@ public enum TrioMenuBarIconRenderer {
         CGPoint(x: 87.5, y: 105.2)
     ]
     private static let bottomDotRadius: CGFloat = 6.2
-    private static let bottomArcStart: CGFloat = 121.82 * .pi / 180.0
-    private static let bottomArcEnd: CGFloat = 59.12 * .pi / 180.0
+    private static let bottomArcStart: CGFloat = 132.0 * .pi / 180.0
+    private static let bottomArcEnd: CGFloat = 48.0 * .pi / 180.0
 
     private final class RenderCache: @unchecked Sendable {
         let lock = NSLock()
@@ -165,7 +180,11 @@ public enum TrioMenuBarIconRenderer {
             centerText: centerStr,
             fanPercentage: fanPercentage,
             isManualOverride: isManualOverride,
-            isChargeHeldByLimiter: isChargeHeldByLimiter
+            isChargeHeldByLimiter: isChargeHeldByLimiter,
+            topNumberFontSize: Int(round(settings.trioTopNumberFontSize)),
+            topNumberColor: settings.trioTopNumberColor,
+            outerRingColor: settings.trioOuterRingColor,
+            bottomArcColor: settings.trioBottomArcColor
         )
     }
 
@@ -325,13 +344,18 @@ public enum TrioMenuBarIconRenderer {
             gapWidth = boltTopGapWidth
         case .text(let s):
             hasGap = true
-            gapWidth = s.count >= 3 ? 68.0 : valueTopGapWidth
+            let sizeRatio = CGFloat(key.topNumberFontSize) / 32.0
+            let baseGap = s.count >= 3 ? valueThreeDigitTopGapWidth : valueTopGapWidth
+            gapWidth = min(98.0, max(54.0, baseGap * sizeRatio))
         }
 
         let ringColor: CGColor = {
+            if let custom = key.outerRingColor {
+                return CGColor(srgbRed: custom.red, green: custom.green, blue: custom.blue, alpha: custom.alpha)
+            }
             guard key.batteryPresent else { return foreground }
             if key.isLowPowerMode { return lowPowerColor }
-            if key.isCharging { return greenColor }
+            if key.isCharging || key.isConnectedToPower { return greenColor }
             if key.batteryPercent <= 20 { return criticalColor }
             return foreground
         }()
@@ -359,7 +383,7 @@ public enum TrioMenuBarIconRenderer {
             break
         case .bolt:
             let boltPath = chargingBoltPath(scale: 1.38)
-            ctx.setFillColor(key.isCharging ? greenColor : foreground)
+            ctx.setFillColor((key.isCharging || key.isConnectedToPower) ? greenColor : foreground)
             ctx.addPath(boltPath)
             ctx.fillPath()
         case .plug:
@@ -367,16 +391,20 @@ public enum TrioMenuBarIconRenderer {
                 names: ["powerplug.portrait.fill", "powerplug.fill", "bolt.fill"],
                 pointSize: 22.5,
                 center: CGPoint(x: artworkCenterX, y: 12.0),
-                color: key.isChargeHeldByLimiter ? holdColor : foreground,
+                color: key.isChargeHeldByLimiter ? holdColor : greenColor,
                 in: ctx
             )
         case .text(let valueStr):
-            let fontSize: CGFloat = valueStr.count >= 3 ? 25.5 : 28.5
+            let baseSize = CGFloat(key.topNumberFontSize)
+            let fontSize: CGFloat = valueStr.count >= 3 ? max(20.0, baseSize - 2.5) : baseSize
+            let textColor: CGColor = key.topNumberColor.map {
+                CGColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha)
+            } ?? ringColor
             drawCenteredText(
                 valueStr,
                 fontSize: fontSize,
-                center: CGPoint(x: artworkCenterX, y: 11.8),
-                color: ringColor,
+                center: CGPoint(x: artworkCenterX, y: 12.6),
+                color: textColor,
                 in: ctx
             )
         }
@@ -425,8 +453,11 @@ public enum TrioMenuBarIconRenderer {
         foreground: CGColor,
         manualColor: CGColor
     ) {
+        let customBottomColor: CGColor? = key.bottomArcColor.map {
+            CGColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha)
+        }
         let inactive = foreground.copy(alpha: inactiveTrackAlpha) ?? foreground
-        let active = key.isManualOverride ? manualColor : foreground
+        let active = customBottomColor ?? (key.isManualOverride ? manualColor : foreground)
         let pct = Double(key.fanPercentage) / 100.0
 
         switch key.bottomStyle {
@@ -450,16 +481,17 @@ public enum TrioMenuBarIconRenderer {
                 ))
             }
         case .arc:
+            let trackColor = foreground.copy(alpha: 0.30) ?? inactive
             let track = CGMutablePath()
             track.addArc(
                 center: CGPoint(x: artworkCenterX, y: batteryCenterY),
-                radius: batteryRadius,
+                radius: bottomArcRadius,
                 startAngle: bottomArcStart,
                 endAngle: bottomArcEnd,
                 clockwise: true
             )
-            ctx.setLineWidth(ringLineWidth)
-            ctx.setStrokeColor(inactive)
+            ctx.setLineWidth(bottomArcLineWidth)
+            ctx.setStrokeColor(trackColor)
             ctx.addPath(track)
             ctx.strokePath()
 
@@ -470,15 +502,19 @@ public enum TrioMenuBarIconRenderer {
                 let fill = CGMutablePath()
                 fill.addArc(
                     center: CGPoint(x: artworkCenterX, y: batteryCenterY),
-                    radius: batteryRadius,
+                    radius: bottomArcRadius,
                     startAngle: bottomArcStart,
                     endAngle: endAngle,
                     clockwise: true
                 )
-                ctx.setLineWidth(ringLineWidth)
-                ctx.setStrokeColor(active)
+                let railColor = customBottomColor ?? manualColor
+                ctx.saveGState()
+                ctx.setShadow(offset: .zero, blur: 6.0, color: railColor.copy(alpha: 0.75))
+                ctx.setLineWidth(bottomArcLineWidth)
+                ctx.setStrokeColor(railColor)
                 ctx.addPath(fill)
                 ctx.strokePath()
+                ctx.restoreGState()
             }
         }
     }

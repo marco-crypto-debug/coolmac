@@ -142,6 +142,7 @@ public final class SMCService: @unchecked Sendable {
 
     private let selector: UInt32 = 2
     private let cmdReadKeyInfo: UInt8 = 9
+    private let cmdReadIndex: UInt8 = 8
     private let cmdReadBytes: UInt8 = 5
     private let cmdWriteBytes: UInt8 = 6
 
@@ -161,8 +162,11 @@ public final class SMCService: @unchecked Sendable {
     private var fanBoundsCache: [Int: (minRPM: Float, maxRPM: Float)] = [:]
     private var cachedHIDServices: CFArray?
     private var cachedHIDChannels: [CachedHIDChannel] = []
+    private var discoveredThermalKeys: [(key: String, label: String, category: SensorCategory)]?
+    private var didAttemptThermalKeyDiscovery = false
 
     private typealias HIDClientCreateFunc = @convention(c) (CFAllocator?) -> Unmanaged<AnyObject>?
+    private typealias HIDClientSetMatchingFunc = @convention(c) (UnsafeMutableRawPointer, CFDictionary) -> Void
     private typealias HIDClientCopyServicesFunc = @convention(c) (UnsafeMutableRawPointer) -> Unmanaged<CFArray>?
     private typealias HIDServiceCopyPropFunc = @convention(c) (UnsafeMutableRawPointer, CFString) -> Unmanaged<AnyObject>?
     private typealias HIDServiceCopyEventFunc = @convention(c) (UnsafeMutableRawPointer, Int64, Int32, Int64) -> Unmanaged<AnyObject>?
@@ -196,7 +200,19 @@ public final class SMCService: @unchecked Sendable {
         self.hidCopyProp = unsafeBitCast(symProp, to: HIDServiceCopyPropFunc.self)
         self.hidCopyEvent = unsafeBitCast(symCopyEvent, to: HIDServiceCopyEventFunc.self)
         self.hidGetFloat = unsafeBitCast(symGetFloat, to: HIDEventGetFloatFunc.self)
-        self.hidClient = createClient(kCFAllocatorDefault)?.takeRetainedValue()
+        let client = createClient(kCFAllocatorDefault)?.takeRetainedValue()
+        if let client, let symSetMatching = dlsym(handle, "IOHIDEventSystemClientSetMatching") {
+            let setMatching = unsafeBitCast(symSetMatching, to: HIDClientSetMatchingFunc.self)
+            let matching: NSDictionary = [
+                "PrimaryUsagePage": 0xff00,
+                "PrimaryUsage": 5
+            ]
+            withExtendedLifetime(client) {
+                let clientPtr = Unmanaged.passUnretained(client).toOpaque()
+                setMatching(clientPtr, matching as CFDictionary)
+            }
+        }
+        self.hidClient = client
     }
 
     public func open() -> Bool {
@@ -260,7 +276,7 @@ public final class SMCService: @unchecked Sendable {
         }
         let inSize = MemoryLayout<SMCKeyData_t>.stride
         var outSize = MemoryLayout<SMCKeyData_t>.stride
-        return IOConnectCallStructMethod(
+        var kr = IOConnectCallStructMethod(
             connection,
             selector,
             &input,
@@ -268,6 +284,26 @@ public final class SMCService: @unchecked Sendable {
             &output,
             &outSize
         )
+        if kr == kIOReturnNotOpen || kr == kIOReturnIPCError || kr == kIOReturnNoDevice {
+            if connection != 0 {
+                IOServiceClose(connection)
+                connection = 0
+            }
+            isOpen = false
+            if openUnlocked() {
+                output = SMCKeyData_t()
+                outSize = MemoryLayout<SMCKeyData_t>.stride
+                kr = IOConnectCallStructMethod(
+                    connection,
+                    selector,
+                    &input,
+                    inSize,
+                    &output,
+                    &outSize
+                )
+            }
+        }
+        return kr
     }
 
     public func readKeyInfo(key: String) throws -> (dataSize: UInt32, dataType: String) {
@@ -343,6 +379,30 @@ public final class SMCService: @unchecked Sendable {
         return Double(val)
     }
 
+    private func decodeFixedPoint(_ bytes: [UInt8], type: String) -> Double? {
+        guard bytes.count >= 2, type.count == 4 else { return nil }
+        let chars = Array(type)
+        let isSigned = (chars[0] == "s" && chars[1] == "p")
+        let isUnsigned = (chars[0] == "f" && chars[1] == "p")
+        guard isSigned || isUnsigned, let fracBits = Int(String(chars[3]), radix: 16) else {
+            return nil
+        }
+        let rawU16 = (UInt16(bytes[0]) << 8) | UInt16(bytes[1])
+        let divisor = Double(1 << fracBits)
+        if isSigned {
+            return Double(Int16(bitPattern: rawU16)) / divisor
+        }
+        return Double(rawU16) / divisor
+    }
+
+    private func decodeIOFT(_ bytes: [UInt8]) -> Double? {
+        guard bytes.count >= 8 else { return nil }
+        let rawU64 = bytes.withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }
+        let le = UInt64(littleEndian: rawU64)
+        let val = Double(Int64(bitPattern: le)) / 65536.0
+        return val.isFinite ? val : nil
+    }
+
     public func readNumber(key: String) throws -> Double {
         let raw = try readKeyRaw(key: key)
         let bytes = raw.bytes
@@ -351,6 +411,10 @@ public final class SMCService: @unchecked Sendable {
         switch type {
         case "flt ":
             guard let val = decodeFloat32(bytes) else { throw SMCError.unsupportedType(type) }
+            return val
+
+        case "ioft":
+            guard let val = decodeIOFT(bytes) else { throw SMCError.unsupportedType(type) }
             return val
 
         case "fpe2":
@@ -363,7 +427,7 @@ public final class SMCService: @unchecked Sendable {
             let rawVal = Int16(bitPattern: (UInt16(bytes[0]) << 8) | UInt16(bytes[1]))
             return Double(rawVal) / 256.0
 
-        case "ui8 ":
+        case "ui8 ", "flag":
             guard let b0 = bytes.first else { throw SMCError.unsupportedType(type) }
             return Double(b0)
 
@@ -386,7 +450,15 @@ public final class SMCService: @unchecked Sendable {
             let val = (UInt32(bytes[0]) << 24) | (UInt32(bytes[1]) << 16) | (UInt32(bytes[2]) << 8) | UInt32(bytes[3])
             return Double(val)
 
+        case "si32":
+            guard bytes.count >= 4 else { throw SMCError.unsupportedType(type) }
+            let rawVal = (UInt32(bytes[0]) << 24) | (UInt32(bytes[1]) << 16) | (UInt32(bytes[2]) << 8) | UInt32(bytes[3])
+            return Double(Int32(bitPattern: rawVal))
+
         default:
+            if let fixed = decodeFixedPoint(bytes, type: type) {
+                return fixed
+            }
             if bytes.count == 1 {
                 return Double(bytes[0])
             } else if bytes.count == 2 {
@@ -486,7 +558,20 @@ public final class SMCService: @unchecked Sendable {
                 try writeKeyRaw(key: key, bytes: [byteVal], dataType: "ui8 ")
                 success = true
             } catch {
-                lastErr = error
+                if mode == .manual,
+                   (try? readKeyInfo(key: "Ftst")) != nil,
+                   (try? writeKeyRaw(key: "Ftst", bytes: [1], dataType: "ui8 ")) != nil {
+                    for _ in 0..<18 {
+                        usleep(400_000)
+                        if (try? writeKeyRaw(key: key, bytes: [1], dataType: "ui8 ")) != nil {
+                            success = true
+                            break
+                        }
+                    }
+                }
+                if !success {
+                    lastErr = error
+                }
             }
         }
 
@@ -627,7 +712,7 @@ public final class SMCService: @unchecked Sendable {
                             let product = (copyProp(rawService, "Product" as CFString)?.takeRetainedValue() as? String) ?? "Sensor \(i)"
                             let lower = product.lowercased()
                             let category: SensorCategory
-                            if lower.contains("die") || lower.contains("cpu") || lower.contains("core") {
+                            if lower.contains("die") || lower.contains("cpu") || lower.contains("core") || lower.contains("pacc") || lower.contains("eacc") || lower.contains("soc mtr") {
                                 category = .cpu
                             } else if lower.contains("gpu") {
                                 category = .gpu
@@ -674,19 +759,74 @@ public final class SMCService: @unchecked Sendable {
         }
         hidLock.unlock()
 
-        // On Apple Silicon (where HID sensors are available), skip redundant legacy Intel SMC keys
-        if results.isEmpty {
-            let smcKeys = [
-                ("Tp09", "CPU P-Core Temp", SensorCategory.cpu),
-                ("Tp0T", "CPU E-Core Temp", SensorCategory.cpu),
-                ("Tc0c", "CPU Core Cluster", SensorCategory.cpu),
-                ("TC0P", "CPU Proximity", SensorCategory.cpu),
-                ("TG0P", "GPU Proximity", SensorCategory.gpu),
-                ("Tm0P", "Memory Proximity", SensorCategory.system)
+        // Fall back to cross-generation Apple Silicon (M1–M4) & Intel SMC thermal keys when HID yields no CPU sensors
+        if results.isEmpty || !results.contains(where: { $0.category == .cpu }) {
+            let smcKeys: [(String, String, SensorCategory)] = [
+                // M1 / M2 / M4 Performance & Efficiency Cores
+                ("Tp01", "CPU P-Core 1", .cpu),
+                ("Tp05", "CPU P-Core 2", .cpu),
+                ("Tp09", "CPU P-Core 3", .cpu),
+                ("Tp0D", "CPU P-Core 4", .cpu),
+                ("Tp0H", "CPU P-Core 5", .cpu),
+                ("Tp0L", "CPU P-Core 6", .cpu),
+                ("Tp0P", "CPU P-Core 7", .cpu),
+                ("Tp0V", "CPU P-Core 8", .cpu),
+                ("Tp0X", "CPU P-Core 9", .cpu),
+                ("Tp0Y", "CPU P-Core 10", .cpu),
+                ("Tp0b", "CPU P-Core 11", .cpu),
+                ("Tp0e", "CPU P-Core 12", .cpu),
+                ("Tp1h", "CPU E-Core 1", .cpu),
+                ("Tp1t", "CPU E-Core 2", .cpu),
+                ("Tp1p", "CPU E-Core 3", .cpu),
+                ("Tp1l", "CPU E-Core 4", .cpu),
+                ("Tp0T", "CPU E-Core", .cpu),
+                // M3 / M4 Efficiency & Performance Cores
+                ("Te05", "CPU E-Core 1", .cpu),
+                ("Te09", "CPU E-Core 2", .cpu),
+                ("Te0H", "CPU E-Core 3", .cpu),
+                ("Te0L", "CPU E-Core 4", .cpu),
+                ("Te0P", "CPU E-Core 5", .cpu),
+                ("Te0S", "CPU E-Core 6", .cpu),
+                ("Tf04", "CPU P-Core 1", .cpu),
+                ("Tf09", "CPU P-Core 2", .cpu),
+                ("Tf0A", "CPU P-Core 3", .cpu),
+                ("Tf0B", "CPU P-Core 4", .cpu),
+                ("Tf0D", "CPU P-Core 5", .cpu),
+                ("Tf0E", "CPU P-Core 6", .cpu),
+                ("Tf44", "CPU P-Core 7", .cpu),
+                ("Tf49", "CPU P-Core 8", .cpu),
+                // M1 / M2 / M3 / M4 GPU Cores
+                ("Tg05", "GPU Core 1", .gpu),
+                ("Tg0D", "GPU Core 2", .gpu),
+                ("Tg0G", "GPU Core 1", .gpu),
+                ("Tg0H", "GPU Core 2", .gpu),
+                ("Tg0K", "GPU Core 3", .gpu),
+                ("Tg0L", "GPU Core 4", .gpu),
+                ("Tg0T", "GPU Core 5", .gpu),
+                ("Tg0d", "GPU Core 6", .gpu),
+                ("Tg0e", "GPU Core 7", .gpu),
+                ("Tg0f", "GPU Core 1", .gpu),
+                ("Tg0j", "GPU Core 8", .gpu),
+                ("Tg0k", "GPU Core 9", .gpu),
+                ("Tg1U", "GPU Core 10", .gpu),
+                ("Tg1k", "GPU Core 11", .gpu),
+                ("Tf14", "GPU Core 1", .gpu),
+                ("Tf18", "GPU Core 2", .gpu),
+                ("Tf19", "GPU Core 3", .gpu),
+                ("Tf1A", "GPU Core 4", .gpu),
+                // Intel CPU / GPU / System
+                ("Tc0c", "CPU Core Cluster", .cpu),
+                ("TC0D", "CPU Die", .cpu),
+                ("TC0P", "CPU Proximity", .cpu),
+                ("TG0D", "GPU Die", .gpu),
+                ("TG0P", "GPU Proximity", .gpu),
+                ("Tm0P", "Memory Proximity", .system),
+                ("TB0T", "Battery Temp", .battery),
+                ("TH0a", "SSD Temp", .storage)
             ]
 
             for (key, label, cat) in smcKeys {
-                if onlyPrimaryCategories && cat == .system {
+                if onlyPrimaryCategories && cat != .cpu && cat != .gpu && cat != .ane {
                     continue
                 }
                 if let temp = try? readNumber(key: key), temp.isFinite && temp > 10.0 && temp < 130.0 {
@@ -698,9 +838,85 @@ public final class SMCService: @unchecked Sendable {
                     ))
                 }
             }
+
+            if !results.contains(where: { $0.category == .cpu }) {
+                let dynamicKeys = discoverSMCThermalKeysIfNeeded()
+                for item in dynamicKeys {
+                    if onlyPrimaryCategories && item.category != .cpu && item.category != .gpu && item.category != .ane {
+                        continue
+                    }
+                    if let temp = try? readNumber(key: item.key), temp.isFinite && temp > 10.0 && temp < 130.0 {
+                        results.append(ThermalSensor(
+                            id: "smc_\(item.key)",
+                            name: item.label,
+                            temperature: temp,
+                            category: item.category
+                        ))
+                    }
+                }
+            }
         }
 
         return results
+    }
+
+    private func discoverSMCThermalKeysIfNeeded() -> [(key: String, label: String, category: SensorCategory)] {
+        lock.lock()
+        if didAttemptThermalKeyDiscovery {
+            let cached = discoveredThermalKeys ?? []
+            lock.unlock()
+            return cached
+        }
+        didAttemptThermalKeyDiscovery = true
+        lock.unlock()
+
+        guard let rawCount = try? readNumber(key: "#KEY"), rawCount.isFinite else {
+            return []
+        }
+        let totalKeys = min(Int(rawCount), 4096)
+        guard totalKeys > 0 else { return [] }
+
+        var found: [(key: String, label: String, category: SensorCategory)] = []
+        for idx in 0..<totalKeys {
+            lock.lock()
+            var inStruct = SMCKeyData_t()
+            var outStruct = SMCKeyData_t()
+            inStruct.data8 = cmdReadIndex
+            inStruct.data32 = UInt32(idx)
+            let kr = callSMC(input: &inStruct, output: &outStruct)
+            lock.unlock()
+            guard kr == kIOReturnSuccess, outStruct.result == 0 else { continue }
+
+            let keyStr = stringFromFourCharCode(outStruct.key)
+            guard keyStr.hasPrefix("T") else { continue }
+            let cat: SensorCategory
+            let label: String
+            if keyStr.hasPrefix("Tp") || keyStr.hasPrefix("Te") || keyStr.hasPrefix("Tf") || keyStr.hasPrefix("TC") || keyStr.hasPrefix("Tc") {
+                cat = .cpu
+                label = "CPU (\(keyStr))"
+            } else if keyStr.hasPrefix("Tg") || keyStr.hasPrefix("TG") {
+                cat = .gpu
+                label = "GPU (\(keyStr))"
+            } else if keyStr.hasPrefix("TB") {
+                cat = .battery
+                label = "Battery (\(keyStr))"
+            } else if keyStr.hasPrefix("TH") {
+                cat = .storage
+                label = "Storage (\(keyStr))"
+            } else {
+                continue
+            }
+            guard let info = try? readKeyInfo(key: keyStr),
+                  info.dataType == "flt " || info.dataType == "sp78" else { continue }
+            if let temp = try? readNumber(key: keyStr), temp.isFinite && temp > 10.0 && temp < 130.0 {
+                found.append((key: keyStr, label: label, category: cat))
+            }
+        }
+
+        lock.lock()
+        discoveredThermalKeys = found
+        lock.unlock()
+        return found
     }
 
     private func readCachedKeyRawUnlocked(key: String) -> (acknowledged: Bool, bytes: [UInt8], dataType: String) {

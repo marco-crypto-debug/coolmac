@@ -294,7 +294,29 @@ public enum TrioBottomStyle: String, Codable, CaseIterable, Identifiable, Sendab
     }
 }
 
+public struct TrioRGBAColor: Codable, Hashable, Sendable, Equatable {
+    public var red: Double
+    public var green: Double
+    public var blue: Double
+    public var alpha: Double
+
+    public init(red: Double, green: Double, blue: Double, alpha: Double = 1.0) {
+        self.red = min(1.0, max(0.0, red))
+        self.green = min(1.0, max(0.0, green))
+        self.blue = min(1.0, max(0.0, blue))
+        self.alpha = min(1.0, max(0.0, alpha))
+    }
+}
+
 public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
+    public static let minTrioIconPointSize: Double = 18.0
+    public static let maxTrioIconPointSize: Double = 34.0
+    public static let defaultTrioIconPointSize: Double = 26.0
+
+    public static let minTrioTopNumberFontSize: Double = 22.0
+    public static let maxTrioTopNumberFontSize: Double = 38.0
+    public static let defaultTrioTopNumberFontSize: Double = 32.0
+
     public var showIcon: Bool
     public var iconStyle: MenuBarIconStyle
     public var trioTopStyle: TrioTopBatteryStyle
@@ -306,6 +328,11 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
     public var showGPUTemp: Bool
     public var showPowerWatts: Bool
     public var showBatteryPercent: Bool
+    public var trioIconPointSize: Double
+    public var trioTopNumberFontSize: Double
+    public var trioTopNumberColor: TrioRGBAColor?
+    public var trioOuterRingColor: TrioRGBAColor?
+    public var trioBottomArcColor: TrioRGBAColor?
 
     public init(
         showIcon: Bool = true,
@@ -318,7 +345,12 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
         showCPUTemp: Bool = true,
         showGPUTemp: Bool = false,
         showPowerWatts: Bool = false,
-        showBatteryPercent: Bool = false
+        showBatteryPercent: Bool = false,
+        trioIconPointSize: Double = MenuBarDisplaySettings.defaultTrioIconPointSize,
+        trioTopNumberFontSize: Double = MenuBarDisplaySettings.defaultTrioTopNumberFontSize,
+        trioTopNumberColor: TrioRGBAColor? = nil,
+        trioOuterRingColor: TrioRGBAColor? = nil,
+        trioBottomArcColor: TrioRGBAColor? = nil
     ) {
         self.showIcon = showIcon
         self.iconStyle = iconStyle
@@ -331,6 +363,11 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
         self.showGPUTemp = showGPUTemp
         self.showPowerWatts = showPowerWatts
         self.showBatteryPercent = showBatteryPercent
+        self.trioIconPointSize = trioIconPointSize
+        self.trioTopNumberFontSize = trioTopNumberFontSize
+        self.trioTopNumberColor = trioTopNumberColor
+        self.trioOuterRingColor = trioOuterRingColor
+        self.trioBottomArcColor = trioBottomArcColor
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -345,6 +382,11 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
         case showGPUTemp
         case showPowerWatts
         case showBatteryPercent
+        case trioIconPointSize
+        case trioTopNumberFontSize
+        case trioTopNumberColor
+        case trioOuterRingColor
+        case trioBottomArcColor
     }
 
     public init(from decoder: Decoder) throws {
@@ -362,6 +404,11 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
         self.showGPUTemp = try c.decodeIfPresent(Bool.self, forKey: .showGPUTemp) ?? false
         self.showPowerWatts = try c.decodeIfPresent(Bool.self, forKey: .showPowerWatts) ?? false
         self.showBatteryPercent = try c.decodeIfPresent(Bool.self, forKey: .showBatteryPercent) ?? false
+        self.trioIconPointSize = try c.decodeIfPresent(Double.self, forKey: .trioIconPointSize) ?? Self.defaultTrioIconPointSize
+        self.trioTopNumberFontSize = try c.decodeIfPresent(Double.self, forKey: .trioTopNumberFontSize) ?? Self.defaultTrioTopNumberFontSize
+        self.trioTopNumberColor = try c.decodeIfPresent(TrioRGBAColor.self, forKey: .trioTopNumberColor)
+        self.trioOuterRingColor = try c.decodeIfPresent(TrioRGBAColor.self, forKey: .trioOuterRingColor)
+        self.trioBottomArcColor = try c.decodeIfPresent(TrioRGBAColor.self, forKey: .trioBottomArcColor)
     }
 
     public var hasAnyTextMetric: Bool {
@@ -373,6 +420,8 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
         if !copy.showIcon && !copy.hasAnyTextMetric {
             copy.showIcon = true
         }
+        copy.trioIconPointSize = min(Self.maxTrioIconPointSize, max(Self.minTrioIconPointSize, copy.trioIconPointSize))
+        copy.trioTopNumberFontSize = min(Self.maxTrioTopNumberFontSize, max(Self.minTrioTopNumberFontSize, copy.trioTopNumberFontSize))
         return copy
     }
 }

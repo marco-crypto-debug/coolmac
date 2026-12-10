@@ -4,6 +4,7 @@ import AppKit
 public enum PopoverRoute: Equatable, Sendable {
     case summary
     case batteryDetails
+    case keepAwake
     case displays
     case trackpad
 }
@@ -77,6 +78,16 @@ public struct MenuBarPopupView: View {
                 summaryPage
             case .batteryDetails:
                 batteryDetailsPage
+            case .keepAwake:
+                PopoverKeepAwakePage(
+                    manager: viewModel.awakeManager,
+                    onBack: {
+                        route = .summary
+                    },
+                    onOpenDashboard: {
+                        openDashboard(section: .keepAwake)
+                    }
+                )
             case .displays:
                 PopoverDisplaysPage(
                     displayManager: viewModel.displayManager,
@@ -99,6 +110,8 @@ public struct MenuBarPopupView: View {
                 )
             }
         }
+        .id(AppLanguageManager.shared.current)
+        .environment(\.locale, AppLanguageManager.shared.current.locale)
         .padding(14)
         .frame(width: 332)
         .fixedSize(horizontal: false, vertical: true)
@@ -220,10 +233,90 @@ public struct MenuBarPopupView: View {
 
             lowPowerModeQuickButton
 
+            keepAwakeQuickButton
+
             displaysQuickButton
 
             trackpadQuickButton
         }
+    }
+
+    private var keepAwakeQuickButton: some View {
+        let manager = viewModel.awakeManager
+        let isActive = manager.isSessionActive
+        let needsRecovery: Bool = {
+            if case .needsRecovery = manager.phase { return true }
+            return false
+        }()
+        let summaryLabel: String = {
+            if needsRecovery {
+                return L("Recovery required", "需要復原系統狀態")
+            }
+            if let session = manager.activeSession {
+                return session.allowClosedLid
+                    ? L("Closed-lid awake enabled", "已啟用闔蓋防休眠")
+                    : L("Timed keep-awake active", "定時防休眠運作中")
+            }
+            return L("Timed awake & closed-lid mode", "定時防休眠與闔蓋運作")
+        }()
+
+        return Button {
+            route = .keepAwake
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: needsRecovery ? "exclamationmark.triangle.fill" : (isActive ? "eye.fill" : "eye.slash"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(needsRecovery ? .orange : (isActive ? .cyan : .secondary))
+
+                VStack(alignment: .leading, spacing: 0.5) {
+                    Text(L("Keep Awake", "防休眠"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(summaryLabel)
+                        .font(.system(size: 10, design: .rounded))
+                        .foregroundStyle(needsRecovery ? .orange : .secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if isActive {
+                    Text(manager.shortCountdownText)
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.cyan)
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 1.5)
+                        .background(Color.cyan.opacity(0.16), in: Capsule())
+                } else if needsRecovery {
+                    Text(L("FIX", "復原"))
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 1.5)
+                        .background(Color.orange.opacity(0.16), in: Capsule())
+                } else {
+                    Text(L("Off", "關閉"))
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var trackpadQuickButton: some View {
@@ -822,15 +915,6 @@ public struct MenuBarPopupView: View {
                 }
 
                 Divider()
-
-                Button {
-                    viewModel.toggleSimulationMode()
-                } label: {
-                    Label(
-                        viewModel.isSimulatedMode ? L("Use Real Hardware", "使用真實硬體") : L("Simulate Hardware", "模擬硬體"),
-                        systemImage: viewModel.isSimulatedMode ? "cpu" : "wand.and.stars"
-                    )
-                }
 
                 Button {
                     openSystemBatterySettings()
