@@ -610,9 +610,9 @@ public final class FanViewModel: @unchecked Sendable {
 
     internal var desiredPollInterval: TimeInterval {
         if isAnyUIVisible {
-            return 2.0
+            return 0.5
         }
-        return 5.0
+        return 1.0
     }
 
     private func rescheduleTimerIfNeeded() {
@@ -624,7 +624,7 @@ public final class FanViewModel: @unchecked Sendable {
         let newTimer = Timer(timeInterval: targetInterval, repeats: true) { [weak self] _ in
             self?.telemetryTick()
         }
-        newTimer.tolerance = isAnyUIVisible ? min(0.5, targetInterval * 0.25) : min(2.5, targetInterval * 0.5)
+        newTimer.tolerance = isAnyUIVisible ? 0.1 : 0.15
         RunLoop.main.add(newTimer, forMode: .common)
         timer = newTimer
     }
@@ -818,14 +818,15 @@ public final class FanViewModel: @unchecked Sendable {
             self.latestSnapshot = snapshot
             self.latestSnapshotIsSimulated = false
 
-            // Update fans only if there is a meaningful state change to avoid unneeded UI / observation wakeups
+            // Update fans when RPM or displayed percentage shifts so the menu bar ring reacts immediately
             let fansChanged: Bool = {
                 guard self.fans.count == snapshot.fans.count else { return true }
-                let rpmThreshold: Float = self.menuBarSettings.showRPM ? 25.0 : 50.0
+                let rpmThreshold: Float = self.menuBarSettings.showRPM ? 15.0 : 25.0
                 for (f1, f2) in zip(self.fans, snapshot.fans) {
                     if f1.id != f2.id || f1.mode != f2.mode || f1.isForced != f2.isForced { return true }
                     if abs(f1.targetRPM - f2.targetRPM) >= 1.0 { return true }
                     if abs(f1.currentRPM - f2.currentRPM) >= rpmThreshold { return true }
+                    if f1.percentage != f2.percentage { return true }
                 }
                 return false
             }()
@@ -837,13 +838,13 @@ public final class FanViewModel: @unchecked Sendable {
                 let cpuDiff = abs(self.cpuTemperature - snapshot.cpuTemperature)
                 let gpuDiff = abs(self.gpuTemperature - snapshot.gpuTemperature)
                 let aneDiff = abs(self.aneTemperature - snapshot.aneTemperature)
-                if cpuDiff >= 1.0 {
+                if cpuDiff >= 0.5 {
                     self.cpuTemperature = snapshot.cpuTemperature
                 }
-                if gpuDiff >= 1.0 {
+                if gpuDiff >= 0.5 {
                     self.gpuTemperature = snapshot.gpuTemperature
                 }
-                if aneDiff >= 1.0 {
+                if aneDiff >= 0.5 {
                     self.aneTemperature = snapshot.aneTemperature
                 }
             }
@@ -852,7 +853,9 @@ public final class FanViewModel: @unchecked Sendable {
                 self.batteryState = light.battery
             }
             if needsMenuWatts, let newWatts = light.systemWatts {
-                if abs((self.powerTelemetry.systemWatts ?? 0.0) - newWatts) >= 0.5 {
+                let prevWatts = self.powerTelemetry.systemWatts
+                let roundedChanged = prevWatts.map { Int(round(max(0, $0))) != Int(round(max(0, newWatts))) } ?? true
+                if roundedChanged || abs((prevWatts ?? 0.0) - newWatts) >= 0.3 {
                     self.powerTelemetry.systemWatts = newWatts
                 }
             }

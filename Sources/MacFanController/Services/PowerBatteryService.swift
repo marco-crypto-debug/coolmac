@@ -356,6 +356,11 @@ public final class PowerBatteryService: @unchecked Sendable {
     private var isSamplingApps = false
 
     private var powerSourceRunLoopSource: CFRunLoopSource?
+    private var batteryNotificationPort: IONotificationPortRef?
+    private var batteryInterestNotification: io_object_t = 0
+    private var lastInterestNotifyUptime: TimeInterval = 0
+    private var lastObservedExternalConnected: Bool?
+    private var lastObservedIsCharging: Bool?
     private var powerSourceChangeHandler: (@Sendable () -> Void)?
 
     public init() {}
@@ -363,7 +368,7 @@ public final class PowerBatteryService: @unchecked Sendable {
     public func startPowerSourceMonitoring(onChange: @escaping @Sendable () -> Void) {
         lock.lock()
         self.powerSourceChangeHandler = onChange
-        let alreadyStarted = (self.powerSourceRunLoopSource != nil)
+        let alreadyStarted = (self.powerSourceRunLoopSource != nil || self.batteryNotificationPort != nil)
         lock.unlock()
         guard !alreadyStarted else { return }
 
@@ -371,7 +376,7 @@ public final class PowerBatteryService: @unchecked Sendable {
         let callback: IOPowerSourceCallbackType = { ctx in
             guard let ctx else { return }
             let svc = Unmanaged<PowerBatteryService>.fromOpaque(ctx).takeUnretainedValue()
-            svc.notifyPowerSourceChanged()
+            svc.notifyPowerSourceChanged(forceImmediate: true)
         }
         if let source = IOPSNotificationCreateRunLoopSource(callback, context)?.takeRetainedValue() {
             lock.lock()
@@ -379,33 +384,104 @@ public final class PowerBatteryService: @unchecked Sendable {
             lock.unlock()
             CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         }
+
+        // Subscribe directly to AppleSmartBattery kernel interest notifications so unplug/plug
+        // flips the menu bar icon immediately without waiting for powerd/IOPowerSources lag.
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        if service != 0 {
+            defer { IOObjectRelease(service) }
+            if let port = IONotificationPortCreate(kIOMainPortDefault) {
+                let interestCallback: IOServiceInterestCallback = { refcon, _, _, _ in
+                    guard let refcon else { return }
+                    let svc = Unmanaged<PowerBatteryService>.fromOpaque(refcon).takeUnretainedValue()
+                    svc.handleSmartBatteryInterestNotification()
+                }
+                var notification: io_object_t = 0
+                let kr = IOServiceAddInterestNotification(
+                    port,
+                    service,
+                    kIOGeneralInterest,
+                    interestCallback,
+                    context,
+                    &notification
+                )
+                if kr == KERN_SUCCESS {
+                    let rlSource = IONotificationPortGetRunLoopSource(port).takeUnretainedValue()
+                    CFRunLoopAddSource(CFRunLoopGetMain(), rlSource, .commonModes)
+                    lock.lock()
+                    self.batteryNotificationPort = port
+                    self.batteryInterestNotification = notification
+                    lock.unlock()
+                } else {
+                    IONotificationPortDestroy(port)
+                }
+            }
+        }
     }
 
     public func stopPowerSourceMonitoring() {
         lock.lock()
-        defer { lock.unlock() }
-        if let source = powerSourceRunLoopSource {
+        let source = powerSourceRunLoopSource
+        powerSourceRunLoopSource = nil
+        let notif = batteryInterestNotification
+        batteryInterestNotification = 0
+        let port = batteryNotificationPort
+        batteryNotificationPort = nil
+        powerSourceChangeHandler = nil
+        lastObservedExternalConnected = nil
+        lastObservedIsCharging = nil
+        lock.unlock()
+
+        if let source {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-            powerSourceRunLoopSource = nil
-            powerSourceChangeHandler = nil
+        }
+        if notif != 0 {
+            IOObjectRelease(notif)
+        }
+        if let port {
+            IONotificationPortDestroy(port)
         }
     }
 
-    private func notifyPowerSourceChanged() {
+    private func handleSmartBatteryInterestNotification() {
+        let flags = readSmartBatteryFastFlags()
+        let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
+        let stateFlipped = (flags.externalConnected != nil && flags.externalConnected != lastObservedExternalConnected)
+            || (flags.isCharging != nil && flags.isCharging != lastObservedIsCharging)
+        if let ext = flags.externalConnected { lastObservedExternalConnected = ext }
+        if let chg = flags.isCharging { lastObservedIsCharging = chg }
+        let shouldFire = stateFlipped || (now - lastInterestNotifyUptime >= 0.25)
+        if shouldFire {
+            lastInterestNotifyUptime = now
+        }
+        let handler = shouldFire ? powerSourceChangeHandler : nil
+        lock.unlock()
+        handler?()
+    }
+
+    private func notifyPowerSourceChanged(forceImmediate: Bool = false) {
+        lock.lock()
+        if forceImmediate {
+            lastInterestNotifyUptime = ProcessInfo.processInfo.systemUptime
+        }
         let handler = powerSourceChangeHandler
         lock.unlock()
         handler?()
     }
 
     /// Ultra-lightweight menu bar poll used when both the Popover and Dashboard windows are closed.
-    /// Avoids `AppleSmartBattery` 150-key dictionary copies, USB IORegistry walks, `D1`–`D4` port probes, and `proc_pid_rusage`.
+    /// Reads kernel-live `ExternalConnected`/`IsCharging` via single-property IORegistry lookups
+    /// so unplugging AC never lags behind `IOPowerSources`, while avoiding 150-key dictionary copies.
     public func readLightweightMenuBarState(needsSystemWatts: Bool) -> (battery: BatteryStateSnapshot, systemWatts: Double?) {
         let iops = readIOPowerSourceDescription()
-        let isPresent = BatteryTelemetryParser.boolValue(iops?[kIOPSIsPresentKey]) ?? true
-        let isConnected = (iops?[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
-        let isCharging = BatteryTelemetryParser.boolValue(iops?[kIOPSIsChargingKey]) ?? false
-        let isCharged = BatteryTelemetryParser.boolValue(iops?[kIOPSIsChargedKey]) ?? (isConnected && !isCharging)
+        let fastFlags = readSmartBatteryFastFlags()
+        let isPresent = BatteryTelemetryParser.boolValue(iops?[kIOPSIsPresentKey]) ?? (fastFlags.externalConnected != nil)
+        let iopsConnected = (iops?[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
+        let isConnected = fastFlags.externalConnected ?? iopsConnected
+        let rawCharging = fastFlags.isCharging ?? (BatteryTelemetryParser.boolValue(iops?[kIOPSIsChargingKey]) ?? false)
+        let isCharging = isConnected && rawCharging
+        let isCharged = isConnected && (fastFlags.fullyCharged ?? BatteryTelemetryParser.boolValue(iops?[kIOPSIsChargedKey]) ?? !isCharging)
 
         let percentage: Int = {
             if let cur = BatteryTelemetryParser.integerValue(iops?[kIOPSCurrentCapacityKey]),
@@ -465,24 +541,32 @@ public final class PowerBatteryService: @unchecked Sendable {
         }()
 
         let isConnected: Bool = {
+            if let ext = BatteryTelemetryParser.boolValue(smartBatteryDict["ExternalConnected"]) {
+                return ext
+            }
             if let state = iops?[kIOPSPowerSourceStateKey] as? String {
                 return state == kIOPSACPowerValue
             }
-            return BatteryTelemetryParser.boolValue(smartBatteryDict["ExternalConnected"]) ?? false
+            return false
         }()
 
         let isCharging: Bool = {
-            if let chg = BatteryTelemetryParser.boolValue(iops?[kIOPSIsChargingKey]) {
+            guard isConnected else { return false }
+            if let chg = BatteryTelemetryParser.boolValue(smartBatteryDict["IsCharging"]) {
                 return chg
             }
-            return BatteryTelemetryParser.boolValue(smartBatteryDict["IsCharging"]) ?? false
+            return BatteryTelemetryParser.boolValue(iops?[kIOPSIsChargingKey]) ?? false
         }()
 
         let isCharged: Bool = {
+            guard isConnected else { return false }
+            if let chd = BatteryTelemetryParser.boolValue(smartBatteryDict["FullyCharged"]) {
+                return chd
+            }
             if let chd = BatteryTelemetryParser.boolValue(iops?[kIOPSIsChargedKey]) {
                 return chd
             }
-            return isConnected && !isCharging
+            return !isCharging
         }()
 
         let percentage: Int = {
@@ -632,6 +716,25 @@ public final class PowerBatteryService: @unchecked Sendable {
     }
 
     // MARK: - Low-Level Readers
+
+    private func readSmartBatteryFastFlags() -> (externalConnected: Bool?, isCharging: Bool?, fullyCharged: Bool?) {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return (nil, nil, nil) }
+        defer { IOObjectRelease(service) }
+
+        func readBool(_ key: CFString) -> Bool? {
+            guard let val = IORegistryEntryCreateCFProperty(service, key, kCFAllocatorDefault, 0)?.takeRetainedValue() else {
+                return nil
+            }
+            return BatteryTelemetryParser.boolValue(val)
+        }
+
+        return (
+            readBool("ExternalConnected" as CFString),
+            readBool("IsCharging" as CFString),
+            readBool("FullyCharged" as CFString)
+        )
+    }
 
     private func readSmartBatteryRegistry() -> [String: Any] {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))

@@ -1065,17 +1065,17 @@ final class FanControllerTests: XCTestCase {
         let vm = FanViewModel(autoStartTelemetry: false, presetManager: FanPresetManager(userDefaults: isolatedDefaults))
         defer { vm.stopTelemetry() }
 
-        // 1. When UI is closed, desired polling interval matches edition (5.0s for standard low-power, 1.0s for boost)
+        // 1. When UI is closed, desired polling interval is 1.0s for responsive menu bar updates
         vm.setPopoverVisible(false)
         vm.setDashboardVisible(false)
         XCTAssertFalse(vm.isAnyUIVisible)
-        let expectedClosedInterval: TimeInterval = 5.0
+        let expectedClosedInterval: TimeInterval = 1.0
         XCTAssertEqual(vm.desiredPollInterval, expectedClosedInterval, accuracy: 0.001)
 
-        // 2. When Popover is visible, polling interval matches edition (2.0s for standard, 0.5s for boost)
+        // 2. When Popover is visible, polling interval is 0.5s for real-time telemetry
         vm.setPopoverVisible(true)
         XCTAssertTrue(vm.isAnyUIVisible)
-        let expectedOpenInterval: TimeInterval = 2.0
+        let expectedOpenInterval: TimeInterval = 0.5
         XCTAssertEqual(vm.desiredPollInterval, expectedOpenInterval, accuracy: 0.001)
         vm.setPopoverVisible(false)
 
