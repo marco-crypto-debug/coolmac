@@ -94,6 +94,19 @@ public final class CinemaAudioDSP: @unchecked Sendable {
     public private(set) var sampleRate: Double
     public var isBypassed: Bool = false
 
+    private var _intensity: Float = 1.0
+    private var smoothedIntensity: Float = 1.0
+    private var intensitySmoothCoeff: Float = 0.0014
+
+    /// Spatial surround & Cinema EQ effect intensity in `0.0...1.0` (`0.0` = transparent dry, `1.0` = full Cinema Surround).
+    public var intensity: Float {
+        get { _intensity }
+        set {
+            guard newValue.isFinite else { return }
+            _intensity = max(0.0, min(1.0, newValue))
+        }
+    }
+
     // Strong Dolby-inspired Cinema Surround tuning constants
     private let spatialSideGain: Float = 2.05
     private let crosstalkCancelGain: Float = 0.14
@@ -166,6 +179,7 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         reflLPStateL = 0
         reflLPStateR = 0
         limiterEnv = 0
+        smoothedIntensity = _intensity
         delayWriteIdx = 0
         delayBufL.update(repeating: 0, count: Self.maxDelaySamples)
         delayBufR.update(repeating: 0, count: Self.maxDelaySamples)
@@ -193,6 +207,7 @@ public final class CinemaAudioDSP: @unchecked Sendable {
 
         limiterAttackCoeff = Float(1.0 - exp(-1.0 / max(1.0, sr * 0.0005)))  // 0.5 ms attack
         limiterReleaseCoeff = Float(1.0 - exp(-1.0 / max(1.0, sr * 0.065)))  // 65 ms release
+        intensitySmoothCoeff = Float(1.0 - exp(-1.0 / max(1.0, sr * 0.015))) // 15 ms zipper-free ramp
 
         fadeTotalSamples = max(1, Int(sr * 0.025))
         fadeSamplesRemaining = fadeTotalSamples
@@ -245,31 +260,44 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         let inL = rawL.isFinite ? rawL : 0
         let inR = rawR.isFinite ? rawR : 0
 
+        let targetIntensity = _intensity
+        smoothedIntensity += intensitySmoothCoeff * (targetIntensity - smoothedIntensity)
+        let amt = smoothedIntensity
+
         // 1. 4-stage Dolby-style Cinema EQ (deep sub-bass, clean low-mid scoop, dialogue focus, Atmos air)
-        var (l, r) = bassShelf.process(left: inL, right: inR)
-        (l, r) = mudCut.process(left: l, right: r)
-        (l, r) = dialoguePresence.process(left: l, right: r)
-        (l, r) = airShelf.process(left: l, right: r)
+        var (eqL, eqR) = bassShelf.process(left: inL, right: inR)
+        (eqL, eqR) = mudCut.process(left: eqL, right: eqR)
+        (eqL, eqR) = dialoguePresence.process(left: eqL, right: eqR)
+        (eqL, eqR) = airShelf.process(left: eqL, right: eqR)
+        let l = inL + (eqL - inL) * amt
+        let r = inR + (eqR - inR) * amt
 
         // 2. Split < 140 Hz sub-bass (centered + harmonic warmth) vs > 140 Hz spatial field
         lowLPStateL += xoverAlpha * (l - lowLPStateL)
         lowLPStateR += xoverAlpha * (r - lowLPStateR)
         let monoLow = 0.5 * (lowLPStateL + lowLPStateR)
-        let warmLow = monoLow + bassHarmonicMix * tanhf(monoLow * 1.8)
+        let bassHarm = bassHarmonicMix * amt
+        let centeredLowL = lowLPStateL + (monoLow - lowLPStateL) * amt
+        let centeredLowR = lowLPStateR + (monoLow - lowLPStateR) * amt
+        let harmonicWarmth = bassHarm * tanhf(monoLow * 1.8)
+        let warmLowL = centeredLowL + harmonicWarmth
+        let warmLowR = centeredLowR + harmonicWarmth
         let highL = l - lowLPStateL
         let highR = r - lowLPStateR
 
-        // 3. Strong Mid-Side stereo expansion on highs
+        // 3. Strong Mid-Side stereo expansion on highs scaled by intensity
+        let sideGain = 1.0 + (spatialSideGain - 1.0) * amt
         let midHigh = 0.5 * (highL + highR)
-        let sideHigh = 0.5 * (highL - highR) * spatialSideGain
+        let sideHigh = 0.5 * (highL - highR) * sideGain
         let expandedHighL = midHigh + sideHigh
         let expandedHighR = midHigh - sideHigh
 
         // 4. Acoustic crosstalk expansion (0.35 ms out-of-phase cross-feed) + 4-tap 3D theater reflections
         let mask = Self.maxDelaySamples - 1
         let xtcIdx = (delayWriteIdx &- xtcTap) & mask
-        let xtcL = expandedHighL - crosstalkCancelGain * delayBufR[xtcIdx]
-        let xtcR = expandedHighR - crosstalkCancelGain * delayBufL[xtcIdx]
+        let xtcGain = crosstalkCancelGain * amt
+        let xtcL = expandedHighL - xtcGain * delayBufR[xtcIdx]
+        let xtcR = expandedHighR - xtcGain * delayBufL[xtcIdx]
 
         let tap1L = delayBufR[(delayWriteIdx &- reflTap1L) & mask]
         let tap1R = delayBufL[(delayWriteIdx &- reflTap1R) & mask]
@@ -282,12 +310,15 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         reflLPStateR += reflDampAlpha * (earlyR - reflLPStateR)
 
         // Write spatial highs + subtle damped feedback into delay ring
-        delayBufL[delayWriteIdx] = expandedHighL + reflectionFeedback * reflLPStateR
-        delayBufR[delayWriteIdx] = expandedHighR + reflectionFeedback * reflLPStateL
+        let reflFb = reflectionFeedback * amt
+        delayBufL[delayWriteIdx] = expandedHighL + reflFb * reflLPStateR
+        delayBufR[delayWriteIdx] = expandedHighR + reflFb * reflLPStateL
         delayWriteIdx = (delayWriteIdx &+ 1) & mask
 
-        var outL = (warmLow + xtcL + reflectionWet * reflLPStateL) * makeupGain
-        var outR = (warmLow + xtcR + reflectionWet * reflLPStateR) * makeupGain
+        let reflMix = reflectionWet * amt
+        let makeup = 1.0 + (makeupGain - 1.0) * amt
+        var outL = (warmLowL + xtcL + reflMix * reflLPStateL) * makeup
+        var outR = (warmLowR + xtcR + reflMix * reflLPStateR) * makeup
 
         // 5. Peak-safe envelope limiter + C1-continuous soft-knee saturation (never clips or crackles)
         let peak = max(abs(outL), abs(outR))

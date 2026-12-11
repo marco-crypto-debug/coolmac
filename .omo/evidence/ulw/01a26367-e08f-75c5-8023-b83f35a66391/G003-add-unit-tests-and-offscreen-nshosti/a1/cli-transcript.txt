@@ -1,0 +1,87 @@
+=== swift test --filter CinemaSoundTests ===
+warning: 'coolmac': found 1 file(s) which are unhandled; explicitly declare them as resources or exclude from the target
+    /Users/marco/Documents/coolmac/Tests/MacFanControllerTests/AGENTS.md
+warning: 'coolmac': found 4 file(s) which are unhandled; explicitly declare them as resources or exclude from the target
+    /Users/marco/Documents/coolmac/Sources/MacFanController/AGENTS.md
+    /Users/marco/Documents/coolmac/Sources/MacFanController/Model/AGENTS.md
+    /Users/marco/Documents/coolmac/Sources/MacFanController/Services/AGENTS.md
+    /Users/marco/Documents/coolmac/Sources/MacFanController/Views/AGENTS.md
+warning: 'coolmac': found 1 file(s) which are unhandled; explicitly declare them as resources or exclude from the target
+    /Users/marco/Documents/coolmac/Sources/MacFanHelper/AGENTS.md
+Building for debugging...
+Build complete! (0.43 sec)
+Test Suite 'Selected tests' started at 2026-12-11 13:24:41.826.
+Test Suite 'MacFanControllerTests.xctest' started at 2026-12-11 13:24:41.834.
+Test Suite 'CinemaSoundTests' started at 2026-12-11 13:24:41.834.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPBoostsBassWidensHighsAndLimitsHotPeaks]' started.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPBoostsBassWidensHighsAndLimitsHotPeaks]' passed (0.010 seconds).
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPBypassIsBitExactForPlanarAndInterleaved]' started.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPBypassIsBitExactForPlanarAndInterleaved]' passed (0.001 seconds).
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPIntensityLiveRampHasNoDiscontinuityCrackle]' started.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPIntensityLiveRampHasNoDiscontinuityCrackle]' passed (0.013 seconds).
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPIntensityScalesMonotonicallyAndClamps]' started.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPIntensityScalesMonotonicallyAndClamps]' passed (0.015 seconds).
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPLimiterHasNoDiscontinuityCrackleOnLoudTransients]' started.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaDSPLimiterHasNoDiscontinuityCrackleOnLoudTransients]' passed (0.003 seconds).
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaIntensityControlsRenderInLightAndDarkModes]' started.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaIntensityControlsRenderInLightAndDarkModes]' passed (0.874 seconds).
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaSoundManagerIntensityPersistenceClampingAndLiveUpdate]' started.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaSoundManagerIntensityPersistenceClampingAndLiveUpdate]' passed (0.003 seconds).
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaSoundManagerLifecyclePersistenceAndErrorRecovery]' started.
+Test Case '-[MacFanControllerTests.CinemaSoundTests testCinemaSoundManagerLifecyclePersistenceAndErrorRecovery]' passed (0.002 seconds).
+Test Suite 'CinemaSoundTests' passed at 2026-12-11 13:24:42.756.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.921 (0.922) seconds
+Test Suite 'MacFanControllerTests.xctest' passed at 2026-12-11 13:24:42.756.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.921 (0.922) seconds
+Test Suite 'Selected tests' passed at 2026-12-11 13:24:42.756.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.921 (0.930) seconds
+
+=== .build/release/MacFanController --verify ===
+=== COOLMAC: HARDWARE TELEMETRY & VERIFICATION ===
+Hardware AppleSMC Fan Count: 2
+  • [Left Fan (CPU)] Current: 2327.2 RPM | Bounds: [2317 - 6800] RPM | Mode: System Auto
+  • [Right Fan (GPU)] Current: 2500.8 RPM | Bounds: [2317 - 6800] RPM | Mode: System Auto
+Thermal Sensors Detected: 63
+  • CPU Average: 51.1°C
+  • GPU Peak:    48.5°C
+  • ANE (Neural):46.0°C
+
+=== BATTERY & POWER TELEMETRY VERIFICATION ===
+  • Battery Present: true | Charge: 78% | Connected: false | Charging: false
+  • Summary: Battery · 78% — On battery · 4h 19m remaining · Low Power Mode
+  • System Load (PSTR): 7.5 W
+  • Adapter Input (PDTR): 0.0 W | Port: N/A | Rated: N/A
+  • Battery Rail: 11.97 V × −0.59 A = -7.10 W
+  • Display Backlight: 0.2 W | SoC Package: 3.4 W
+  • Health Max Capacity: 89% | Condition: Normal | Cycles: 144 | Temp: 35.5 °C
+
+=== PRESET ENGINE VERIFICATION ===
+  • Preset [Auto (System)]: Target RPM = 2317 | Mode = System Auto
+  • Preset [Silent]: Target RPM = 2317 | Mode = Manual Forced
+  • Preset [Balanced]: Target RPM = 4860 | Mode = Manual Forced
+  • Preset [Turbo]: Target RPM = 5839 | Mode = Manual Forced
+  • Preset [Max (Full Blast)]: Target RPM = 6800 | Mode = Manual Forced
+
+=== SIMULATION FALLBACK VERIFICATION ===
+Simulated Fans Count: 2
+  • [Left Fan (CPU)] Current: 2150.0 RPM | Target: 2150 RPM
+  • [Right Fan (GPU)] Current: 2200.0 RPM | Target: 2200 RPM
+Simulated CPU Temp: 48.4°C
+
+=== PRIVILEGED SMC WRITER STATUS ===
+Running as root: false
+Privilege Mode:  On-Demand Helper (No Daemon)
+Background Daemon: None (Zero Background Items / Login Items Permission)
+Helper Binary: /Library/PrivilegedHelperTools/com.coolmac.smchelper (SetUID Root: true)
+
+=== DISPLAYS & BETTERDISPLAY ENGINE VERIFICATION ===
+Online Displays: 1 | CGVirtualDisplay Supported: true | IOAVService DDC Available: true
+  • [Built-in Retina Display] ID=1 BuiltIn=true Mode=1800x1169 @ 120Hz (HiDPI=true) NativeBright=6% DDC=false MaxEDR=16.0x
+
+=== TRACKPAD EDGE GESTURES VERIFICATION ===
+Accessibility Trusted: false | Multitouch Trackpads Detected: 1
+
+=== KEEP AWAKE (INSOMNIA ENGINE) VERIFICATION ===
+Lid State: closed | pmset SleepDisabled: true | Phase: idle | Recovery Journal: dirty
+
+ALL HARDWARE, POWER, DISPLAY & SIMULATION CHECKS PASSED.

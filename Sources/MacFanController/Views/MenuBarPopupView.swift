@@ -258,30 +258,63 @@ public struct MenuBarPopupView: View {
             return L("Spatial surround & bass boost", "空間立體環繞與低音強化")
         }()
 
-        return HStack(spacing: 8) {
-            Image(systemName: errorMessage != nil ? "exclamationmark.triangle.fill" : "hifispeaker.2.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(errorMessage != nil ? .orange : (isActive ? .purple : .secondary))
+        return VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: errorMessage != nil ? "exclamationmark.triangle.fill" : "hifispeaker.2.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(errorMessage != nil ? .orange : (isActive ? .purple : .secondary))
 
-            VStack(alignment: .leading, spacing: 0.5) {
-                Text(L("Cinema Mode", "劇院模式"))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text(summaryLabel)
-                    .font(.system(size: 10, design: .rounded))
-                    .foregroundStyle(errorMessage != nil ? .orange : .secondary)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 0.5) {
+                    Text(L("Cinema Mode", "劇院模式"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(summaryLabel)
+                        .font(.system(size: 10, design: .rounded))
+                        .foregroundStyle(errorMessage != nil ? .orange : .secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Toggle("", isOn: Binding(
+                    get: { manager.isEnabled },
+                    set: { manager.setEnabled($0) }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                manager.toggle()
             }
 
-            Spacer()
-
-            Toggle("", isOn: Binding(
-                get: { manager.isEnabled },
-                set: { manager.setEnabled($0) }
-            ))
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-            .labelsHidden()
+            if isActive {
+                VStack(spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(L("Surround Intensity", "環繞強度"))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(manager.intensityPercent)%")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.purple)
+                    }
+                    PanelCapsuleSlider(
+                        value: Binding(
+                            get: { manager.intensity },
+                            set: { manager.setIntensity($0) }
+                        ),
+                        in: 0.0...1.0,
+                        leadingSymbol: "speaker.wave.3.fill",
+                        tint: .purple,
+                        animateExternalChanges: false,
+                        showsZeroAsOff: false
+                    )
+                }
+                .padding(.top, 2)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -293,10 +326,6 @@ public struct MenuBarPopupView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(isActive ? Color.purple.opacity(0.35) : Color.primary.opacity(0.08), lineWidth: 1)
         )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            manager.toggle()
-        }
     }
 
     private var keepAwakeQuickButton: some View {

@@ -181,22 +181,49 @@ public struct DashboardView: View {
 
     private var sidebarHardwareFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 7) {
-                Image(systemName: "hifispeaker.2.fill")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(viewModel.cinemaSoundManager.isEnabled ? .purple : .secondary)
-                Text(L("Cinema Mode", "劇院模式"))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Toggle("", isOn: Binding(
-                    get: { viewModel.cinemaSoundManager.isEnabled },
-                    set: { viewModel.cinemaSoundManager.setEnabled($0) }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .labelsHidden()
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 7) {
+                    Image(systemName: "hifispeaker.2.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(viewModel.cinemaSoundManager.isEnabled ? .purple : .secondary)
+                    Text(L("Cinema Mode", "劇院模式"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Toggle("", isOn: Binding(
+                        get: { viewModel.cinemaSoundManager.isEnabled },
+                        set: { viewModel.cinemaSoundManager.setEnabled($0) }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+                }
+
+                if viewModel.cinemaSoundManager.isEnabled {
+                    VStack(spacing: 3) {
+                        HStack(spacing: 4) {
+                            Text(L("Surround Intensity", "環繞強度"))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("\(viewModel.cinemaSoundManager.intensityPercent)%")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.purple)
+                        }
+                        Slider(
+                            value: Binding(
+                                get: { viewModel.cinemaSoundManager.intensity },
+                                set: { viewModel.cinemaSoundManager.setIntensity($0) }
+                            ),
+                            in: 0.0...1.0
+                        )
+                        .controlSize(.mini)
+                        .tint(.purple)
+                    }
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)

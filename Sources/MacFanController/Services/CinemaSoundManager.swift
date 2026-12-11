@@ -373,11 +373,17 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
 public final class CinemaSoundManager {
     public static let shared = CinemaSoundManager(restoreSavedState: false)
     private static let enabledKey = "com.coolmac.cinemaModeEnabled.v1"
+    private static let intensityKey = "com.coolmac.cinemaModeIntensity.v1"
 
     public private(set) var isEnabled: Bool = false
+    public private(set) var intensity: Double = 1.0
     public private(set) var phase: CinemaSoundPhase = .off
     public private(set) var activeDeviceName: String = ""
     public private(set) var lastErrorMessage: String? = nil
+
+    public var intensityPercent: Int {
+        Int((intensity * 100.0).rounded())
+    }
 
     private final class LifecycleTokens: @unchecked Sendable {
         var deviceSwitchWorkItem: DispatchWorkItem?
@@ -401,6 +407,14 @@ public final class CinemaSoundManager {
         self.dsp = dsp
         self.defaults = userDefaults
         self.activeDeviceName = engine.currentDefaultOutputDeviceName()
+
+        if let stored = defaults.object(forKey: Self.intensityKey) as? NSNumber,
+           stored.doubleValue.isFinite {
+            self.intensity = max(0.0, min(1.0, stored.doubleValue))
+        } else {
+            self.intensity = 1.0
+        }
+        self.dsp.intensity = Float(self.intensity)
 
         setupSleepWakeObservers()
 
@@ -427,6 +441,14 @@ public final class CinemaSoundManager {
 
     public func toggle() {
         setEnabled(!isEnabled)
+    }
+
+    public func setIntensity(_ newValue: Double) {
+        guard newValue.isFinite else { return }
+        let clamped = max(0.0, min(1.0, newValue))
+        intensity = clamped
+        dsp.intensity = Float(clamped)
+        defaults.set(clamped, forKey: Self.intensityKey)
     }
 
     public func setEnabled(_ enabled: Bool) {

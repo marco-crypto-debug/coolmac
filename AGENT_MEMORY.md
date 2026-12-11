@@ -1,7 +1,7 @@
 # 🧠 Project Agent Memory: coolmac
 
 > **專案名稱 Project**: `coolmac`
-> **最後更新時間 Last Updated**: `2026-11-18 10:09:00 +0800`
+> **最後更新時間 Last Updated**: `2026-12-11 13:23:00 +0800`
 > **適用 Agents**: OpenCode, Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, OmO
 
 ---
@@ -25,6 +25,15 @@
 
 ## 🕒 1. Episodic Action Timeline (以前的 Agent 做了些什麼)
 <!-- EPISODIC_LOG_START -->
+### 🔹 [2026-12-11T13:23:00+08:00] @OmO
+- **Summary**: Added a real-time, persisted **Spatial Surround Intensity** setting (`0%–100%`, default `100%`) to CoolMac Cinema Mode across DSP, Manager, MenuBarPopupView, DashboardView, and XCTest suite (`86/86` tests passing, release build & `--verify` green).
+- **Architecture & Key Decisions**:
+  1. **Zipper-Free Real-Time DSP Scaling (`CinemaAudioDSP.swift`)**: Added clamped `intensity: Float` (`0.0...1.0`, default `1.0`, ignoring non-finite values) with 15 ms per-sample exponential smoothing (`intensitySmoothCoeff`), scaling Cinema EQ wet blend, sub-bass centering & harmonic warmth, Mid-Side stereo widening (`1.0...spatialSideGain`), acoustic crosstalk cancellation, 4-tap theater reflections + feedback, and makeup gain monotonically from transparent dry (`0%`) to full Cinema Surround (`100%`).
+  2. **Persisted Live State (`CinemaSoundManager.swift`)**: Added `@Observable` `intensity: Double` + `intensityPercent: Int` and `setIntensity(_:)`, persisted to `UserDefaults` (`com.coolmac.cinemaModeIntensity.v1`) and propagated directly to `CinemaAudioDSP` without restarting the active CoreAudio tap.
+  3. **Bilingual Native UI (`MenuBarPopupView.swift`, `DashboardView.swift`)**: Added inline `Surround Intensity / 環繞強度` + percentage readout and purple slider (`PanelCapsuleSlider` in the 332pt popover, compact `.mini` `Slider` in the Dashboard sidebar) inside the Cinema Mode card when enabled, scoping `.onTapGesture` strictly to the header row so dragging the slider never toggles Cinema Mode.
+  4. **Verification (`CinemaSoundTests.swift`)**: Added 4 new tests covering monotonic DSP scaling & clamping, zipper-free live ramping, UserDefaults persistence & zero tap restarts, and offscreen `NSHostingView` light/dark layout checks. Verified `swift test` (`86/86` passed), `swift build -c release` (exit 0), and `.build/release/MacFanController --verify` (`ALL HARDWARE, POWER, DISPLAY & SIMULATION CHECKS PASSED`).
+- **Files Touched**: `Sources/MacFanController/Services/CinemaAudioDSP.swift`, `Sources/MacFanController/Services/CinemaSoundManager.swift`, `Sources/MacFanController/Views/MenuBarPopupView.swift`, `Sources/MacFanController/Views/DashboardView.swift`, `Tests/MacFanControllerTests/CinemaSoundTests.swift`, `AGENT_MEMORY.md`.
+
 ### 🔹 [2026-11-19T09:22:00+08:00] @OmO
 - **Summary**: Executed full codebase and UI diagnostic scan via `ulw-loop` covering Swift backend concurrency, memory & security boundaries, AppKit/SwiftUI view lifecycles, and web simulator/i18n assets. Verified all 34 Swift unit tests passing with zero data races. Identified 1 concrete frontend i18n defect in `web/app.js` and 2 minor UX enhancement opportunities.
 - **Key Findings & Evidence**:
