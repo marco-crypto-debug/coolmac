@@ -289,21 +289,18 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         var outL = (warmLow + xtcL + reflectionWet * reflLPStateL) * makeupGain
         var outR = (warmLow + xtcR + reflectionWet * reflLPStateR) * makeupGain
 
-        // 5. Peak-safe envelope limiter + soft ceiling (never clips)
+        // 5. Peak-safe envelope limiter + C1-continuous soft-knee saturation (never clips or crackles)
         let peak = max(abs(outL), abs(outR))
         let coeff = peak > limiterEnv ? limiterAttackCoeff : limiterReleaseCoeff
         limiterEnv += coeff * (peak - limiterEnv)
-        if limiterEnv > limiterCeiling {
-            let gain = limiterCeiling / limiterEnv
+        let kneeCeiling = limiterCeiling * 0.85
+        if limiterEnv > kneeCeiling {
+            let gain = kneeCeiling / limiterEnv
             outL *= gain
             outR *= gain
         }
-        if abs(outL) > limiterCeiling {
-            outL = limiterCeiling * tanhf(outL / limiterCeiling)
-        }
-        if abs(outR) > limiterCeiling {
-            outR = limiterCeiling * tanhf(outR / limiterCeiling)
-        }
+        outL = softLimitSample(outL)
+        outR = softLimitSample(outR)
 
         // 6. Click-free fade-in blend from dry signal on start/device switch
         if fadeSamplesRemaining > 0 {
@@ -314,5 +311,15 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         }
 
         return (outL, outR)
+    }
+
+    @inline(__always)
+    private func softLimitSample(_ x: Float) -> Float {
+        let knee = limiterCeiling * 0.75
+        let ax = abs(x)
+        guard ax > knee else { return x }
+        let headroom = limiterCeiling - knee
+        let compressed = knee + headroom * tanhf((ax - knee) / headroom)
+        return x >= 0 ? compressed : -compressed
     }
 }

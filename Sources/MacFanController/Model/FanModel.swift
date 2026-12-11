@@ -315,7 +315,7 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
 
     public static let minTrioTopNumberFontSize: Double = 22.0
     public static let maxTrioTopNumberFontSize: Double = 38.0
-    public static let defaultTrioTopNumberFontSize: Double = 32.0
+    public static let defaultTrioTopNumberFontSize: Double = 38.0
 
     public var showIcon: Bool
     public var iconStyle: MenuBarIconStyle
@@ -337,9 +337,9 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
     public init(
         showIcon: Bool = true,
         iconStyle: MenuBarIconStyle = .trioRing,
-        trioTopStyle: TrioTopBatteryStyle = .smart,
-        trioCenterSlot: TrioCenterSlot = .fanGlyph,
-        trioBottomStyle: TrioBottomStyle = .dots,
+        trioTopStyle: TrioTopBatteryStyle = .percentage,
+        trioCenterSlot: TrioCenterSlot = .powerWatts,
+        trioBottomStyle: TrioBottomStyle = .arc,
         showPercentage: Bool = true,
         showRPM: Bool = false,
         showCPUTemp: Bool = true,
@@ -395,9 +395,9 @@ public struct MenuBarDisplaySettings: Codable, Sendable, Equatable {
         let decodedShowIcon = try c.decodeIfPresent(Bool.self, forKey: .showIcon) ?? true
         self.showIcon = isMigratingFromLegacy ? true : decodedShowIcon
         self.iconStyle = try c.decodeIfPresent(MenuBarIconStyle.self, forKey: .iconStyle) ?? .trioRing
-        self.trioTopStyle = try c.decodeIfPresent(TrioTopBatteryStyle.self, forKey: .trioTopStyle) ?? .smart
-        self.trioCenterSlot = try c.decodeIfPresent(TrioCenterSlot.self, forKey: .trioCenterSlot) ?? .fanGlyph
-        self.trioBottomStyle = try c.decodeIfPresent(TrioBottomStyle.self, forKey: .trioBottomStyle) ?? .dots
+        self.trioTopStyle = try c.decodeIfPresent(TrioTopBatteryStyle.self, forKey: .trioTopStyle) ?? .percentage
+        self.trioCenterSlot = try c.decodeIfPresent(TrioCenterSlot.self, forKey: .trioCenterSlot) ?? .powerWatts
+        self.trioBottomStyle = try c.decodeIfPresent(TrioBottomStyle.self, forKey: .trioBottomStyle) ?? .arc
         self.showPercentage = try c.decodeIfPresent(Bool.self, forKey: .showPercentage) ?? true
         self.showRPM = try c.decodeIfPresent(Bool.self, forKey: .showRPM) ?? false
         self.showCPUTemp = try c.decodeIfPresent(Bool.self, forKey: .showCPUTemp) ?? true

@@ -157,6 +157,45 @@ final class CinemaSoundTests: XCTestCase {
         }
     }
 
+    func testCinemaDSPLimiterHasNoDiscontinuityCrackleOnLoudTransients() {
+        let sr = 48_000.0
+        let dsp = CinemaAudioDSP(sampleRate: sr)
+
+        // Smooth 250 Hz sine ramping from 0.1 to 0.95 (simulates loud movie/music swell)
+        let frames = 4096
+        var inL = [Float](repeating: 0, count: frames)
+        var inR = [Float](repeating: 0, count: frames)
+        for i in 0..<frames {
+            let env = 0.1 + 0.85 * Float(i) / Float(frames - 1)
+            let s = sinf(Float(2.0 * Double.pi * 250.0 * Double(i) / sr)) * env
+            inL[i] = s
+            inR[i] = s * 0.85
+        }
+        var outL = [Float](repeating: 0, count: frames)
+        var outR = [Float](repeating: 0, count: frames)
+        inL.withUnsafeBufferPointer { lIn in
+            inR.withUnsafeBufferPointer { rIn in
+                outL.withUnsafeMutableBufferPointer { lOut in
+                    outR.withUnsafeMutableBufferPointer { rOut in
+                        dsp.processPlanar(
+                            inLeft: lIn.baseAddress!,
+                            inRight: rIn.baseAddress!,
+                            outLeft: lOut.baseAddress!,
+                            outRight: rOut.baseAddress!,
+                            frameCount: frames
+                        )
+                    }
+                }
+            }
+        }
+
+        var maxDelta: Float = 0
+        for i in 1..<frames {
+            maxDelta = max(maxDelta, abs(outL[i] - outL[i - 1]), abs(outR[i] - outR[i - 1]))
+        }
+        XCTAssertLessThan(maxDelta, 0.08, "Smooth 250 Hz swell must not exhibit sample-to-sample discontinuity crackle (got \(maxDelta))")
+    }
+
     @MainActor
     func testCinemaSoundManagerLifecyclePersistenceAndErrorRecovery() {
         let suiteName = "com.coolmac.tests.cinema.\(UUID().uuidString)"

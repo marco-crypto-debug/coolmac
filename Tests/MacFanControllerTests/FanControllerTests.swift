@@ -516,9 +516,11 @@ final class FanControllerTests: XCTestCase {
         let legacyJSON = #"{"showIcon":true,"showPercentage":true,"showRPM":false,"showCPUTemp":true,"showGPUTemp":false}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(MenuBarDisplaySettings.self, from: legacyJSON)
         XCTAssertEqual(decoded.iconStyle, .trioRing)
-        XCTAssertEqual(decoded.trioTopStyle, .smart)
-        XCTAssertEqual(decoded.trioCenterSlot, .fanGlyph)
-        XCTAssertEqual(decoded.trioBottomStyle, .dots)
+        XCTAssertEqual(decoded.trioTopStyle, .percentage)
+        XCTAssertEqual(decoded.trioCenterSlot, .powerWatts)
+        XCTAssertEqual(decoded.trioBottomStyle, .arc)
+        XCTAssertEqual(decoded.trioIconPointSize, 26.0, accuracy: 0.01)
+        XCTAssertEqual(decoded.trioTopNumberFontSize, 38.0, accuracy: 0.01)
         XCTAssertFalse(decoded.showPowerWatts)
         XCTAssertFalse(decoded.showBatteryPercent)
 
