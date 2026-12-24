@@ -1604,53 +1604,76 @@ public struct DashboardView: View {
 
                         TrioSettingsDivider()
 
-                        HStack(spacing: 12) {
-                            TrioSettingsIcon(symbol: "arrow.down.app.fill", tint: .teal, size: 26)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 12) {
+                                TrioSettingsIcon(symbol: "arrow.down.app.fill", tint: .teal, size: 26)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                let appName = "CoolMac"
-                                Text("\(appName) v\(AutoUpdateService.shared.currentVersionString)")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                Text(AutoUpdateService.shared.statusSummaryText)
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    let appName = "CoolMac"
+                                    Text("\(appName) v\(AutoUpdateService.shared.currentVersionString)")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                    Text(AutoUpdateService.shared.statusSummaryText)
+                                        .font(.system(size: 11.5))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                if let manifest = AutoUpdateService.shared.availableManifest {
+                                    Button {
+                                        AutoUpdateService.shared.downloadAndInstall(manifest: manifest)
+                                    } label: {
+                                        if AutoUpdateService.shared.isBusy {
+                                            HStack(spacing: 6) {
+                                                ProgressView().controlSize(.small)
+                                                if let pct = AutoUpdateService.shared.overallProgressPercent {
+                                                    Text(L("Updating \(pct)%", "更新中 \(pct)%"))
+                                                        .monospacedDigit()
+                                                } else {
+                                                    Text(L("Updating…", "更新中…"))
+                                                }
+                                            }
+                                        } else {
+                                            Label(L("Install v\(manifest.version) & Relaunch", "安裝 v\(manifest.version) 並重新啟動"), systemImage: "arrow.triangle.2.circlepath")
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                    .disabled(AutoUpdateService.shared.isBusy)
+                                } else {
+                                    Button {
+                                        AutoUpdateService.shared.checkForUpdates(userInitiated: true)
+                                    } label: {
+                                        if AutoUpdateService.shared.isBusy {
+                                            HStack(spacing: 6) {
+                                                ProgressView().controlSize(.small)
+                                                Text(L("Checking…", "檢查中…"))
+                                            }
+                                        } else {
+                                            Text(L("Check for Updates…", "檢查更新…"))
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .disabled(AutoUpdateService.shared.isBusy)
+                                }
                             }
 
-                            Spacer()
-
-                            if let manifest = AutoUpdateService.shared.availableManifest {
-                                Button {
-                                    AutoUpdateService.shared.downloadAndInstall(manifest: manifest)
-                                } label: {
-                                    if AutoUpdateService.shared.isBusy {
-                                        HStack(spacing: 6) {
-                                            ProgressView().controlSize(.small)
-                                            Text(L("Updating…", "更新中…"))
-                                        }
-                                    } else {
-                                        Label(L("Install v\(manifest.version) & Relaunch", "安裝 v\(manifest.version) 並重新啟動"), systemImage: "arrow.triangle.2.circlepath")
-                                    }
+                            if let progress = AutoUpdateService.shared.overallProgress,
+                               let pct = AutoUpdateService.shared.overallProgressPercent {
+                                HStack(spacing: 10) {
+                                    ProgressView(value: progress, total: 1.0)
+                                        .progressViewStyle(.linear)
+                                        .tint(.accentColor)
+                                    Text("\(pct)%")
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 38, alignment: .trailing)
                                 }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                                .disabled(AutoUpdateService.shared.isBusy)
-                            } else {
-                                Button {
-                                    AutoUpdateService.shared.checkForUpdates(userInitiated: true)
-                                } label: {
-                                    if AutoUpdateService.shared.isBusy {
-                                        HStack(spacing: 6) {
-                                            ProgressView().controlSize(.small)
-                                            Text(L("Checking…", "檢查中…"))
-                                        }
-                                    } else {
-                                        Text(L("Check for Updates…", "檢查更新…"))
-                                    }
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .disabled(AutoUpdateService.shared.isBusy)
+                                .padding(.leading, 38)
                             }
                         }
                         .padding(.horizontal, TrioMetrics.rowPaddingH)

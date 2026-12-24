@@ -880,17 +880,17 @@ public struct BatteryTelemetryQuadGraphsView: View {
                         .position(x: 21, y: botY)
 
                     if points.count >= 2 {
-                        let vals = points.map(\.batteryPercentage)
-
-                        // Green area fill down to 0% baseline
-                        boundedAreaPath(
-                            values: vals,
+                        // Green area fill strictly under real recorded timestamps
+                        timeSeriesAreaPath(
+                            points: points,
+                            value: \.batteryPercentage,
                             minVal: 0,
                             maxVal: 100,
                             leftX: plotLeft,
                             rightX: plotRight,
                             topY: topY,
-                            bottomY: botY
+                            bottomY: botY,
+                            areaBottomY: botY
                         )
                         .fill(
                             LinearGradient(
@@ -901,8 +901,9 @@ public struct BatteryTelemetryQuadGraphsView: View {
                         )
 
                         // Green stroke
-                        boundedLinePath(
-                            values: vals,
+                        timeSeriesLinePath(
+                            points: points,
+                            value: \.batteryPercentage,
                             minVal: 0,
                             maxVal: 100,
                             leftX: plotLeft,
@@ -911,72 +912,72 @@ public struct BatteryTelemetryQuadGraphsView: View {
                             bottomY: botY
                         )
                         .stroke(Self.greenStroke, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
-
-                        // Active / Latest point dot + floating callout
-                        if let pt = activePt {
-                            let ptX = plotLeft + plotWidth * CGFloat(activeIdx) / CGFloat(max(1, points.count - 1))
-                            let ptY = topY + CGFloat(1.0 - max(0, min(100, pt.batteryPercentage)) / 100.0) * plotHeight
-
-                            if hoveredLevelIndex != nil {
-                                Path { p in
-                                    p.move(to: CGPoint(x: ptX, y: topY))
-                                    p.addLine(to: CGPoint(x: ptX, y: botY))
-                                }
-                                .stroke(Self.greenStroke.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                            }
-
-                            Circle()
-                                .fill(Self.greenStroke.opacity(0.28))
-                                .frame(width: 15, height: 15)
-                                .position(x: ptX, y: ptY)
-
-                            Circle()
-                                .fill(Self.greenStroke)
-                                .frame(width: 9.5, height: 9.5)
-                                .position(x: ptX, y: ptY)
-
-                            // Callout label matching the reference screenshot ("60 %" / "20:33")
-                            let calloutX = min(w - 42, max(plotLeft + 46, ptX - 28))
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Text("\(Int(round(pt.batteryPercentage))) %")
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.primary)
-                                Text(Self.formatClock(pt.timestamp))
-                                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.primary.opacity(0.85))
-                            }
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(cardBackgroundFill.opacity(0.78), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .position(x: calloutX, y: topY + 9)
-                        }
-
-                        // Bottom X-axis timestamps
-                        if let first = points.first, let last = points.last {
-                            let midPt = points[points.count / 2]
-                            HStack {
-                                Text(Self.formatClock(first.timestamp))
-                                Spacer()
-                                Text(Self.formatClock(midPt.timestamp))
-                                Spacer()
-                                Text(Self.formatClock(last.timestamp))
-                            }
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, plotLeft)
-                            .padding(.trailing, 10)
-                            .position(x: w * 0.5, y: h - 15)
-                        }
+                    } else {
+                        collectingBadge
+                            .position(x: plotLeft + plotWidth * 0.5, y: midY)
                     }
+
+                    // Active / Latest point dot + floating callout
+                    if let pt = activePt {
+                        let ptX = xForTimestamp(pt.timestamp, leftX: plotLeft, rightX: plotRight)
+                        let ptY = topY + CGFloat(1.0 - max(0, min(100, pt.batteryPercentage)) / 100.0) * plotHeight
+
+                        if hoveredLevelIndex != nil {
+                            Path { p in
+                                p.move(to: CGPoint(x: ptX, y: topY))
+                                p.addLine(to: CGPoint(x: ptX, y: botY))
+                            }
+                            .stroke(Self.greenStroke.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        }
+
+                        Circle()
+                            .fill(Self.greenStroke.opacity(0.28))
+                            .frame(width: 15, height: 15)
+                            .position(x: ptX, y: ptY)
+
+                        Circle()
+                            .fill(Self.greenStroke)
+                            .frame(width: 9.5, height: 9.5)
+                            .position(x: ptX, y: ptY)
+
+                        let calloutX = min(w - 42, max(plotLeft + 46, ptX - 28))
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("\(Int(round(pt.batteryPercentage))) %")
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                            Text(Self.formatClock(pt.timestamp))
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary.opacity(0.85))
+                        }
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(cardBackgroundFill.opacity(0.78), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .position(x: calloutX, y: topY + 9)
+                    }
+
+                    // Bottom X-axis timestamps anchored to true windowStart / midpoint / windowEnd
+                    let midTime = snapshot.windowStart.addingTimeInterval(snapshot.windowEnd.timeIntervalSince(snapshot.windowStart) * 0.5)
+                    HStack {
+                        Text(Self.formatClock(snapshot.windowStart))
+                        Spacer()
+                        Text(Self.formatClock(midTime))
+                        Spacer()
+                        Text(Self.formatClock(snapshot.windowEnd))
+                    }
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, plotLeft)
+                    .padding(.trailing, 10)
+                    .position(x: w * 0.5, y: h - 15)
                 }
                 .contentShape(Rectangle())
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let loc):
-                        hoveredLevelIndex = indexForX(loc.x, leftX: plotLeft, rightX: plotRight, count: points.count)
+                        hoveredLevelIndex = nearestPointIndex(forX: loc.x, leftX: plotLeft, rightX: plotRight)
                     case .ended:
                         hoveredLevelIndex = nil
                     }
@@ -1041,15 +1042,17 @@ public struct BatteryTelemetryQuadGraphsView: View {
                     }
                     .stroke(gridLineStroke, lineWidth: 1)
 
-                    if vals.count >= 2 {
-                        boundedAreaPath(
-                            values: vals,
+                    if points.count >= 2 {
+                        timeSeriesAreaPath(
+                            points: points,
+                            value: \.temperatureCelsius,
                             minVal: minV,
                             maxVal: maxV,
-                            leftX: 0,
-                            rightX: w,
+                            leftX: 8,
+                            rightX: w - 8,
                             topY: topY,
-                            bottomY: h
+                            bottomY: botY,
+                            areaBottomY: h
                         )
                         .fill(
                             LinearGradient(
@@ -1059,34 +1062,39 @@ public struct BatteryTelemetryQuadGraphsView: View {
                             )
                         )
 
-                        boundedLinePath(
-                            values: vals,
+                        timeSeriesLinePath(
+                            points: points,
+                            value: \.temperatureCelsius,
                             minVal: minV,
                             maxVal: maxV,
-                            leftX: 0,
-                            rightX: w,
+                            leftX: 8,
+                            rightX: w - 8,
                             topY: topY,
                             bottomY: botY
                         )
                         .stroke(Self.blueStroke, style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+                    } else {
+                        collectingBadge
+                            .position(x: w * 0.5, y: midY)
+                    }
 
-                        if let idx = hoveredTempIndex, points.indices.contains(idx) {
-                            let pt = points[idx]
-                            let ptX = w * CGFloat(idx) / CGFloat(max(1, points.count - 1))
-                            let ratio = (pt.temperatureCelsius - minV) / max(0.001, maxV - minV)
-                            let ptY = botY - CGFloat(max(0, min(1, ratio))) * (botY - topY)
+                    if let pt = activePt {
+                        let ptX = xForTimestamp(pt.timestamp, leftX: 8, rightX: w - 8)
+                        let ratio = (pt.temperatureCelsius - minV) / max(0.001, maxV - minV)
+                        let ptY = botY - CGFloat(max(0, min(1, ratio))) * (botY - topY)
 
+                        if hoveredTempIndex != nil {
                             Path { p in
                                 p.move(to: CGPoint(x: ptX, y: topY))
                                 p.addLine(to: CGPoint(x: ptX, y: botY))
                             }
                             .stroke(Self.blueStroke.opacity(0.40), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-
-                            Circle()
-                                .fill(Self.blueStroke)
-                                .frame(width: 8.5, height: 8.5)
-                                .position(x: ptX, y: ptY)
                         }
+
+                        Circle()
+                            .fill(Self.blueStroke)
+                            .frame(width: 8.5, height: 8.5)
+                            .position(x: ptX, y: ptY)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1094,7 +1102,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let loc):
-                        hoveredTempIndex = indexForX(loc.x, leftX: 0, rightX: w, count: points.count)
+                        hoveredTempIndex = nearestPointIndex(forX: loc.x, leftX: 8, rightX: w - 8)
                     case .ended:
                         hoveredTempIndex = nil
                     }
@@ -1221,15 +1229,17 @@ public struct BatteryTelemetryQuadGraphsView: View {
                     }
                     .stroke(gridLineStroke, lineWidth: 1)
 
-                    if vals.count >= 2 {
-                        boundedAreaPath(
-                            values: vals,
+                    if points.count >= 2 {
+                        timeSeriesAreaPath(
+                            points: points,
+                            value: \.powerWatts,
                             minVal: minV,
                             maxVal: maxV,
-                            leftX: 0,
-                            rightX: w,
+                            leftX: 8,
+                            rightX: w - 8,
                             topY: topY,
-                            bottomY: h
+                            bottomY: botY,
+                            areaBottomY: h
                         )
                         .fill(
                             LinearGradient(
@@ -1246,34 +1256,39 @@ public struct BatteryTelemetryQuadGraphsView: View {
                         }
                         .stroke(Self.dashedRefOrange.opacity(0.88), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
 
-                        boundedLinePath(
-                            values: vals,
+                        timeSeriesLinePath(
+                            points: points,
+                            value: \.powerWatts,
                             minVal: minV,
                             maxVal: maxV,
-                            leftX: 0,
-                            rightX: w,
+                            leftX: 8,
+                            rightX: w - 8,
                             topY: topY,
                             bottomY: botY
                         )
                         .stroke(Self.purpleStroke, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                    } else {
+                        collectingBadge
+                            .position(x: w * 0.5, y: midY)
+                    }
 
-                        if let idx = hoveredPowerIndex, points.indices.contains(idx) {
-                            let pt = points[idx]
-                            let ptX = w * CGFloat(idx) / CGFloat(max(1, points.count - 1))
-                            let ratio = (pt.powerWatts - minV) / max(0.001, maxV - minV)
-                            let ptY = botY - CGFloat(max(0, min(1, ratio))) * (botY - topY)
+                    if let pt = activePt ?? points.last {
+                        let ptX = xForTimestamp(pt.timestamp, leftX: 8, rightX: w - 8)
+                        let ratio = (pt.powerWatts - minV) / max(0.001, maxV - minV)
+                        let ptY = botY - CGFloat(max(0, min(1, ratio))) * (botY - topY)
 
+                        if hoveredPowerIndex != nil {
                             Path { p in
                                 p.move(to: CGPoint(x: ptX, y: topY))
                                 p.addLine(to: CGPoint(x: ptX, y: botY))
                             }
                             .stroke(Self.purpleStroke.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-
-                            Circle()
-                                .fill(Self.purpleStroke)
-                                .frame(width: 8.5, height: 8.5)
-                                .position(x: ptX, y: ptY)
                         }
+
+                        Circle()
+                            .fill(Self.purpleStroke)
+                            .frame(width: 8.5, height: 8.5)
+                            .position(x: ptX, y: ptY)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1281,7 +1296,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let loc):
-                        hoveredPowerIndex = indexForX(loc.x, leftX: 0, rightX: w, count: points.count)
+                        hoveredPowerIndex = nearestPointIndex(forX: loc.x, leftX: 8, rightX: w - 8)
                     case .ended:
                         hoveredPowerIndex = nil
                     }
@@ -1346,15 +1361,17 @@ public struct BatteryTelemetryQuadGraphsView: View {
                     }
                     .stroke(gridLineStroke, lineWidth: 1)
 
-                    if vals.count >= 2 {
-                        boundedAreaPath(
-                            values: vals,
+                    if points.count >= 2 {
+                        timeSeriesAreaPath(
+                            points: points,
+                            value: \.maximumCapacityPercent,
                             minVal: minV,
                             maxVal: maxV,
-                            leftX: 0,
-                            rightX: w,
+                            leftX: 8,
+                            rightX: w - 8,
                             topY: topY,
-                            bottomY: h
+                            bottomY: botY,
+                            areaBottomY: h
                         )
                         .fill(
                             LinearGradient(
@@ -1364,34 +1381,39 @@ public struct BatteryTelemetryQuadGraphsView: View {
                             )
                         )
 
-                        boundedLinePath(
-                            values: vals,
+                        timeSeriesLinePath(
+                            points: points,
+                            value: \.maximumCapacityPercent,
                             minVal: minV,
                             maxVal: maxV,
-                            leftX: 0,
-                            rightX: w,
+                            leftX: 8,
+                            rightX: w - 8,
                             topY: topY,
                             bottomY: botY
                         )
                         .stroke(Self.orangeStroke, style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
+                    } else {
+                        collectingBadge
+                            .position(x: w * 0.5, y: midY)
+                    }
 
-                        if let idx = hoveredCapIndex, points.indices.contains(idx) {
-                            let pt = points[idx]
-                            let ptX = w * CGFloat(idx) / CGFloat(max(1, points.count - 1))
-                            let ratio = (pt.maximumCapacityPercent - minV) / max(0.001, maxV - minV)
-                            let ptY = botY - CGFloat(max(0, min(1, ratio))) * (botY - topY)
+                    if let pt = activePt ?? points.last {
+                        let ptX = xForTimestamp(pt.timestamp, leftX: 8, rightX: w - 8)
+                        let ratio = (pt.maximumCapacityPercent - minV) / max(0.001, maxV - minV)
+                        let ptY = botY - CGFloat(max(0, min(1, ratio))) * (botY - topY)
 
+                        if hoveredCapIndex != nil {
                             Path { p in
                                 p.move(to: CGPoint(x: ptX, y: topY))
                                 p.addLine(to: CGPoint(x: ptX, y: botY))
                             }
                             .stroke(Self.orangeStroke.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-
-                            Circle()
-                                .fill(Self.orangeStroke)
-                                .frame(width: 8.5, height: 8.5)
-                                .position(x: ptX, y: ptY)
                         }
+
+                        Circle()
+                            .fill(Self.orangeStroke)
+                            .frame(width: 8.5, height: 8.5)
+                            .position(x: ptX, y: ptY)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1399,7 +1421,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let loc):
-                        hoveredCapIndex = indexForX(loc.x, leftX: 0, rightX: w, count: points.count)
+                        hoveredCapIndex = nearestPointIndex(forX: loc.x, leftX: 8, rightX: w - 8)
                     case .ended:
                         hoveredCapIndex = nil
                     }
@@ -1420,14 +1442,40 @@ public struct BatteryTelemetryQuadGraphsView: View {
             )
     }
 
-    private func indexForX(_ x: CGFloat, leftX: CGFloat, rightX: CGFloat, count: Int) -> Int? {
-        guard count > 1, rightX > leftX else { return nil }
-        let u = max(0, min(1, (x - leftX) / (rightX - leftX)))
-        return Int(round(u * CGFloat(count - 1)))
+    private var collectingBadge: some View {
+        Text(L("Collecting live telemetry…", "正在收集即時遙測數據…"))
+            .font(.system(size: 11, weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(cardBackgroundFill.opacity(0.9), in: Capsule())
+            .overlay(Capsule().strokeBorder(cardBorderStroke, lineWidth: 1))
     }
 
-    private func boundedLinePath(
-        values: [Double],
+    private func xForTimestamp(_ date: Date, leftX: CGFloat, rightX: CGFloat) -> CGFloat {
+        let span = max(1.0, snapshot.windowEnd.timeIntervalSince(snapshot.windowStart))
+        let u = max(0.0, min(1.0, date.timeIntervalSince(snapshot.windowStart) / span))
+        return leftX + (rightX - leftX) * CGFloat(u)
+    }
+
+    private func nearestPointIndex(forX x: CGFloat, leftX: CGFloat, rightX: CGFloat) -> Int? {
+        guard !points.isEmpty, rightX > leftX else { return nil }
+        var bestIdx: Int? = nil
+        var bestDist: CGFloat = .greatestFiniteMagnitude
+        for (idx, pt) in points.enumerated() {
+            let px = xForTimestamp(pt.timestamp, leftX: leftX, rightX: rightX)
+            let dist = abs(px - x)
+            if dist < bestDist {
+                bestDist = dist
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
+
+    private func timeSeriesLinePath(
+        points: [BatteryQuadTelemetrySnapshot.Point],
+        value: KeyPath<BatteryQuadTelemetrySnapshot.Point, Double>,
         minVal: Double,
         maxVal: Double,
         leftX: CGFloat,
@@ -1436,13 +1484,12 @@ public struct BatteryTelemetryQuadGraphsView: View {
         bottomY: CGFloat
     ) -> Path {
         Path { path in
-            guard values.count >= 2 else { return }
+            guard points.count >= 2 else { return }
             let spanVal = max(0.0001, maxVal - minVal)
-            let width = max(1, rightX - leftX)
             let height = max(1, bottomY - topY)
-            for (idx, val) in values.enumerated() {
-                let x = leftX + width * CGFloat(idx) / CGFloat(max(1, values.count - 1))
-                let ratio = max(0, min(1, (val - minVal) / spanVal))
+            for (idx, pt) in points.enumerated() {
+                let x = xForTimestamp(pt.timestamp, leftX: leftX, rightX: rightX)
+                let ratio = max(0, min(1, (pt[keyPath: value] - minVal) / spanVal))
                 let y = bottomY - CGFloat(ratio) * height
                 if idx == 0 {
                     path.move(to: CGPoint(x: x, y: y))
@@ -1453,17 +1500,20 @@ public struct BatteryTelemetryQuadGraphsView: View {
         }
     }
 
-    private func boundedAreaPath(
-        values: [Double],
+    private func timeSeriesAreaPath(
+        points: [BatteryQuadTelemetrySnapshot.Point],
+        value: KeyPath<BatteryQuadTelemetrySnapshot.Point, Double>,
         minVal: Double,
         maxVal: Double,
         leftX: CGFloat,
         rightX: CGFloat,
         topY: CGFloat,
-        bottomY: CGFloat
+        bottomY: CGFloat,
+        areaBottomY: CGFloat
     ) -> Path {
-        var path = boundedLinePath(
-            values: values,
+        var path = timeSeriesLinePath(
+            points: points,
+            value: value,
             minVal: minVal,
             maxVal: maxVal,
             leftX: leftX,
@@ -1471,9 +1521,11 @@ public struct BatteryTelemetryQuadGraphsView: View {
             topY: topY,
             bottomY: bottomY
         )
-        guard values.count >= 2 else { return path }
-        path.addLine(to: CGPoint(x: rightX, y: bottomY))
-        path.addLine(to: CGPoint(x: leftX, y: bottomY))
+        guard let first = points.first, let last = points.last, points.count >= 2 else { return path }
+        let firstX = xForTimestamp(first.timestamp, leftX: leftX, rightX: rightX)
+        let lastX = xForTimestamp(last.timestamp, leftX: leftX, rightX: rightX)
+        path.addLine(to: CGPoint(x: lastX, y: areaBottomY))
+        path.addLine(to: CGPoint(x: firstX, y: areaBottomY))
         path.closeSubpath()
         return path
     }

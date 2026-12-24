@@ -156,6 +156,7 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
     private var lastCloseFromStatusButtonClickUptime: TimeInterval = 0
     private var isScreenSleeping = false
     private var isObserving = true
+    private var isObservationRegistered = false
     private var isMouseHovered = false
 
     private var fanSpinTimer: Timer?
@@ -187,6 +188,7 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
 
     public func invalidate() {
         isObserving = false
+        isObservationRegistered = false
         stopFanSpinTimer()
         removeScreenSleepObservers()
         removeDisplayObservers()
@@ -289,44 +291,57 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
         return false
     }
 
+    private func buildCurrentMenuBarButtonState() -> MenuBarButtonPresentationState {
+        let currentScale = statusItem.button?.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+        let settings = viewModel.menuBarSettings
+        let label = viewModel.menuBarLabelText
+        let trioPointSize = CGFloat(min(MenuBarDisplaySettings.maxTrioIconPointSize, max(MenuBarDisplaySettings.minTrioIconPointSize, settings.trioIconPointSize)))
+        let trioKey: TrioIconRenderKey? = (settings.showIcon && settings.iconStyle == .trioRing)
+            ? TrioMenuBarIconRenderer.makeKey(
+                pointSize: trioPointSize,
+                isDarkAppearance: false,
+                settings: settings,
+                battery: viewModel.batteryState,
+                power: viewModel.powerTelemetry,
+                fanPercentage: viewModel.averageFanPercentage,
+                isManualOverride: viewModel.isManualOrCurveOverride,
+                isChargeHeldByLimiter: false
+            )
+            : nil
+        let degPerSec: Int = (settings.showIcon && settings.iconStyle == .fanBlades)
+            ? Int(round(FanSpinPhysics.degreesPerSecond(
+                rpm: viewModel.averageRPM,
+                minRPM: viewModel.averageMinRPM,
+                maxRPM: viewModel.averageMaxRPM
+            )))
+            : 0
+        return MenuBarButtonPresentationState(
+            showIcon: settings.showIcon,
+            iconStyle: settings.iconStyle,
+            trioKey: trioKey,
+            labelText: label,
+            classicFanDegreesPerSecond: degPerSec,
+            backingScaleFactor: currentScale
+        )
+    }
+
     private func observeAndRenderMenuBarButton() {
         guard isObserving, !isScreenSleeping else { return }
 
-        let currentScale = statusItem.button?.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+        // Prevent duplicate withObservationTracking chains from stacking on wake/display notifications.
+        if isObservationRegistered {
+            applyButtonStateIfChanged(buildCurrentMenuBarButtonState())
+            return
+        }
+
+        isObservationRegistered = true
         let state: MenuBarButtonPresentationState = withObservationTracking {
-            let settings = viewModel.menuBarSettings
-            let label = viewModel.menuBarLabelText
-            let trioPointSize = CGFloat(min(MenuBarDisplaySettings.maxTrioIconPointSize, max(MenuBarDisplaySettings.minTrioIconPointSize, settings.trioIconPointSize)))
-            let trioKey: TrioIconRenderKey? = (settings.showIcon && settings.iconStyle == .trioRing)
-                ? TrioMenuBarIconRenderer.makeKey(
-                    pointSize: trioPointSize,
-                    isDarkAppearance: false,
-                    settings: settings,
-                    battery: viewModel.batteryState,
-                    power: viewModel.powerTelemetry,
-                    fanPercentage: viewModel.averageFanPercentage,
-                    isManualOverride: viewModel.isManualOrCurveOverride,
-                    isChargeHeldByLimiter: false
-                )
-                : nil
-            let degPerSec: Int = (settings.showIcon && settings.iconStyle == .fanBlades)
-                ? Int(round(FanSpinPhysics.degreesPerSecond(
-                    rpm: viewModel.averageRPM,
-                    minRPM: viewModel.averageMinRPM,
-                    maxRPM: viewModel.averageMaxRPM
-                )))
-                : 0
-            return MenuBarButtonPresentationState(
-                showIcon: settings.showIcon,
-                iconStyle: settings.iconStyle,
-                trioKey: trioKey,
-                labelText: label,
-                classicFanDegreesPerSecond: degPerSec,
-                backingScaleFactor: currentScale
-            )
+            buildCurrentMenuBarButtonState()
         } onChange: { [weak self] in
             DispatchQueue.main.async { [weak self] in
-                self?.observeAndRenderMenuBarButton()
+                guard let self else { return }
+                self.isObservationRegistered = false
+                self.observeAndRenderMenuBarButton()
             }
         }
 
@@ -874,13 +889,16 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
 
         let updater = AutoUpdateService.shared
         let updateTitle: String
-        if let manifest = updater.availableManifest {
+        if updater.overallProgressPercent != nil {
+            updateTitle = updater.statusSummaryText
+        } else if let manifest = updater.availableManifest {
             updateTitle = L("Install Update (v\(manifest.version))…", "安裝更新 (v\(manifest.version))…")
         } else {
             updateTitle = L("Check for Updates…", "檢查更新…")
         }
         let updateItem = NSMenuItem(title: updateTitle, action: #selector(menuCheckForUpdates), keyEquivalent: "")
         updateItem.target = self
+        updateItem.isEnabled = !updater.isBusy
         menu.addItem(updateItem)
 
         if !viewModel.isSimulatedMode && viewModel.isAuthorized && !PrivilegedSMCWriter.shared.isRunningAsRoot {

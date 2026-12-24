@@ -81,7 +81,13 @@ public final class FanViewModel: @unchecked Sendable {
     public var powerHistory: [PowerHistoryPoint] = []
     public var powerGraphTimeRange: PowerGraphTimeRange = .fifteenMinutes
 
-    public var activeSelection: ActivePresetSelection = .builtin(.auto)
+    public var activeSelection: ActivePresetSelection = .builtin(.auto) {
+        didSet {
+            if activeSelection != oldValue {
+                rescheduleTimerIfNeeded()
+            }
+        }
+    }
     public var customPresets: [CustomCurvePreset] = []
 
     public var isSafetyTripped: Bool = false
@@ -122,6 +128,11 @@ public final class FanViewModel: @unchecked Sendable {
     private var sudoFallbackConfirmedUnavailable: Bool = false
     private var lastThrottledHardwareWriteTime: Date = .distantPast
     private var throttledHardwareWriteWorkItem: DispatchWorkItem?
+    private let enablePowerHistoryPersistence: Bool
+    private var lastBackgroundHistorySampleAt: Date = .distantPast
+    private var lastHistoryPersistAt: Date = .distantPast
+    private static let maxPowerHistoryRetentionSeconds: TimeInterval = 24 * 3600
+    private static let maxPowerHistoryPoints: Int = 3600
 
     private let smc = SMCService.shared
     private let sim = FanSimulationService.shared
@@ -170,8 +181,12 @@ public final class FanViewModel: @unchecked Sendable {
         } else {
             self.cinemaSoundManager = DispatchQueue.main.sync { CinemaSoundManager.shared }
         }
+        self.enablePowerHistoryPersistence = autoStartTelemetry
         checkHardware()
         loadPresets()
+        if autoStartTelemetry {
+            loadPersistedPowerHistory()
+        }
         setupTerminationObserver()
         if autoStartTelemetry {
             startTelemetry()
@@ -626,9 +641,12 @@ public final class FanViewModel: @unchecked Sendable {
 
     internal var desiredPollInterval: TimeInterval {
         if isAnyUIVisible {
-            return 0.5
+            return 1.5
         }
-        return 1.0
+        if activeSelection != .builtin(.auto) || isSafetyTripped {
+            return 3.0
+        }
+        return 5.0
     }
 
     private func rescheduleTimerIfNeeded() {
@@ -640,7 +658,13 @@ public final class FanViewModel: @unchecked Sendable {
         let newTimer = Timer(timeInterval: targetInterval, repeats: true) { [weak self] _ in
             self?.telemetryTick()
         }
-        newTimer.tolerance = isAnyUIVisible ? 0.1 : 0.15
+        if isAnyUIVisible {
+            newTimer.tolerance = 0.25
+        } else if targetInterval >= 5.0 {
+            newTimer.tolerance = 1.0
+        } else {
+            newTimer.tolerance = 0.5
+        }
         RunLoop.main.add(newTimer, forMode: .common)
         timer = newTimer
     }
@@ -675,6 +699,9 @@ public final class FanViewModel: @unchecked Sendable {
     }
 
     public func stopTelemetry() {
+        if isTelemetryActive {
+            persistPowerHistoryIfNeeded(force: true)
+        }
         isTelemetryActive = false
         scheduledInterval = 0
         timer?.invalidate()
@@ -819,12 +846,15 @@ public final class FanViewModel: @unchecked Sendable {
     public func pollTelemetry(forceFull: Bool = false) {
         lastTelemetryPollUptime = ProcessInfo.processInfo.systemUptime
         if isTelemetryActive && !isAnyUIVisible && !forceFull && !isSimulatedMode {
+            let now = Date()
+            let shouldRecordBackgroundHistory = now.timeIntervalSince(lastBackgroundHistorySampleAt) >= 30.0
             let needsBackgroundThermals = menuBarSettings.showCPUTemp
                 || menuBarSettings.showGPUTemp
                 || activeSelection != .builtin(.auto)
                 || isSafetyTripped
             let needsMenuWatts = menuBarSettings.showPowerWatts
                 || (menuBarSettings.showIcon && menuBarSettings.iconStyle == .trioRing && menuBarSettings.trioCenterSlot == .powerWatts)
+                || shouldRecordBackgroundHistory
 
             let snapshot = smc.readSnapshot(
                 includeThermalSensors: needsBackgroundThermals,
@@ -882,6 +912,27 @@ public final class FanViewModel: @unchecked Sendable {
             if isAnyUIVisible || activeSelection == .manualFixed {
                 syncManualRPM(from: snapshot)
             }
+            if shouldRecordBackgroundHistory {
+                lastBackgroundHistorySampleAt = now
+                let bgWatts = light.systemWatts ?? self.powerTelemetry.systemWatts ?? self.powerTelemetry.dischargingWatts ?? 0.0
+                let bgMaxCap = self.batteryHealth.healthPercent
+                    ?? self.batteryHealth.maximumCapacityPercent
+                    ?? Double(self.batteryHealth.displayMaximumCapacityPercent ?? 100)
+                appendPowerHistoryPoint(
+                    PowerHistoryPoint(
+                        timestamp: now,
+                        inputWatts: self.powerTelemetry.adapterInputWatts ?? 0.0,
+                        systemWatts: bgWatts,
+                        batteryWatts: self.powerTelemetry.signedBatteryWatts ?? 0.0,
+                        displayWatts: self.powerTelemetry.displayWatts ?? 0.0,
+                        batteryPercentage: Double(light.battery.percentage),
+                        batteryTemperatureCelsius: self.batteryTemperature,
+                        maximumCapacityPercent: bgMaxCap,
+                        isCharging: light.battery.isCharging
+                    )
+                )
+            }
+
             if needsBackgroundThermals {
                 checkSafetyWatchdog()
             }
@@ -936,7 +987,8 @@ public final class FanViewModel: @unchecked Sendable {
             ?? powerBundle.health.maximumCapacityPercent
             ?? Double(powerBundle.health.displayMaximumCapacityPercent ?? 94)
         if powerBundle.power.systemWatts != nil || powerBundle.power.adapterInputWatts != nil || powerBundle.power.signedBatteryWatts != nil {
-            powerHistory.append(
+            lastBackgroundHistorySampleAt = powerBundle.power.readAt
+            appendPowerHistoryPoint(
                 PowerHistoryPoint(
                     timestamp: powerBundle.power.readAt,
                     inputWatts: inW,
@@ -949,9 +1001,6 @@ public final class FanViewModel: @unchecked Sendable {
                     isCharging: powerBundle.battery.isCharging
                 )
             )
-            if powerHistory.count > 240 {
-                powerHistory.removeFirst(powerHistory.count - 240)
-            }
         }
 
         syncManualRPM(from: snapshot)
@@ -1376,5 +1425,64 @@ public final class FanViewModel: @unchecked Sendable {
         self.powerHistory.removeAll()
         pollTelemetry()
         evaluatePresetRules(userInitiated: false)
+    }
+
+    // MARK: - Power History Recording & Persistence
+
+    private func appendPowerHistoryPoint(_ point: PowerHistoryPoint) {
+        powerHistory.append(point)
+        let cutoff = point.timestamp.addingTimeInterval(-Self.maxPowerHistoryRetentionSeconds)
+        if let firstValidIdx = powerHistory.firstIndex(where: { $0.timestamp >= cutoff }), firstValidIdx > 0 {
+            powerHistory.removeFirst(firstValidIdx)
+        }
+        if powerHistory.count > Self.maxPowerHistoryPoints {
+            powerHistory.removeFirst(powerHistory.count - Self.maxPowerHistoryPoints)
+        }
+        persistPowerHistoryIfNeeded(force: false)
+    }
+
+    private static func powerHistoryStorageURL() -> URL? {
+        guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return appSupport
+            .appendingPathComponent("CoolMac", isDirectory: true)
+            .appendingPathComponent("power_history.json")
+    }
+
+    private func loadPersistedPowerHistory() {
+        guard enablePowerHistoryPersistence, let url = Self.powerHistoryStorageURL() else { return }
+        guard let data = try? Data(contentsOf: url) else { return }
+        guard let decoded = try? JSONDecoder().decode([PowerHistoryPoint].self, from: data) else { return }
+        let cutoff = Date().addingTimeInterval(-Self.maxPowerHistoryRetentionSeconds)
+        let valid = decoded
+            .filter { $0.timestamp >= cutoff && $0.timestamp <= Date().addingTimeInterval(60) }
+            .sorted { $0.timestamp < $1.timestamp }
+        if valid.count > Self.maxPowerHistoryPoints {
+            self.powerHistory = Array(valid.suffix(Self.maxPowerHistoryPoints))
+        } else {
+            self.powerHistory = valid
+        }
+        if let last = self.powerHistory.last {
+            self.lastBackgroundHistorySampleAt = last.timestamp
+        }
+    }
+
+    private func persistPowerHistoryIfNeeded(force: Bool) {
+        guard enablePowerHistoryPersistence, !isSimulatedMode, !powerHistory.isEmpty else { return }
+        let now = Date()
+        if !force && now.timeIntervalSince(lastHistoryPersistAt) < 300.0 { return }
+        lastHistoryPersistAt = now
+        guard let url = Self.powerHistoryStorageURL() else { return }
+        let snapshotToSave = powerHistory
+        DispatchQueue.global(qos: .utility).async {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let data = try JSONEncoder().encode(snapshotToSave)
+                try data.write(to: url, options: .atomic)
+            } catch {
+                // Best-effort local cache
+            }
+        }
     }
 }

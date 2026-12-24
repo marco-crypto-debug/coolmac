@@ -1371,37 +1371,47 @@ public struct MenuBarPopupView: View {
     }
 
     private func updateAvailablePill(manifest: AppUpdateManifest) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 13.5))
-                .foregroundStyle(.blue)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(.blue)
 
-            VStack(alignment: .leading, spacing: 1) {
-                let titleApp = "CoolMac"
-                Text(L("\(titleApp) v\(manifest.version) Available", "\(titleApp) v\(manifest.version) 可供更新"))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text(updater.statusSummaryText)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    let titleApp = "CoolMac"
+                    Text(L("\(titleApp) v\(manifest.version) Available", "\(titleApp) v\(manifest.version) 可供更新"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(updater.statusSummaryText)
+                        .font(.system(size: 10))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if let pct = updater.overallProgressPercent {
+                    Text("\(pct)%")
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.blue)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Color.blue.opacity(0.16), in: Capsule())
+                } else {
+                    Button(L("Update", "更新")) {
+                        updater.downloadAndInstall(manifest: manifest)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.mini)
+                }
             }
 
-            Spacer()
-
-            if case .downloading(_, let pct) = updater.state {
-                ProgressView(value: pct)
-                    .progressViewStyle(.circular)
-                    .controlSize(.small)
-            } else if case .installing = updater.state {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                Button(L("Update", "更新")) {
-                    updater.downloadAndInstall(manifest: manifest)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.mini)
+            if let progress = updater.overallProgress {
+                ProgressView(value: progress, total: 1.0)
+                    .progressViewStyle(.linear)
+                    .tint(.blue)
             }
         }
         .padding(.horizontal, 10)

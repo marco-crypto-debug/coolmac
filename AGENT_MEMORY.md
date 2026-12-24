@@ -1,7 +1,7 @@
 # 🧠 Project Agent Memory: coolmac
 
 > **專案名稱 Project**: `coolmac`
-> **最後更新時間 Last Updated**: `2026-12-11 13:23:00 +0800`
+> **最後更新時間 Last Updated**: `2026-12-24 10:58:00 +0800`
 > **適用 Agents**: OpenCode, Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, OmO
 
 ---
@@ -25,6 +25,14 @@
 
 ## 🕒 1. Episodic Action Timeline (以前的 Agent 做了些什麼)
 <!-- EPISODIC_LOG_START -->
+### 🔹 [2026-12-24T10:58:00+08:00] @OpenCode
+- **Summary**: Rebuilt Battery & Power Telemetry 2x2 graphs to render strictly real telemetry (removing all synthetic curves), eliminated a `withObservationTracking` multiplier leak causing ~28% continuous CPU usage while tightening adaptive background polling, and upgraded `AutoUpdateService` + UI surfaces with end-to-end 0%–100% progress reporting (`87/87` tests passing).
+- **Root Causes & Fixes**:
+  1. **28.3% CPU / Power Usage Leak (`StatusBarController.swift`, `FanViewModel.swift`)**: Sampling PID 922 revealed ~88% of main-thread samples were spent in `StatusBarController.observeAndRenderMenuBarButton()` and `ObservationRegistrar` hashing. Every wake/display/backing notification called `observeAndRenderMenuBarButton()` without deduplicating the active `withObservationTracking` subscription, stacking duplicate observation chains across days. Fixed by guarding `withObservationTracking` behind `isObservationRegistered` so at most one chain ever exists. Also tuned `FanViewModel.desiredPollInterval` from `0.5s/1.0s` to `1.5s` (UI open), `3.0s` (background non-Auto), and `5.0s` (background Auto, `1.0s` timer tolerance).
+  2. **100% Real Battery & Power Charts (`PowerBatteryModel.swift`, `PowerFlowComponents.swift`, `FanViewModel.swift`)**: Removed all hardcoded synthetic waves (`synthPct`, `synthTemp`, `synthPower`, `synthMaxCap`) from `BatteryQuadTelemetrySnapshot.resolve`. Added true wall-clock `windowStart`/`windowEnd` mapping, chronological bucket downsampling (`<= 120` points), honest `Collecting live telemetry…` state when `< 2` samples exist, 30s lightweight background history recording, 24h (`3600` points) retention, and throttled JSON persistence to `~/Library/Application Support/CoolMac/power_history.json`.
+  3. **End-to-End Auto-Update Percentage Progress (`AutoUpdateService.swift`, `DashboardView.swift`, `MenuBarPopupView.swift`, `StatusBarController.swift`)**: Replaced byte-by-byte `URLSession.bytes` with native `URLSessionDownloadDelegate` (`0%–80%` with MB progress), added byte-level progress callbacks to `verifySHA256` (`80%–88%`), stage progress to `extractAppFromDMG` (`88%–96%`), and launch handoff (`98%–100%`). Added linear `ProgressView` + monospaced `XX%` readouts in Dashboard Settings, MenuBarPopover update pill, and context menu.
+- **Files Touched**: `Sources/MacFanController/Views/StatusBarController.swift`, `Sources/MacFanController/Model/PowerBatteryModel.swift`, `Sources/MacFanController/Views/Components/PowerFlowComponents.swift`, `Sources/MacFanController/ViewModel/FanViewModel.swift`, `Sources/MacFanController/Services/AutoUpdateService.swift`, `Sources/MacFanController/Views/DashboardView.swift`, `Sources/MacFanController/Views/MenuBarPopupView.swift`, `Tests/MacFanControllerTests/FanControllerTests.swift`, `AGENT_MEMORY.md`.
+
 ### 🔹 [2026-12-11T13:23:00+08:00] @OmO
 - **Summary**: Added a real-time, persisted **Spatial Surround Intensity** setting (`0%–100%`, default `100%`) to CoolMac Cinema Mode across DSP, Manager, MenuBarPopupView, DashboardView, and XCTest suite (`86/86` tests passing, release build & `--verify` green).
 - **Architecture & Key Decisions**:

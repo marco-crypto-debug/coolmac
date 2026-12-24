@@ -772,7 +772,7 @@ final class FanControllerTests: XCTestCase {
 
         vm.selectedDashboardSection = .batteryPower
         let quadSnap = vm.batteryQuadTelemetry
-        XCTAssertEqual(quadSnap.points.count, 72)
+        XCTAssertEqual(quadSnap.points.count, 30)
         XCTAssertEqual(quadSnap.currentPercentage, vm.batteryState.percentage)
         XCTAssertGreaterThan(quadSnap.averagePowerWatts, 5.0)
         XCTAssertFalse(quadSnap.timeRemainingText.isEmpty)
@@ -1067,24 +1067,28 @@ final class FanControllerTests: XCTestCase {
         let vm = FanViewModel(autoStartTelemetry: false, presetManager: FanPresetManager(userDefaults: isolatedDefaults))
         defer { vm.stopTelemetry() }
 
-        // 1. When UI is closed, desired polling interval is 1.0s for responsive menu bar updates
+        // 1. When UI is closed in Auto mode, desired polling interval is 5.0s for low background power draw
+        vm.activeSelection = .builtin(.auto)
         vm.setPopoverVisible(false)
         vm.setDashboardVisible(false)
         XCTAssertFalse(vm.isAnyUIVisible)
-        let expectedClosedInterval: TimeInterval = 1.0
-        XCTAssertEqual(vm.desiredPollInterval, expectedClosedInterval, accuracy: 0.001)
+        XCTAssertEqual(vm.desiredPollInterval, 5.0, accuracy: 0.001)
 
-        // 2. When Popover is visible, polling interval is 0.5s for real-time telemetry
+        // 1b. When UI is closed with an active non-Auto preset, polling interval is 3.0s
+        vm.activeSelection = .builtin(.silent)
+        XCTAssertEqual(vm.desiredPollInterval, 3.0, accuracy: 0.001)
+        vm.activeSelection = .builtin(.auto)
+
+        // 2. When Popover is visible, polling interval is 1.5s for smooth live telemetry
         vm.setPopoverVisible(true)
         XCTAssertTrue(vm.isAnyUIVisible)
-        let expectedOpenInterval: TimeInterval = 0.5
-        XCTAssertEqual(vm.desiredPollInterval, expectedOpenInterval, accuracy: 0.001)
+        XCTAssertEqual(vm.desiredPollInterval, 1.5, accuracy: 0.001)
         vm.setPopoverVisible(false)
 
-        // 3. When Dashboard is visible, polling interval matches edition (2.0s for standard, 0.5s for boost)
+        // 3. When Dashboard is visible, polling interval is 1.5s
         vm.setDashboardVisible(true)
         XCTAssertTrue(vm.isAnyUIVisible)
-        XCTAssertEqual(vm.desiredPollInterval, expectedOpenInterval, accuracy: 0.001)
+        XCTAssertEqual(vm.desiredPollInterval, 1.5, accuracy: 0.001)
         vm.setDashboardVisible(false)
 
         // 4. Test Display Sleep suspension
@@ -1105,6 +1109,50 @@ final class FanControllerTests: XCTestCase {
 
         NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
         XCTAssertFalse(vm.isScreenSleeping)
+    }
+
+    func testBatteryQuadTelemetrySnapshotUsesStrictlyRealHistoryWithoutSyntheticCurves() {
+        let now = Date()
+        let battery = BatteryStateSnapshot(percentage: 18, isCharging: false, isConnectedToPower: false, timeToEmptyMinutes: 95)
+        let power = PowerTelemetrySnapshot(systemWatts: 22.5, adapterInputWatts: 0, readAt: now)
+        let health = BatteryHealthSnapshot(maximumCapacityPercent: 89.0, healthPercent: 89.0, temperatureCelsius: 31.4)
+
+        // With empty history, only the single real live point is returned (never 72 synthetic points)
+        let emptySnap = BatteryQuadTelemetrySnapshot.resolve(
+            history: [],
+            battery: battery,
+            power: power,
+            health: health,
+            batteryTemperature: 31.4,
+            range: .fifteenMinutes,
+            now: now
+        )
+        XCTAssertEqual(emptySnap.points.count, 1)
+        XCTAssertFalse(emptySnap.hasSufficientHistory)
+        XCTAssertEqual(emptySnap.points[0].batteryPercentage, 18.0, accuracy: 0.01)
+        XCTAssertEqual(emptySnap.points[0].temperatureCelsius, 31.4, accuracy: 0.01)
+        XCTAssertEqual(emptySnap.points[0].powerWatts, 22.5, accuracy: 0.01)
+        XCTAssertEqual(emptySnap.points[0].maximumCapacityPercent, 89.0, accuracy: 0.01)
+        XCTAssertEqual(emptySnap.averagePowerWatts, 22.5, accuracy: 0.01)
+
+        // With real recorded samples, exact timestamps and values are preserved with zero fake plateaus
+        let h1 = PowerHistoryPoint(timestamp: now.addingTimeInterval(-300), inputWatts: 0, systemWatts: 18.0, batteryWatts: -18.0, displayWatts: 3.0, batteryPercentage: 21.0, batteryTemperatureCelsius: 30.8, maximumCapacityPercent: 89.0, isCharging: false)
+        let h2 = PowerHistoryPoint(timestamp: now.addingTimeInterval(-120), inputWatts: 0, systemWatts: 24.0, batteryWatts: -24.0, displayWatts: 3.5, batteryPercentage: 19.0, batteryTemperatureCelsius: 31.1, maximumCapacityPercent: 89.0, isCharging: false)
+        let liveSnap = BatteryQuadTelemetrySnapshot.resolve(
+            history: [h1, h2],
+            battery: battery,
+            power: power,
+            health: health,
+            batteryTemperature: 31.4,
+            range: .fifteenMinutes,
+            now: now
+        )
+        XCTAssertEqual(liveSnap.points.count, 3)
+        XCTAssertTrue(liveSnap.hasSufficientHistory)
+        XCTAssertEqual(liveSnap.points[0].batteryPercentage, 21.0, accuracy: 0.01)
+        XCTAssertEqual(liveSnap.points[1].batteryPercentage, 19.0, accuracy: 0.01)
+        XCTAssertEqual(liveSnap.points[2].batteryPercentage, 18.0, accuracy: 0.01)
+        XCTAssertEqual(liveSnap.averagePowerWatts, (18.0 + 24.0 + 22.5) / 3.0, accuracy: 0.05)
     }
 
     @MainActor

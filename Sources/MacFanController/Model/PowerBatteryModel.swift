@@ -240,7 +240,7 @@ public struct PowerTelemetrySnapshot: Sendable, Equatable {
     }
 }
 
-public struct PowerHistoryPoint: Identifiable, Sendable, Equatable {
+public struct PowerHistoryPoint: Identifiable, Sendable, Equatable, Codable {
     public let id: UUID
     public let timestamp: Date
     public let inputWatts: Double
@@ -306,6 +306,9 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
     }
 
     public let points: [Point]
+    public let windowStart: Date
+    public let windowEnd: Date
+    public let rawSampleCount: Int
     public let currentPercentage: Int
     public let chargeHeaderTitle: String
     public let chargeHeaderValue: String
@@ -314,6 +317,10 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
     public let timeRemainingText: String
     public let currentMaximumCapacityPercent: Int
     public let batteryChargeLimitLinePercent: Double
+
+    public var hasSufficientHistory: Bool {
+        points.count >= 2
+    }
 
     public static func resolve(
         history: [PowerHistoryPoint],
@@ -327,197 +334,138 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
     ) -> BatteryQuadTelemetrySnapshot {
         let clampedLimit = Double(max(50, min(100, chargeLimitPercent)))
         let livePct = Double(max(0, min(100, battery.percentage)))
-        let liveTemp = batteryTemperature.isFinite && batteryTemperature > 10 ? batteryTemperature : (health.temperatureCelsius ?? 33.3)
-        let liveWatts: Double = {
-            if let sys = power.systemWatts, sys.isFinite, sys > 0.2 { return sys }
-            if let dis = power.dischargingWatts, dis.isFinite, dis > 0.2 { return dis }
-            if let inp = power.adapterInputWatts, inp.isFinite, inp > 0.2 { return inp }
-            return 16.41
-        }()
-        let liveMaxCap = Double(health.displayMaximumCapacityPercent ?? Int(round(health.healthPercent ?? 94.0)))
-        let sampleCount = 72
         let windowSpan = range.durationSeconds
         let windowStart = now.addingTimeInterval(-windowSpan)
+        let windowEnd = now
 
-        // Filter recent live points within the window
-        let recentLive = history.filter { $0.timestamp >= windowStart && $0.timestamp <= now.addingTimeInterval(5) }
+        // Strictly filter and sort real recorded samples within [windowStart, now + 5s]
+        let recentLive = history
+            .filter { $0.timestamp >= windowStart && $0.timestamp <= now.addingTimeInterval(5.0) }
+            .sorted { $0.timestamp < $1.timestamp }
 
-        // Power consumption control nodes (normalized 0...1 across the window) for crisp angular profile
-        let powerAnchorKnots: [(t: Double, factor: Double)] = [
-            (0.00, 0.34),
-            (0.03, 0.56),
-            (0.09, 0.62),
-            (0.17, 1.24),
-            (0.24, 0.82),
-            (0.32, 1.13),
-            (0.39, 0.85),
-            (0.47, 0.71),
-            (0.55, 0.74),
-            (0.63, 0.86),
-            (0.70, 1.16),
-            (0.78, 1.38),
-            (0.85, 1.19),
-            (0.93, 1.42),
-            (1.00, 1.00)
-        ]
-
-        func interpolatePowerFactor(_ t: Double) -> Double {
-            guard let first = powerAnchorKnots.first, let last = powerAnchorKnots.last else { return 1.0 }
-            if t <= first.t { return first.factor }
-            if t >= last.t { return last.factor }
-            for idx in 0..<(powerAnchorKnots.count - 1) {
-                let a = powerAnchorKnots[idx]
-                let b = powerAnchorKnots[idx + 1]
-                if t >= a.t && t <= b.t {
-                    let u = (t - a.t) / max(0.0001, b.t - a.t)
-                    return a.factor + (b.factor - a.factor) * u
-                }
+        let liveTemp: Double = {
+            if batteryTemperature.isFinite && batteryTemperature > 5.0 {
+                return batteryTemperature
             }
-            return 1.0
-        }
+            if let hTemp = health.temperatureCelsius, hTemp.isFinite, hTemp > 5.0 {
+                return hTemp
+            }
+            return recentLive.last?.batteryTemperatureCelsius ?? 30.0
+        }()
 
-        // Normalize so average matches realistic baseline while ending smoothly at liveWatts
-        let baseAvgWatts = max(4.5, liveWatts * 0.92)
+        let liveWatts: Double = {
+            if let sys = power.systemWatts, sys.isFinite, sys >= 0 { return sys }
+            if let dis = power.dischargingWatts, dis.isFinite, dis >= 0 { return dis }
+            if let inp = power.adapterInputWatts, inp.isFinite, inp >= 0 { return inp }
+            return 0.0
+        }()
 
-        var builtPoints: [Point] = []
-        builtPoints.reserveCapacity(sampleCount)
+        let liveMaxCap: Double = {
+            if let pct = health.healthPercent, pct.isFinite, pct > 0 { return pct }
+            if let pct = health.maximumCapacityPercent, pct.isFinite, pct > 0 { return pct }
+            if let pct = health.displayMaximumCapacityPercent, pct > 0 { return Double(pct) }
+            return recentLive.last?.maximumCapacityPercent ?? 100.0
+        }()
 
-        for idx in 0..<sampleCount {
-            let t = Double(idx) / Double(max(1, sampleCount - 1))
-            let ptDate = windowStart.addingTimeInterval(t * windowSpan)
+        var rawPoints: [Point] = []
+        rawPoints.reserveCapacity(recentLive.count + 1)
 
-            // 1. Battery Level (%) curve: realistic plateau around limit with dip/charge ramps transitioning into livePct
-            let synthPct: Double = {
-                let plateau = clampedLimit
-                if t < 0.03 {
-                    return plateau
-                } else if t < 0.07 {
-                    let u = (t - 0.03) / 0.04
-                    return plateau - 18.0 * sin(u * .pi * 0.5)
-                } else if t < 0.10 {
-                    let u = (t - 0.07) / 0.03
-                    return (plateau - 18.0) + 18.0 * u
-                } else if t < 0.54 {
-                    return plateau
-                } else if t < 0.57 {
-                    let u = (t - 0.54) / 0.03
-                    return plateau - 9.0 * u
-                } else if t < 0.69 {
-                    return plateau - 9.0
-                } else if t < 0.71 {
-                    let u = (t - 0.69) / 0.02
-                    return (plateau - 9.0) + 9.0 * u
-                } else if t < 0.91 {
-                    return plateau
-                } else {
-                    let u = (t - 0.91) / 0.09
-                    return plateau + (livePct - plateau) * u
-                }
+        for (idx, sample) in recentLive.enumerated() {
+            let watts: Double = {
+                if sample.systemWatts > 0 { return sample.systemWatts }
+                if abs(sample.batteryWatts) > 0 { return abs(sample.batteryWatts) }
+                return max(0, sample.inputWatts)
             }()
-
-            // 2. Battery Temperature (°C) curve: multi-peak thermal spikes & exponential cooling ending at liveTemp
-            let synthTemp: Double = {
-                let floorTemp = max(22.0, liveTemp - 4.8)
-                let spanTemp = max(3.6, liveTemp - floorTemp)
-                var env = 0.04
-                // Spike 1 + cooling decay
-                if t >= 0.02 && t < 0.33 {
-                    let dt1 = max(0, t - 0.05)
-                    let primary = t < 0.05 ? ((t - 0.02) / 0.03) * 0.95 : 0.95 * exp(-dt1 * 18.0)
-                    let shoulder = (t >= 0.09 && t < 0.28) ? 0.36 * exp(-max(0, t - 0.11) * 19.0) : 0.0
-                    env = max(env, primary + shoulder)
-                }
-                // Minor blip at t = 0.35
-                if t >= 0.34 && t < 0.44 {
-                    env = max(env, 0.22 * exp(-max(0, t - 0.35) * 32.0))
-                }
-                // Spike 2 + secondary shoulder
-                if t >= 0.64 && t < 0.87 {
-                    let rise = t < 0.67 ? ((t - 0.64) / 0.03) * 0.82 : 0.82 * exp(-max(0, t - 0.67) * 22.0)
-                    let sh2 = (t >= 0.72 && t < 0.85) ? 0.34 * exp(-max(0, t - 0.74) * 24.0) : 0.0
-                    env = max(env, rise + sh2)
-                }
-                // Final active climb with realistic thermal steps to liveTemp
-                if t >= 0.87 {
-                    let u = (t - 0.87) / 0.13
-                    let stepped = 0.10 + 0.82 * pow(u, 0.65)
-                        + sin(u * .pi * 7.0) * 0.065
-                        + cos(u * .pi * 13.0) * 0.035 * (1.0 - u * 0.5)
-                    env = max(env, min(1.0, stepped))
-                }
-                return floorTemp + spanTemp * env
-            }()
-
-            // 3. Power Consumption (W) curve
-            let synthPower: Double = {
-                let f = interpolatePowerFactor(t)
-                if t >= 0.93 {
-                    let u = (t - 0.93) / 0.07
-                    let startW = baseAvgWatts * interpolatePowerFactor(0.93)
-                    return max(1.0, startW + (liveWatts - startW) * u)
-                }
-                return max(1.0, baseAvgWatts * f)
-            }()
-
-            // 4. Maximum Capacity (%) trace: raw coulomb counter micro-ripple + calibration dip around liveMaxCap
-            let synthMaxCap: Double = {
-                let fastRipple = sin(Double(idx) * 1.9) * 0.48 + cos(Double(idx) * 3.1) * 0.34
-                let slowDrift = sin(t * .pi * 2.4 + 0.4) * 0.55
-                let dip: Double = {
-                    let dist = abs(t - 0.79)
-                    if dist < 0.045 {
-                        return -2.45 * pow(1.0 - dist / 0.045, 1.6)
-                    }
-                    let dist2 = abs(t - 0.26)
-                    if dist2 < 0.03 {
-                        return -1.15 * (1.0 - dist2 / 0.03)
-                    }
-                    return 0.0
-                }()
-                let raw = liveMaxCap + fastRipple + slowDrift + dip
-                if idx == sampleCount - 1 {
-                    return liveMaxCap
-                }
-                return max(50.0, min(105.0, raw))
-            }()
-
-            builtPoints.append(
+            rawPoints.append(
                 Point(
                     id: idx,
-                    timestamp: ptDate,
-                    batteryPercentage: idx == sampleCount - 1 ? livePct : max(0, min(100, synthPct)),
-                    temperatureCelsius: idx == sampleCount - 1 ? liveTemp : synthTemp,
-                    powerWatts: idx == sampleCount - 1 ? liveWatts : synthPower,
-                    maximumCapacityPercent: synthMaxCap
+                    timestamp: sample.timestamp,
+                    batteryPercentage: max(0, min(100, sample.batteryPercentage)),
+                    temperatureCelsius: sample.batteryTemperatureCelsius,
+                    powerWatts: max(0, watts),
+                    maximumCapacityPercent: sample.maximumCapacityPercent
                 )
             )
         }
 
-        // Overlay real recorded history samples at their true wall-clock timestamps when spanning >= 15s
-        if let firstLive = recentLive.first,
-           let lastLive = recentLive.last,
-           recentLive.count >= 4,
-           lastLive.timestamp.timeIntervalSince(firstLive.timestamp) >= 15.0 {
-            for idx in 0..<(builtPoints.count - 1) {
-                let ptTime = builtPoints[idx].timestamp
-                guard ptTime >= firstLive.timestamp else { continue }
-                if let nearest = recentLive.min(by: { abs($0.timestamp.timeIntervalSince(ptTime)) < abs($1.timestamp.timeIntervalSince(ptTime)) }) {
-                    let prevSynth = builtPoints[idx]
-                    builtPoints[idx] = Point(
-                        id: idx,
-                        timestamp: ptTime,
-                        batteryPercentage: nearest.batteryPercentage,
-                        temperatureCelsius: nearest.batteryTemperatureCelsius,
-                        powerWatts: max(0.5, nearest.systemWatts > 0 ? nearest.systemWatts : prevSynth.powerWatts),
-                        maximumCapacityPercent: prevSynth.maximumCapacityPercent
+        // Append the live sensor reading as the latest anchor if history is empty or >1.5s behind now
+        if rawPoints.isEmpty || now.timeIntervalSince(rawPoints.last!.timestamp) >= 1.5 {
+            rawPoints.append(
+                Point(
+                    id: rawPoints.count,
+                    timestamp: now,
+                    batteryPercentage: livePct,
+                    temperatureCelsius: liveTemp,
+                    powerWatts: max(0, liveWatts),
+                    maximumCapacityPercent: liveMaxCap
+                )
+            )
+        }
+
+        // Downsample cleanly into at most 120 chronological buckets if history is dense, never fabricating data
+        let maxRenderedPoints = 120
+        let builtPoints: [Point]
+        if rawPoints.count <= maxRenderedPoints {
+            builtPoints = rawPoints.enumerated().map { idx, pt in
+                Point(
+                    id: idx,
+                    timestamp: pt.timestamp,
+                    batteryPercentage: pt.batteryPercentage,
+                    temperatureCelsius: pt.temperatureCelsius,
+                    powerWatts: pt.powerWatts,
+                    maximumCapacityPercent: pt.maximumCapacityPercent
+                )
+            }
+        } else {
+            let interior = rawPoints.dropFirst().dropLast()
+            let targetInteriorBuckets = maxRenderedPoints - 2
+            let firstPt = rawPoints.first!
+            let lastPt = rawPoints.last!
+            let span = max(1.0, lastPt.timestamp.timeIntervalSince(firstPt.timestamp))
+            var buckets = Array(repeating: [Point](), count: targetInteriorBuckets)
+            for pt in interior {
+                let u = max(0.0, min(0.999999, pt.timestamp.timeIntervalSince(firstPt.timestamp) / span))
+                let bucketIdx = Int(u * Double(targetInteriorBuckets))
+                buckets[bucketIdx].append(pt)
+            }
+            var reduced: [Point] = [firstPt]
+            reduced.reserveCapacity(maxRenderedPoints)
+            for group in buckets where !group.isEmpty {
+                let count = Double(group.count)
+                let avgTime = group.reduce(0.0) { $0 + $1.timestamp.timeIntervalSinceReferenceDate } / count
+                let avgPct = group.reduce(0.0) { $0 + $1.batteryPercentage } / count
+                let avgTemp = group.reduce(0.0) { $0 + $1.temperatureCelsius } / count
+                let avgPower = group.reduce(0.0) { $0 + $1.powerWatts } / count
+                let avgCap = group.reduce(0.0) { $0 + $1.maximumCapacityPercent } / count
+                reduced.append(
+                    Point(
+                        id: reduced.count,
+                        timestamp: Date(timeIntervalSinceReferenceDate: avgTime),
+                        batteryPercentage: avgPct,
+                        temperatureCelsius: avgTemp,
+                        powerWatts: avgPower,
+                        maximumCapacityPercent: avgCap
                     )
-                }
+                )
+            }
+            reduced.append(lastPt)
+            builtPoints = reduced.enumerated().map { idx, pt in
+                Point(
+                    id: idx,
+                    timestamp: pt.timestamp,
+                    batteryPercentage: pt.batteryPercentage,
+                    temperatureCelsius: pt.temperatureCelsius,
+                    powerWatts: pt.powerWatts,
+                    maximumCapacityPercent: pt.maximumCapacityPercent
+                )
             }
         }
 
-        let avgW = builtPoints.isEmpty
-            ? liveWatts
-            : (builtPoints.reduce(0.0) { $0 + $1.powerWatts } / Double(builtPoints.count))
+        let avgW: Double = {
+            guard !rawPoints.isEmpty else { return liveWatts }
+            return rawPoints.reduce(0.0) { $0 + $1.powerWatts } / Double(rawPoints.count)
+        }()
+        let estimateWatts = max(2.5, avgW > 0.5 ? avgW : liveWatts)
 
         // Resolve header strings
         let (chargeTitle, chargeVal): (String, String) = {
@@ -541,7 +489,7 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
                 }
                 let fullWh = Double(health.maximumCapacityMAh ?? 5800) * (power.batteryVolts ?? 11.8) / 1000.0
                 let curWh = max(1.0, fullWh * (livePct / 100.0))
-                let estMins = max(5, Int(round((curWh / max(2.5, avgW)) * 60.0)))
+                let estMins = max(5, Int(round((curWh / estimateWatts) * 60.0)))
                 return (L("Time Remaining", "剩餘時間"), PowerDurationFormatter.hoursMinutes(minutes: estMins))
             }
         }()
@@ -552,12 +500,15 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
             }
             let fullWh = Double(health.maximumCapacityMAh ?? 5800) * (power.batteryVolts ?? 12.0) / 1000.0
             let curWh = max(1.0, fullWh * (livePct / 100.0))
-            let estMins = max(5, Int(round((curWh / max(2.5, avgW)) * 60.0)))
+            let estMins = max(5, Int(round((curWh / estimateWatts) * 60.0)))
             return PowerDurationFormatter.hoursMinutes(minutes: estMins)
         }()
 
         return BatteryQuadTelemetrySnapshot(
             points: builtPoints,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            rawSampleCount: recentLive.count,
             currentPercentage: battery.percentage,
             chargeHeaderTitle: chargeTitle,
             chargeHeaderValue: chargeVal,

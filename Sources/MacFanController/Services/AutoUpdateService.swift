@@ -109,13 +109,19 @@ public final class AutoUpdateService {
 
     public static let defaultFeedURL = URL(string: "https://coolmac.pages.dev/version.json")!
 
+    public enum InstallStage: Equatable, Sendable {
+        case verifying
+        case extracting
+        case launching
+    }
+
     public enum UpdateState: Equatable, Sendable {
         case idle
         case checking
         case upToDate(version: String, checkedAt: Date)
         case updateAvailable(AppUpdateManifest)
-        case downloading(manifest: AppUpdateManifest, progress: Double)
-        case installing(manifest: AppUpdateManifest)
+        case downloading(manifest: AppUpdateManifest, progress: Double, receivedBytes: Int64, totalBytes: Int64)
+        case installing(manifest: AppUpdateManifest, progress: Double, stage: InstallStage)
         case failed(String)
     }
 
@@ -192,12 +198,26 @@ public final class AutoUpdateService {
     public var availableManifest: AppUpdateManifest? {
         switch state {
         case .updateAvailable(let manifest),
-             .downloading(let manifest, _),
-             .installing(let manifest):
+             .downloading(let manifest, _, _, _),
+             .installing(let manifest, _, _):
             return manifest
         default:
             return nil
         }
+    }
+
+    public var overallProgress: Double? {
+        switch state {
+        case .downloading(_, let progress, _, _),
+             .installing(_, let progress, _):
+            return max(0.0, min(1.0, progress))
+        default:
+            return nil
+        }
+    }
+
+    public var overallProgressPercent: Int? {
+        overallProgress.map { Int(($0 * 100.0).rounded()) }
     }
 
     public var isBusy: Bool {
@@ -207,6 +227,10 @@ public final class AutoUpdateService {
         default:
             return false
         }
+    }
+
+    private static func formatMB(_ bytes: Int64) -> String {
+        String(format: "%.1f", Double(max(0, bytes)) / 1_048_576.0)
     }
 
     public var statusSummaryText: String {
@@ -226,11 +250,27 @@ public final class AutoUpdateService {
             return L("Up to date (v\(ver))", "已是最新版本 (v\(ver))")
         case .updateAvailable(let manifest):
             return L("Update v\(manifest.version) available", "有可用更新 v\(manifest.version)")
-        case .downloading(let manifest, let progress):
-            let pct = Int((progress * 100).rounded())
+        case .downloading(let manifest, let progress, let receivedBytes, let totalBytes):
+            let pct = Int((max(0.0, min(1.0, progress)) * 100.0).rounded())
+            if totalBytes > 0 {
+                let rx = Self.formatMB(receivedBytes)
+                let tot = Self.formatMB(totalBytes)
+                return L("Downloading v\(manifest.version)… \(pct)% (\(rx) / \(tot) MB)", "正在下載 v\(manifest.version)… \(pct)%（\(rx) / \(tot) MB）")
+            } else if receivedBytes > 0 {
+                let rx = Self.formatMB(receivedBytes)
+                return L("Downloading v\(manifest.version)… \(pct)% (\(rx) MB)", "正在下載 v\(manifest.version)… \(pct)%（\(rx) MB）")
+            }
             return L("Downloading v\(manifest.version)… \(pct)%", "正在下載 v\(manifest.version)… \(pct)%")
-        case .installing(let manifest):
-            return L("Verifying & installing v\(manifest.version)…", "正在驗證並安裝 v\(manifest.version)…")
+        case .installing(let manifest, let progress, let stage):
+            let pct = Int((max(0.0, min(1.0, progress)) * 100.0).rounded())
+            switch stage {
+            case .verifying:
+                return L("Verifying v\(manifest.version) SHA-256… \(pct)%", "正在驗證 v\(manifest.version) SHA-256… \(pct)%")
+            case .extracting:
+                return L("Extracting v\(manifest.version)… \(pct)%", "正在解壓縮 v\(manifest.version)… \(pct)%")
+            case .launching:
+                return L("Installing & relaunching v\(manifest.version)… \(pct)%", "正在安裝並重新啟動 v\(manifest.version)… \(pct)%")
+            }
         case .failed(let message):
             return message
         }
@@ -250,22 +290,39 @@ public final class AutoUpdateService {
         return remoteBuild > localBuild
     }
 
-    public nonisolated static func verifySHA256(fileURL: URL, expectedHex: String) throws -> Bool {
+    public nonisolated static func verifySHA256(
+        fileURL: URL,
+        expectedHex: String,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) throws -> Bool {
         let cleanExpected = expectedHex.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard cleanExpected.count == 64 else { return false }
+        let totalSize = Int64((try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value ?? 0)
         let handle = try FileHandle(forReadingFrom: fileURL)
         defer { try? handle.close() }
 
         var hasher = SHA256()
+        var hashedBytes: Int64 = 0
+        var lastReportedBucket: Int = -1
         while autoreleasepool(invoking: {
             let chunk = try? handle.read(upToCount: 256 * 1024)
             if let chunk, !chunk.isEmpty {
                 hasher.update(data: chunk)
+                hashedBytes += Int64(chunk.count)
+                if let onProgress, totalSize > 0 {
+                    let frac = min(1.0, Double(hashedBytes) / Double(totalSize))
+                    let bucket = Int((frac * 20.0).rounded(.down))
+                    if bucket != lastReportedBucket {
+                        lastReportedBucket = bucket
+                        onProgress(frac)
+                    }
+                }
                 return true
             }
             return false
         }) {}
 
+        onProgress?(1.0)
         let digest = hasher.finalize()
         let actualHex = digest.map { String(format: "%02x", $0) }.joined()
         return actualHex == cleanExpected
@@ -372,7 +429,7 @@ public final class AutoUpdateService {
             return
         }
 
-        state = .downloading(manifest: manifest, progress: 0.04)
+        state = .downloading(manifest: manifest, progress: 0.01, receivedBytes: 0, totalBytes: 0)
 
         activeTask?.cancel()
         activeTask = Task { @MainActor [weak self] in
@@ -386,10 +443,16 @@ public final class AutoUpdateService {
 
                 try await self.streamDownload(from: dmgURL, to: localDMG, manifest: manifest)
 
-                self.state = .installing(manifest: manifest)
+                self.state = .installing(manifest: manifest, progress: 0.80, stage: .verifying)
 
+                let verifyProgress: @Sendable (Double) -> Void = { [weak self] frac in
+                    let mapped = 0.80 + max(0.0, min(1.0, frac)) * 0.08
+                    Task { @MainActor [weak self] in
+                        self?.state = .installing(manifest: manifest, progress: mapped, stage: .verifying)
+                    }
+                }
                 let validHash = try await Task.detached(priority: .userInitiated) {
-                    try AutoUpdateService.verifySHA256(fileURL: localDMG, expectedHex: manifest.sha256)
+                    try AutoUpdateService.verifySHA256(fileURL: localDMG, expectedHex: manifest.sha256, onProgress: verifyProgress)
                 }.value
 
                 guard validHash else {
@@ -399,10 +462,19 @@ public final class AutoUpdateService {
                     ])
                 }
 
+                self.state = .installing(manifest: manifest, progress: 0.88, stage: .extracting)
+
+                let extractProgress: @Sendable (Double) -> Void = { [weak self] frac in
+                    let mapped = 0.88 + max(0.0, min(1.0, frac)) * 0.08
+                    Task { @MainActor [weak self] in
+                        self?.state = .installing(manifest: manifest, progress: mapped, stage: .extracting)
+                    }
+                }
                 let stagedApp = try await Task.detached(priority: .userInitiated) {
-                    try AutoUpdateService.extractAppFromDMG(dmgURL: localDMG, workDir: workDir)
+                    try AutoUpdateService.extractAppFromDMG(dmgURL: localDMG, workDir: workDir, onProgress: extractProgress)
                 }.value
 
+                self.state = .installing(manifest: manifest, progress: 0.98, stage: .launching)
                 try self.launchDetachedInstallerAndTerminate(stagedAppURL: stagedApp, workDir: workDir)
             } catch is CancellationError {
                 try? FileManager.default.removeItem(at: workDir)
@@ -415,51 +487,148 @@ public final class AutoUpdateService {
         }
     }
 
-    private func streamDownload(from url: URL, to destination: URL, manifest: AppUpdateManifest) async throws {
-        var req = URLRequest(url: url)
-        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        req.timeoutInterval = 60
+    private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+        private let lock = NSLock()
+        private let destination: URL
+        private let onProgress: @Sendable (Int64, Int64) -> Void
+        private var continuation: CheckedContinuation<Void, Error>?
+        private var movedFile = false
 
-        let (bytes, response) = try await URLSession.shared.bytes(for: req)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw NSError(domain: "AutoUpdate", code: 3, userInfo: [
-                NSLocalizedDescriptionKey: L("Failed to download MacFanController.dmg (HTTP \(code)).", "下載 MacFanController.dmg 失敗（HTTP \(code)）。")
-            ])
+        init(destination: URL, onProgress: @escaping @Sendable (Int64, Int64) -> Void, continuation: CheckedContinuation<Void, Error>) {
+            self.destination = destination
+            self.onProgress = onProgress
+            self.continuation = continuation
         }
 
-        let expectedBytes = max(response.expectedContentLength, 2_500_000)
-        FileManager.default.createFile(atPath: destination.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: destination)
-        defer { try? handle.close() }
-
-        var buffer = Data()
-        buffer.reserveCapacity(64 * 1024)
-        var received: Int64 = 0
-        var lastReportedPct: Int = 4
-
-        for try await byte in bytes {
-            buffer.append(byte)
-            if buffer.count >= 64 * 1024 {
-                try handle.write(contentsOf: buffer)
-                received += Int64(buffer.count)
-                buffer.removeAll(keepingCapacity: true)
-
-                let pct = min(98, max(5, Int((Double(received) / Double(expectedBytes)) * 100)))
-                if pct != lastReportedPct {
-                    lastReportedPct = pct
-                    self.state = .downloading(manifest: manifest, progress: Double(pct) / 100.0)
-                }
+        private func finish(_ result: Result<Void, Error>) {
+            lock.lock()
+            let cont = continuation
+            continuation = nil
+            lock.unlock()
+            guard let cont else { return }
+            switch result {
+            case .success:
+                cont.resume()
+            case .failure(let err):
+                cont.resume(throwing: err)
             }
         }
 
-        if !buffer.isEmpty {
-            try handle.write(contentsOf: buffer)
+        func urlSession(
+            _ session: URLSession,
+            downloadTask: URLSessionDownloadTask,
+            didWriteData bytesWritten: Int64,
+            totalBytesWritten: Int64,
+            totalBytesExpectedToWrite: Int64
+        ) {
+            onProgress(totalBytesWritten, totalBytesExpectedToWrite)
         }
-        self.state = .downloading(manifest: manifest, progress: 1.0)
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+            if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                let code = http.statusCode
+                finish(.failure(NSError(domain: "AutoUpdate", code: 3, userInfo: [
+                    NSLocalizedDescriptionKey: L("Failed to download MacFanController.dmg (HTTP \(code)).", "下載 MacFanController.dmg 失敗（HTTP \(code)）。")
+                ])))
+                return
+            }
+            do {
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    try FileManager.default.removeItem(at: destination)
+                }
+                try FileManager.default.moveItem(at: location, to: destination)
+                lock.lock()
+                movedFile = true
+                lock.unlock()
+                let finalSize = Int64((try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0)
+                if finalSize > 0 {
+                    onProgress(finalSize, finalSize)
+                }
+                finish(.success(()))
+            } catch {
+                finish(.failure(error))
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if let error {
+                finish(.failure(error))
+            } else {
+                lock.lock()
+                let moved = movedFile
+                lock.unlock()
+                if !moved {
+                    finish(.failure(NSError(domain: "AutoUpdate", code: 3, userInfo: [
+                        NSLocalizedDescriptionKey: L("Download completed without producing an update file.", "下載已完成但未產生更新檔案。")
+                    ])))
+                }
+            }
+        }
     }
 
-    private nonisolated static func extractAppFromDMG(dmgURL: URL, workDir: URL) throws -> URL {
+    private func streamDownload(from url: URL, to destination: URL, manifest: AppUpdateManifest) async throws {
+        var req = URLRequest(url: url)
+        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        req.timeoutInterval = 120
+        req.setValue("CoolMac/\(currentVersionString) (macOS)", forHTTPHeaderField: "User-Agent")
+
+        final class SessionBox: @unchecked Sendable {
+            var session: URLSession?
+            var task: URLSessionDownloadTask?
+        }
+        let box = SessionBox()
+
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let delegate = DownloadProgressDelegate(
+                    destination: destination,
+                    onProgress: { [weak self] received, expected in
+                        let denominator = expected > 0 ? Double(expected) : Double(max(received + 512_000, 4_000_000))
+                        let rawFrac = max(0.0, min(1.0, Double(received) / denominator))
+                        let mapped = 0.02 + rawFrac * 0.78
+                        Task { @MainActor [weak self] in
+                            guard let self else { return }
+                            if case .downloading(_, let prev, let prevRx, _) = self.state {
+                                let prevPct = Int((prev * 100.0).rounded())
+                                let newPct = Int((mapped * 100.0).rounded())
+                                if newPct == prevPct && (received - prevRx) < 131_072 && received != expected {
+                                    return
+                                }
+                            }
+                            self.state = .downloading(
+                                manifest: manifest,
+                                progress: mapped,
+                                receivedBytes: received,
+                                totalBytes: expected > 0 ? expected : 0
+                            )
+                        }
+                    },
+                    continuation: continuation
+                )
+                let config = URLSessionConfiguration.ephemeral
+                config.timeoutIntervalForRequest = 60
+                config.timeoutIntervalForResource = 300
+                let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+                let task = session.downloadTask(with: req)
+                box.session = session
+                box.task = task
+                task.resume()
+            }
+        } onCancel: {
+            box.task?.cancel()
+            box.session?.invalidateAndCancel()
+        }
+        box.session?.finishTasksAndInvalidate()
+
+        let finalBytes = Int64((try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0)
+        self.state = .downloading(manifest: manifest, progress: 0.80, receivedBytes: finalBytes, totalBytes: finalBytes)
+    }
+
+    private nonisolated static func extractAppFromDMG(
+        dmgURL: URL,
+        workDir: URL,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) throws -> URL {
         let attachProc = Process()
         attachProc.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
         attachProc.arguments = ["attach", "-nobrowse", "-readonly", "-plist", dmgURL.path]
@@ -500,6 +669,7 @@ public final class AutoUpdateService {
             detach.waitUntilExit()
         }
 
+        onProgress?(0.35)
         let mountedVolumeURL = URL(fileURLWithPath: mountPoint, isDirectory: true)
         let expectedApp = "CoolMac.app"
         let candidateNames = ["CoolMac.app", "MacFanController.app", "Mac Fan Controller.app"]
@@ -530,6 +700,7 @@ public final class AutoUpdateService {
             try FileManager.default.removeItem(at: stagedAppURL)
         }
         try FileManager.default.copyItem(at: mountedAppURL, to: stagedAppURL)
+        onProgress?(0.85)
 
         // Strip quarantine xattr on staged app
         let xattrProc = Process()
@@ -537,6 +708,7 @@ public final class AutoUpdateService {
         xattrProc.arguments = ["-cr", stagedAppURL.path]
         try? xattrProc.run()
         xattrProc.waitUntilExit()
+        onProgress?(1.0)
 
         return stagedAppURL
     }
