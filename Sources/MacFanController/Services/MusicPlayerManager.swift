@@ -200,8 +200,17 @@ public final class MusicPlayerManager: @unchecked Sendable {
             if settings.isEnabled && (hasActiveDesktopSurface || isUIConsumerVisible) {
                 pollNow()
             }
-            DispatchQueue.main.async { [weak self] in
-                self?.onSurfacesChanged?()
+            let surfacesChanged = oldValue.isEnabled != settings.isEnabled
+                || oldValue.enabledSurfaces != settings.enabledSurfaces
+                || oldValue.visualStyle != settings.visualStyle
+                || oldValue.floatingLayout != settings.floatingLayout
+                || oldValue.autoHideWhenStopped != settings.autoHideWhenStopped
+                || oldValue.notchOnExternalDisplays != settings.notchOnExternalDisplays
+                || oldValue.lockScreenShowOnlyWhenPlaying != settings.lockScreenShowOnlyWhenPlaying
+            if surfacesChanged {
+                DispatchQueue.main.async { [weak self] in
+                    self?.onSurfacesChanged?()
+                }
             }
             if settings.syncedLyricsEnabled && track.hasTrack && (lyricsState == .idle || lyricsState == .unavailable) {
                 refreshLyrics()

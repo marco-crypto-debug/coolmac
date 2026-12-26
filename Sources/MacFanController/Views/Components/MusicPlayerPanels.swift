@@ -7,15 +7,18 @@ import SwiftUI
 
 public final class MusicPlayerOverlayPanel: NSPanel {
     public var allowsKeyWindow: Bool
+    public var allowsUnconstrainedFrame: Bool
 
     public init(
         contentRect: NSRect,
         movableByBackground: Bool = true,
         panelLevel: NSWindow.Level = .floating,
         allowsKeyWindow: Bool = true,
+        allowsUnconstrainedFrame: Bool = false,
         extraStyleMask: NSWindow.StyleMask = []
     ) {
         self.allowsKeyWindow = allowsKeyWindow
+        self.allowsUnconstrainedFrame = allowsUnconstrainedFrame
         let baseMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
         super.init(
             contentRect: contentRect,
@@ -41,6 +44,10 @@ public final class MusicPlayerOverlayPanel: NSPanel {
 
     public override var canBecomeKey: Bool { allowsKeyWindow }
     public override var canBecomeMain: Bool { false }
+
+    public override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        allowsUnconstrainedFrame ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
 }
 
 // MARK: - Native AppKit Continuous-Corner & Liquid Glass Panel Container
@@ -53,6 +60,10 @@ private final class RoundedGlassPanelContainerView: NSView {
     private var glassViewStorage: NSView?
     private var currentCornerRadius: CGFloat
     private var currentStyle: PlayerVisualStyle
+    private var currentTintColor: NSColor?
+    private var hasAppliedInitialConfiguration = false
+
+    override var isFlipped: Bool { true }
 
     init(
         hostingView: NSView,
@@ -74,12 +85,14 @@ private final class RoundedGlassPanelContainerView: NSView {
         layer?.cornerCurve = .continuous
         layer?.cornerRadius = cornerRadius
         layer?.masksToBounds = true
+        layer?.contentsGravity = .topLeft
 
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         hostingView.layer?.cornerCurve = .continuous
         hostingView.layer?.cornerRadius = cornerRadius
         hostingView.layer?.masksToBounds = true
+        hostingView.layer?.contentsGravity = .topLeft
         hostingView.autoresizingMask = [.width, .height]
 
         applyConfiguration(cornerRadius: cornerRadius, style: style, tintColor: tintColor)
@@ -128,19 +141,35 @@ private final class RoundedGlassPanelContainerView: NSView {
     func applyConfiguration(cornerRadius: CGFloat, style: PlayerVisualStyle, tintColor: NSColor?) {
         let previousRadius = currentCornerRadius
         let radiusChanged = abs(previousRadius - cornerRadius) > 0.5
+        let wantsNativeGlass = supportsNativeGlass && (style == .liquidGlass || style == .clearGlass)
+        let hasNativeGlass = glassViewStorage != nil
+        let tintUnchanged = (currentTintColor == nil && tintColor == nil)
+            || (currentTintColor != nil && tintColor != nil && currentTintColor == tintColor)
+
+        if hasAppliedInitialConfiguration
+            && !radiusChanged
+            && currentStyle == style
+            && tintUnchanged
+            && wantsNativeGlass == hasNativeGlass {
+            return
+        }
+
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let shouldAnimateCorner = hasAppliedInitialConfiguration && radiusChanged && !reduceMotion
+        hasAppliedInitialConfiguration = true
         currentCornerRadius = cornerRadius
         currentStyle = style
+        currentTintColor = tintColor
 
         let animateCorner: (CALayer?) -> Void = { targetLayer in
             guard let targetLayer else { return }
             targetLayer.cornerCurve = .continuous
             targetLayer.masksToBounds = true
-            if radiusChanged && !reduceMotion {
+            if shouldAnimateCorner {
                 let anim = CABasicAnimation(keyPath: "cornerRadius")
                 anim.fromValue = previousRadius
                 anim.toValue = cornerRadius
-                anim.duration = 0.28
+                anim.duration = 0.24
                 anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
                 targetLayer.add(anim, forKey: "coolmacCornerRadius")
             }
@@ -149,8 +178,6 @@ private final class RoundedGlassPanelContainerView: NSView {
 
         animateCorner(layer)
         animateCorner(hostingView.layer)
-
-        let wantsNativeGlass = supportsNativeGlass && (style == .liquidGlass || style == .clearGlass)
 
         if #available(macOS 26.0, *), wantsNativeGlass {
             let glass: NSGlassEffectView
@@ -161,13 +188,14 @@ private final class RoundedGlassPanelContainerView: NSView {
                 glass = NSGlassEffectView(frame: bounds)
                 glass.autoresizingMask = [.width, .height]
                 glass.wantsLayer = true
+                glass.layer?.contentsGravity = .topLeft
                 addSubview(glass)
                 glassViewStorage = glass
             }
             glass.style = (style == .clearGlass) ? .clear : .regular
-            if radiusChanged && !reduceMotion {
+            if shouldAnimateCorner {
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.28
+                    ctx.duration = 0.24
                     ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
                     glass.animator().cornerRadius = cornerRadius
                 }
@@ -371,10 +399,11 @@ public final class MusicPlayerWindowCoordinator {
     public static let floatingWidth: CGFloat = 296
     public static let floatingCompactHeight: CGFloat = 138
     public static let floatingExpandedHeight: CGFloat = 444
-    public static let floatingCombinedLyricsHeight: CGFloat = 468
+    public static let floatingCombinedLyricsHeight: CGFloat = 444
     public static let floatingBaseHeight: CGFloat = 138
     public static let floatingDrawerHeight: CGFloat = 164
     public static let lockScreenCompactSize = CGSize(width: 416, height: 248)
+    public static let lockScreenDoubleButtonsSize = CGSize(width: 112, height: 52)
     public static let notchExpandedSize = CGSize(width: 396, height: 228)
     public static let notchExpandedDrawerSize = CGSize(width: 396, height: 368)
     public static let notchWindowSize = CGSize(width: 448, height: 396)
@@ -411,6 +440,7 @@ public final class MusicPlayerWindowCoordinator {
     private var panels: [MusicPlayerSurface: MusicPlayerOverlayPanel] = [:]
     private var panelContainers: [MusicPlayerSurface: RoundedGlassPanelContainerView] = [:]
     private var lockScreenPanels: [MusicPlayerOverlayPanel] = []
+    private var lockScreenDoubleButtonPanels: [MusicPlayerOverlayPanel] = []
     private var lockScreenCollapseTask: Task<Void, Never>?
     private let skyLightBridge = SkyLightLockScreenBridge()
     private var lockPreviewKeyMonitor: Any?
@@ -420,6 +450,7 @@ public final class MusicPlayerWindowCoordinator {
     private var moveObservers: [MusicPlayerSurface: NSObjectProtocol] = [:]
     private var snapTasks: [MusicPlayerSurface: Task<Void, Never>] = [:]
     private var isProgrammaticMove = false
+    private var lastTargetFloatingHeight: CGFloat?
     nonisolated(unsafe) private var screenObserver: NSObjectProtocol?
 
     public init(manager: MusicPlayerManager = .shared) {
@@ -458,7 +489,7 @@ public final class MusicPlayerWindowCoordinator {
     }
 
     public var activePanelWindows: [NSWindow] {
-        panels.values.filter { $0.isVisible } + lockScreenPanels.filter { $0.isVisible }
+        panels.values.filter { $0.isVisible } + lockScreenPanels.filter { $0.isVisible } + lockScreenDoubleButtonPanels.filter { $0.isVisible }
     }
 
     public func resetSavedPositions() {
@@ -542,6 +573,13 @@ public final class MusicPlayerWindowCoordinator {
         return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
+    private func lockScreenDoubleButtonFrame(for screen: NSScreen) -> NSRect {
+        let size = Self.lockScreenDoubleButtonsSize
+        let x = screen.frame.maxX - size.width - 28
+        let y = screen.frame.minY + 26
+        return NSRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
     private func updateLockScreenPanelFrames() {
         guard !lockScreenPanels.isEmpty else { return }
         lockScreenCollapseTask?.cancel()
@@ -564,6 +602,15 @@ public final class MusicPlayerWindowCoordinator {
                 }
                 if self.manager.isScreenLocked {
                     panel.orderFrontRegardless()
+                }
+            }
+            for (pillPanel, screen) in zip(self.lockScreenDoubleButtonPanels, screens) {
+                let pillTarget = self.lockScreenDoubleButtonFrame(for: screen)
+                if pillPanel.frame != pillTarget {
+                    pillPanel.setFrame(pillTarget, display: true)
+                }
+                if self.manager.isScreenLocked {
+                    pillPanel.orderFrontRegardless()
                 }
             }
         }
@@ -598,7 +645,8 @@ public final class MusicPlayerWindowCoordinator {
             return
         }
 
-        if lockScreenPanels.count != screens.count {
+        let needsDoubleButtonPanels = !isPreview
+        if lockScreenPanels.count != screens.count || (needsDoubleButtonPanels && lockScreenDoubleButtonPanels.count != screens.count) || (!needsDoubleButtonPanels && !lockScreenDoubleButtonPanels.isEmpty) {
             closeLockScreenPanels()
             for screen in screens {
                 let targetFrame = lockScreenPanelFrame(for: screen, isPreview: isPreview)
@@ -610,6 +658,7 @@ public final class MusicPlayerWindowCoordinator {
                     movableByBackground: false,
                     panelLevel: level,
                     allowsKeyWindow: isPreview || manager.isLockScreenExpanded,
+                    allowsUnconstrainedFrame: true,
                     extraStyleMask: []
                 )
                 panel.hasShadow = false
@@ -631,6 +680,34 @@ public final class MusicPlayerWindowCoordinator {
                     panel.makeKeyAndOrderFront(nil)
                 }
                 lockScreenPanels.append(panel)
+
+                if needsDoubleButtonPanels {
+                    let pillFrame = lockScreenDoubleButtonFrame(for: screen)
+                    let pillPanel = MusicPlayerOverlayPanel(
+                        contentRect: pillFrame,
+                        movableByBackground: false,
+                        panelLevel: NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 2),
+                        allowsKeyWindow: false,
+                        allowsUnconstrainedFrame: true,
+                        extraStyleMask: []
+                    )
+                    pillPanel.hasShadow = false
+                    pillPanel.backgroundColor = .clear
+                    pillPanel.isOpaque = false
+                    pillPanel.appearance = NSAppearance(named: .darkAqua)
+                    pillPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+
+                    let pillHosting = FirstMouseHostingView(
+                        rootView: LockScreenDoubleButtonsView(manager: manager)
+                    )
+                    pillHosting.sizingOptions = []
+                    pillHosting.wantsLayer = true
+                    pillHosting.layer?.backgroundColor = NSColor.clear.cgColor
+                    pillPanel.contentView = pillHosting
+                    pillPanel.setFrame(pillFrame, display: true)
+                    pillPanel.orderFrontRegardless()
+                    lockScreenDoubleButtonPanels.append(pillPanel)
+                }
             }
         } else {
             for (panel, screen) in zip(lockScreenPanels, screens) {
@@ -642,10 +719,19 @@ public final class MusicPlayerWindowCoordinator {
                     panel.orderFrontRegardless()
                 }
             }
+            for (pillPanel, screen) in zip(lockScreenDoubleButtonPanels, screens) {
+                let pillTarget = lockScreenDoubleButtonFrame(for: screen)
+                if pillPanel.frame != pillTarget {
+                    pillPanel.setFrame(pillTarget, display: true)
+                }
+                if !pillPanel.isVisible {
+                    pillPanel.orderFrontRegardless()
+                }
+            }
         }
 
         if manager.isScreenLocked {
-            let numbers = lockScreenPanels.map { $0.windowNumber }.filter { $0 > 0 }
+            let numbers = (lockScreenPanels + lockScreenDoubleButtonPanels).map { $0.windowNumber }.filter { $0 > 0 }
             skyLightBridge.attachToLockScreen(windowNumbers: numbers)
         } else if isPreview {
             installLockPreviewKeyMonitor()
@@ -662,6 +748,11 @@ public final class MusicPlayerWindowCoordinator {
             panel.close()
         }
         lockScreenPanels.removeAll()
+        for pillPanel in lockScreenDoubleButtonPanels {
+            pillPanel.orderOut(nil)
+            pillPanel.close()
+        }
+        lockScreenDoubleButtonPanels.removeAll()
     }
 
     private func installLockPreviewKeyMonitor() {
@@ -811,6 +902,7 @@ public final class MusicPlayerWindowCoordinator {
             movableByBackground: movable,
             panelLevel: level,
             allowsKeyWindow: surface != .notch,
+            allowsUnconstrainedFrame: surface == .notch,
             extraStyleMask: surface == .notch ? [.utilityWindow, .hudWindow] : []
         )
         if surface == .notch {
@@ -1020,6 +1112,7 @@ public final class MusicPlayerWindowCoordinator {
         if surface == .notch {
             let notchHosting = NotchPassThroughHostingView(rootView: rootView)
             notchHosting.sizingOptions = []
+            notchHosting.safeAreaRegions = []
             notchHosting.wantsLayer = true
             notchHosting.layer?.backgroundColor = NSColor.clear.cgColor
             notchHosting.activeInteractiveRectProvider = { [weak self, weak notchHosting] in
@@ -1137,10 +1230,15 @@ public final class MusicPlayerWindowCoordinator {
         guard let panel = panels[.floating] else { return }
         let targetHeight = desiredFloatingHeight()
         let current = panel.frame
-        guard abs(current.height - targetHeight) > 0.5 || abs(current.width - Self.floatingWidth) > 0.5 else {
-            panel.invalidateShadow()
+        if let lastTarget = lastTargetFloatingHeight, abs(lastTarget - targetHeight) <= 0.5,
+           abs(current.width - Self.floatingWidth) <= 0.5 {
             return
         }
+        guard abs(current.height - targetHeight) > 0.5 || abs(current.width - Self.floatingWidth) > 0.5 else {
+            lastTargetFloatingHeight = targetHeight
+            return
+        }
+        lastTargetFloatingHeight = targetHeight
         let visible = (panel.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
         var newY = current.maxY - targetHeight
         if let visible {
@@ -1163,7 +1261,7 @@ public final class MusicPlayerWindowCoordinator {
         }
         NSAnimationContext.runAnimationGroup({
             context in
-            context.duration = 0.28
+            context.duration = 0.24
             context.allowsImplicitAnimation = false
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
             panel.animator().setFrame(newFrame, display: true)
@@ -1302,16 +1400,14 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                     .background {
                         ZStack {
                             ambientBackdropLayer(shape: shape, isDark: isDark, nativeGlass: true)
-                            if clampedGlow > 0.01 {
-                                soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.84 : 1.05)
-                            }
+                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.84 : 1.05)
+                                .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
                         }
                     }
                     .overlay {
                         glassSpecularRim(shape: shape, isDark: isDark || richArtworkBackdrop)
                     }
                     .clipShape(shape)
-                    .animation(.spring(response: 0.30, dampingFraction: 0.84), value: cornerRadius)
             } else {
                 let baseGlass: Glass = (style == .clearGlass ? .clear : .regular)
                 let glassTint: Color? = {
@@ -2457,7 +2553,7 @@ public struct FloatingMusicPlayerView: View {
                 largeTypography: true,
                 fontScale: manager.settings.lyricsFontScale
             )
-            .frame(height: 254)
+            .frame(height: 230)
 
             MusicScrubberBar(
                 elapsed: manager.liveElapsed,
@@ -2777,7 +2873,7 @@ public struct FloatingMusicPlayerView: View {
                     .transition(.opacity)
                 }
             }
-            .frame(height: 214)
+            .frame(height: 190)
 
             MusicScrubberBar(
                 elapsed: manager.liveElapsed,
@@ -4690,7 +4786,6 @@ public struct LockScreenMusicPlayerView: View {
     @State private var showQueueHistory: Bool = false
     @State private var ambientPulse: Bool = false
     @State private var isArtworkHovered: Bool = false
-    @Namespace private var lockPillNamespace
     @Namespace private var lockQueueTabNamespace
 
     public init(manager: MusicPlayerManager, isPreview: Bool = false) {
@@ -4736,7 +4831,7 @@ public struct LockScreenMusicPlayerView: View {
                 }
 
                 if isCompactWindow {
-                    compactNotificationBar(showThumbnail: true, showInlineModeButtons: true)
+                    compactNotificationBar(showThumbnail: true, showInlineModeButtons: false)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
                 } else {
@@ -4792,7 +4887,7 @@ public struct LockScreenMusicPlayerView: View {
                             Spacer()
                             compactNotificationBar(
                                 showThumbnail: manager.lockScreenDisplayMode == .collapsed,
-                                showInlineModeButtons: manager.lockScreenDisplayMode == .collapsed
+                                showInlineModeButtons: false
                             )
                             .padding(.bottom, manager.lockScreenDisplayMode == .collapsed ? max(248, geo.size.height * 0.26) : max(62, geo.size.height * 0.08))
                             .transition(.asymmetric(
@@ -4854,13 +4949,13 @@ public struct LockScreenMusicPlayerView: View {
                     }
                 }
 
-                // Bottom-right floating Liquid Glass double-button pill (full-screen modes & preview)
-                if !isCompactWindow {
+                // Bottom-right floating Liquid Glass double-button pill (preview mode; real Lock Screen uses dedicated overlay panel)
+                if isPreview {
                     VStack {
                         Spacer()
                         HStack {
                             Spacer()
-                            lockScreenDoubleButtons
+                            LockScreenDoubleButtonsView(manager: manager)
                                 .padding(.trailing, 28)
                                 .padding(.bottom, 26)
                         }
@@ -5544,86 +5639,6 @@ public struct LockScreenMusicPlayerView: View {
         }
     }
 
-    // MARK: - Bottom-Right Floating Liquid Glass Double-Button Pill (Liqoria LockScreenDoubleButtons)
-
-    private var lockScreenDoubleButtons: some View {
-        let pillContent = HStack(spacing: 4) {
-            Button {
-                withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
-                    manager.lockScreenDisplayMode = (manager.lockScreenDisplayMode == .lyrics) ? .collapsed : .lyrics
-                    if manager.lockScreenDisplayMode == .lyrics {
-                        manager.refreshLyrics()
-                    }
-                }
-            } label: {
-                Image(systemName: "quote.bubble")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(manager.lockScreenDisplayMode == .lyrics ? Color.black.opacity(0.88) : .white.opacity(0.90))
-                    .frame(width: 36, height: 32)
-                    .background {
-                        if manager.lockScreenDisplayMode == .lyrics {
-                            Circle()
-                                .fill(Color.white.opacity(0.92))
-                                .matchedGeometryEffect(id: "lockDoublePillActive", in: lockPillNamespace)
-                        }
-                    }
-            }
-            .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.05))
-            .help(L("Toggle Lyrics", "切換歌詞"))
-
-            Button {
-                withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
-                    manager.lockScreenDisplayMode = (manager.lockScreenDisplayMode == .queue) ? .collapsed : .queue
-                }
-            } label: {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(manager.lockScreenDisplayMode == .queue ? Color.black.opacity(0.88) : .white.opacity(0.90))
-                    .frame(width: 36, height: 32)
-                    .background {
-                        if manager.lockScreenDisplayMode == .queue {
-                            Circle()
-                                .fill(Color.white.opacity(0.92))
-                                .matchedGeometryEffect(id: "lockDoublePillActive", in: lockPillNamespace)
-                        }
-                    }
-            }
-            .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.05))
-            .help(L("Toggle Playing Next", "切換接下來播放"))
-
-            if manager.lockScreenDisplayMode != .collapsed {
-                Button {
-                    manager.performHaptic(.alignment)
-                    withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.44, dampingFraction: 0.84)) {
-                        manager.lockScreenDisplayMode = .collapsed
-                    }
-                } label: {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.90))
-                        .frame(width: 36, height: 32)
-                }
-                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.05))
-                .help(L("Collapse", "收合"))
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
-            }
-        }
-        .padding(5)
-
-        return Group {
-            if #available(macOS 26.0, *) {
-                pillContent
-                    .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
-                    .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.32), lineWidth: 0.85))
-            } else {
-                pillContent
-                    .background(Capsule(style: .continuous).fill(Color.white.opacity(0.16)))
-                    .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.30), lineWidth: 0.85))
-            }
-        }
-        .shadow(color: Color.black.opacity(0.28), radius: 14, y: 6)
-    }
-
     @ViewBuilder
     private var lockScreenContextMenu: some View {
         Button(manager.settings.lockScreenCompactClock ? L("Large Clock", "大型時鐘") : L("Compact Clock", "精簡時鐘")) {
@@ -5641,6 +5656,86 @@ public struct LockScreenMusicPlayerView: View {
                 manager.dismissLockScreenPreview()
             }
         }
+    }
+}
+
+public struct LockScreenDoubleButtonsView: View {
+    @Bindable public var manager: MusicPlayerManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var pillNamespace
+
+    public init(manager: MusicPlayerManager) {
+        self.manager = manager
+    }
+
+    public var body: some View {
+        let isLyrics = manager.lockScreenDisplayMode == .lyrics
+        let isQueue = manager.lockScreenDisplayMode == .queue
+        let anim: Animation = reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.42, dampingFraction: 0.84)
+
+        let pillContent = HStack(spacing: 4) {
+            Button {
+                manager.performHaptic(.generic)
+                withAnimation(anim) {
+                    manager.lockScreenDisplayMode = isLyrics ? .collapsed : .lyrics
+                    if manager.lockScreenDisplayMode == .lyrics {
+                        manager.refreshLyrics()
+                    }
+                }
+            } label: {
+                Image(systemName: isLyrics ? "quote.bubble.fill" : "quote.bubble")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white.opacity(isLyrics ? 1.0 : 0.88))
+                    .frame(width: 44, height: 40)
+                    .background {
+                        if isLyrics {
+                            Circle()
+                                .fill(Color.white.opacity(0.28))
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.36), lineWidth: 0.8))
+                                .matchedGeometryEffect(id: "lockDoublePillActive", in: pillNamespace)
+                        }
+                    }
+            }
+            .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.05))
+            .help(L("Toggle Lyrics", "切換歌詞"))
+
+            Button {
+                manager.performHaptic(.generic)
+                withAnimation(anim) {
+                    manager.lockScreenDisplayMode = isQueue ? .collapsed : .queue
+                }
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white.opacity(isQueue ? 1.0 : 0.88))
+                    .frame(width: 44, height: 40)
+                    .background {
+                        if isQueue {
+                            Circle()
+                                .fill(Color.white.opacity(0.28))
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.36), lineWidth: 0.8))
+                                .matchedGeometryEffect(id: "lockDoublePillActive", in: pillNamespace)
+                        }
+                    }
+            }
+            .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.05))
+            .help(L("Toggle Playing Next", "切換接下來播放"))
+        }
+        .padding(4)
+
+        Group {
+            if #available(macOS 26.0, *) {
+                pillContent
+                    .glassEffect(.regular.interactive(), in: Capsule(style: .continuous))
+                    .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.30), lineWidth: 0.85))
+            } else {
+                pillContent
+                    .background(Capsule(style: .continuous).fill(Color.black.opacity(0.34)))
+                    .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.28), lineWidth: 0.85))
+            }
+        }
+        .shadow(color: Color.black.opacity(0.28), radius: 14, y: 6)
+        .preferredColorScheme(.dark)
     }
 }
 

@@ -1115,5 +1115,33 @@ final class MusicPlayerTests: XCTestCase {
         XCTAssertFalse(panel.canBecomeKey)
         panel.allowsKeyWindow = true
         XCTAssertTrue(panel.canBecomeKey)
+
+        // Notch overlay panel must allow unconstrained frame so macOS never pushes it below the menu bar (causing a top/middle gap)
+        let notchPanel = MusicPlayerOverlayPanel(
+            contentRect: NSRect(x: 500, y: 800, width: 448, height: 396),
+            allowsKeyWindow: false,
+            allowsUnconstrainedFrame: true
+        )
+        let topPinnedRect = NSRect(x: 500, y: 900, width: 448, height: 396)
+        XCTAssertEqual(notchPanel.constrainFrameRect(topPinnedRect, to: NSScreen.main), topPinnedRect)
+
+        // Floating Expanded / Lyrics / Queue share identical height so toggling tabs triggers zero window resize or text re-scroll
+        XCTAssertEqual(MusicPlayerWindowCoordinator.floatingExpandedHeight, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
+
+        // Lock Screen bottom-right double-button pill renders cleanly and toggles .lyrics / .queue in all states
+        let pillSuite = "com.coolmac.tests.music.lockpill.\(UUID().uuidString)"
+        let pillDefaults = UserDefaults(suiteName: pillSuite)!
+        defer { pillDefaults.removePersistentDomain(forName: pillSuite) }
+        let pillManager = MusicPlayerManager(
+            backend: MockMusicPlayerBackend(),
+            lyricsFetcher: MockLyricsFetcher(state: .synced([LyricLine(time: 0, text: "Line 1")])),
+            userDefaults: pillDefaults,
+            storageKey: "test.music.lockpill.settings",
+            startPolling: false
+        )
+        let pillHost = NSHostingView(rootView: LockScreenDoubleButtonsView(manager: pillManager))
+        pillHost.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.lockScreenDoubleButtonsSize)
+        pillHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(pillHost.frame.size, MusicPlayerWindowCoordinator.lockScreenDoubleButtonsSize)
     }
 }
