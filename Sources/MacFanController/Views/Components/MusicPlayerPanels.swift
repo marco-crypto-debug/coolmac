@@ -169,8 +169,8 @@ private final class RoundedGlassPanelContainerView: NSView {
                 let anim = CABasicAnimation(keyPath: "cornerRadius")
                 anim.fromValue = previousRadius
                 anim.toValue = cornerRadius
-                anim.duration = 0.24
-                anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
+                anim.duration = 0.28
+                anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
                 targetLayer.add(anim, forKey: "coolmacCornerRadius")
             }
             targetLayer.cornerRadius = cornerRadius
@@ -624,7 +624,7 @@ public final class MusicPlayerWindowCoordinator {
                 panel.allowsKeyWindow = false
             }
             lockScreenCollapseTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(300))
+                try? await Task.sleep(for: .milliseconds(550))
                 guard !Task.isCancelled, let self, !self.manager.isLockScreenExpanded else { return }
                 applyFrames()
             }
@@ -1257,9 +1257,9 @@ public final class MusicPlayerWindowCoordinator {
         }
         NSAnimationContext.runAnimationGroup({
             context in
-            context.duration = 0.24
+            context.duration = 0.28
             context.allowsImplicitAnimation = false
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
             panel.animator().setFrame(newFrame, display: true)
         }, completionHandler: { [weak self, weak panel] in
             Task { @MainActor [weak self, weak panel] in
@@ -2172,7 +2172,7 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private var cardAnimation: Animation? {
-        reduceMotion ? .easeOut(duration: 0.16) : .easeOut(duration: 0.26)
+        reduceMotion ? .easeOut(duration: 0.16) : .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.28)
     }
 
     private var cardTransition: AnyTransition {
@@ -3936,15 +3936,15 @@ public struct NotchMusicPlayerView: View {
     }
 
     private var openSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.84)
+        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.86)
     }
 
     private var closeSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.14) : .spring(response: 0.34, dampingFraction: 0.94)
+        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.86)
     }
 
     private var drawerSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.34, dampingFraction: 0.86)
+        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.86)
     }
 
     private var hasInlineDrawer: Bool {
@@ -3991,16 +3991,16 @@ public struct NotchMusicPlayerView: View {
                 .clipShape(shape)
 
                 expandedContent
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 32)
                     .frame(width: expandedSize.width, height: expandedSize.height, alignment: .top)
-                    .scaleEffect(expanded ? 1.0 : 0.92, anchor: .top)
+                    .scaleEffect(expanded ? 1.0 : 0.97, anchor: .top)
                     .opacity(expanded ? 1.0 : 0.0)
                     .allowsHitTesting(expanded)
 
                 collapsedContent
                     .padding(.horizontal, 6)
                     .frame(width: collapsedSize.width, height: collapsedSize.height, alignment: .center)
-                    .scaleEffect(expanded ? 1.04 : 1.0, anchor: .top)
+                    .scaleEffect(expanded ? 1.02 : 1.0, anchor: .top)
                     .opacity(expanded ? 0.0 : 1.0)
                     .allowsHitTesting(!expanded)
             }
@@ -4062,14 +4062,15 @@ public struct NotchMusicPlayerView: View {
         if hovering {
             guard manager.settings.notchOpenOnHover, !manager.isNotchExpanded else { return }
             hoverTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(120))
+                try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled, isHoveringNotch, !manager.isNotchExpanded else { return }
+                manager.performHaptic(.alignment)
                 manager.isNotchExpanded = true
             }
         } else {
             guard manager.isNotchExpanded, manager.activeNotchTab == .none else { return }
             hoverTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(240))
+                try? await Task.sleep(for: .milliseconds(280))
                 guard !Task.isCancelled, !isHoveringNotch, manager.isNotchExpanded, manager.activeNotchTab == .none else { return }
                 manager.isNotchExpanded = false
             }
@@ -4113,6 +4114,7 @@ public struct NotchMusicPlayerView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             hoverTask?.cancel()
+            manager.performHaptic(.alignment)
             manager.isNotchExpanded = true
         }
     }
@@ -4294,7 +4296,7 @@ public struct NotchMusicPlayerView: View {
             if hasInlineDrawer {
                 notchInlineDrawerContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
             }
         }
         .padding(.top, topClearance)
@@ -4963,7 +4965,7 @@ public struct LockScreenMusicPlayerView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .animation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.44, dampingFraction: 0.84), value: manager.lockScreenDisplayMode)
+            .animation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.38, dampingFraction: 0.88), value: manager.lockScreenDisplayMode)
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
@@ -5014,10 +5016,10 @@ public struct LockScreenMusicPlayerView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: size.width, height: size.height)
-                    .blur(radius: isSplitMode ? 76 : 0)
-                    .scaleEffect(isSplitMode ? (ambientPulse ? 1.24 : 1.16) : (ambientPulse ? 1.04 : 1.0))
-                    .saturation(isSplitMode ? 1.36 : 1.04)
-                    .opacity(isSplitMode ? 0.72 : 1.0)
+                    .blur(radius: 76)
+                    .scaleEffect(isSplitMode ? (ambientPulse ? 1.24 : 1.16) : 1.18)
+                    .saturation(isSplitMode ? 1.36 : 1.24)
+                    .opacity(isSplitMode ? 0.72 : 0.66)
                     .clipped()
                     .id(ObjectIdentifier(artwork))
                     .transition(.opacity)
@@ -5027,6 +5029,22 @@ public struct LockScreenMusicPlayerView: View {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
+            }
+
+            if !isSplitMode, let artwork = manager.artworkImage {
+                let artSide = min(size.width * 0.42, size.height * 0.54)
+                Image(nsImage: artwork)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: artSide, maxHeight: artSide)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.85)
+                    )
+                    .position(x: size.width * 0.5, y: size.height * 0.44)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
             }
 
             if manager.soundGlowStrength > 0.01 && isSplitMode {
@@ -5048,7 +5066,7 @@ public struct LockScreenMusicPlayerView: View {
             LinearGradient(
                 colors: isSplitMode
                     ? [Color.black.opacity(0.34), Color.black.opacity(0.22), Color.black.opacity(0.52)]
-                    : [Color.black.opacity(0.24), Color.black.opacity(0.04), Color.black.opacity(0.34)],
+                    : [Color.black.opacity(0.24), Color.black.opacity(0.06), Color.black.opacity(0.42)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -5072,11 +5090,8 @@ public struct LockScreenMusicPlayerView: View {
         .onTapGesture {
             guard !isSplitMode else { return }
             manager.performHaptic(.alignment)
-            withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.42, dampingFraction: 0.86)) {
-                manager.lockScreenDisplayMode = .collapsed
-            }
+            manager.lockScreenDisplayMode = .collapsed
         }
-        .animation(reduceMotion ? .easeOut(duration: 0.16) : .easeInOut(duration: 0.36), value: isSplitMode)
     }
 
     // MARK: - Clock Headers
@@ -5158,9 +5173,7 @@ public struct LockScreenMusicPlayerView: View {
                 if showThumbnail {
                     Button {
                         manager.performHaptic(.generic)
-                        withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
-                            manager.lockScreenDisplayMode = .fullArtwork
-                        }
+                        manager.lockScreenDisplayMode = .fullArtwork
                     } label: {
                         ZStack {
                             MusicArtworkThumbnail(
@@ -5211,9 +5224,7 @@ public struct LockScreenMusicPlayerView: View {
                 .onTapGesture {
                     guard !showThumbnail else { return }
                     manager.performHaptic(.alignment)
-                    withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
-                        manager.lockScreenDisplayMode = .collapsed
-                    }
+                    manager.lockScreenDisplayMode = .collapsed
                 }
 
                 if manager.settings.waveformEnabled && manager.track.playbackState.isPlaying {
@@ -5245,9 +5256,7 @@ public struct LockScreenMusicPlayerView: View {
                     Button {
                         manager.performHaptic(.generic)
                         manager.refreshLyrics()
-                        withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.42, dampingFraction: 0.86)) {
-                            manager.lockScreenDisplayMode = .lyrics
-                        }
+                        manager.lockScreenDisplayMode = .lyrics
                     } label: {
                         Image(systemName: "quote.bubble")
                             .font(.system(size: 14.5, weight: .semibold))
@@ -5286,9 +5295,7 @@ public struct LockScreenMusicPlayerView: View {
                 if showInlineModeButtons {
                     Button {
                         manager.performHaptic(.generic)
-                        withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.42, dampingFraction: 0.86)) {
-                            manager.lockScreenDisplayMode = .queue
-                        }
+                        manager.lockScreenDisplayMode = .queue
                     } label: {
                         Image(systemName: "list.bullet")
                             .font(.system(size: 14.5, weight: .semibold))
@@ -5325,9 +5332,7 @@ public struct LockScreenMusicPlayerView: View {
         VStack(alignment: .leading, spacing: 20) {
             Button {
                 manager.performHaptic(.alignment)
-                withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.44, dampingFraction: 0.84)) {
-                    manager.lockScreenDisplayMode = .fullArtwork
-                }
+                manager.lockScreenDisplayMode = .fullArtwork
             } label: {
                 MusicArtworkThumbnail(
                     image: manager.artworkImage,
