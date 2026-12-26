@@ -514,8 +514,8 @@ public final class MusicPlayerWindowCoordinator {
                     extraStyleMask: []
                 )
                 panel.hasShadow = false
-                panel.backgroundColor = .black
-                panel.isOpaque = true
+                panel.backgroundColor = .clear
+                panel.isOpaque = false
                 panel.appearance = NSAppearance(named: .darkAqua)
                 panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
 
@@ -523,7 +523,7 @@ public final class MusicPlayerWindowCoordinator {
                     rootView: LockScreenMusicPlayerView(manager: manager, isPreview: isPreview)
                 )
                 hosting.wantsLayer = true
-                hosting.layer?.backgroundColor = NSColor.black.cgColor
+                hosting.layer?.backgroundColor = NSColor.clear.cgColor
                 panel.contentView = hosting
                 panel.setFrame(screen.frame, display: true)
                 panel.orderFrontRegardless()
@@ -4615,21 +4615,28 @@ public struct FloatingLyricsWindowView: View {
 
 // MARK: - 6. Full-Screen Lock Screen Music Player
 
-private enum LockScreenRightMode: Equatable {
-    case none
+private enum LockScreenDisplayMode: Equatable {
+    case collapsed
+    case fullArtwork
     case lyrics
     case queue
+
+    var isSplitMode: Bool {
+        self == .lyrics || self == .queue
+    }
 }
 
 public struct LockScreenMusicPlayerView: View {
     @Bindable public var manager: MusicPlayerManager
     public let isPreview: Bool
 
-    @State private var rightMode: LockScreenRightMode = .lyrics
+    @State private var displayMode: LockScreenDisplayMode = .collapsed
     @State private var showQueueHistory: Bool = false
     @State private var ambientPulse: Bool = false
+    @State private var isArtworkHovered: Bool = false
     @Namespace private var lockPillNamespace
     @Namespace private var lockQueueTabNamespace
+    @Namespace private var lockCardNamespace
 
     public init(manager: MusicPlayerManager, isPreview: Bool = false) {
         self.manager = manager
@@ -4649,21 +4656,48 @@ public struct LockScreenMusicPlayerView: View {
 
     public var body: some View {
         GeometryReader { geo in
-            let isSplitMode = rightMode != .none && geo.size.width >= 820
+            let isSplitMode = displayMode.isSplitMode && geo.size.width >= 820
             let splitArtSize: CGFloat = min(330, max(240, min(geo.size.width * 0.25, geo.size.height * 0.37)))
 
             ZStack {
-                lockScreenBackdrop(size: geo.size, isSplitMode: isSplitMode)
+                if displayMode == .collapsed {
+                    if isPreview {
+                        previewWallpaperBackdrop(size: geo.size)
+                            .transition(.opacity)
+                    }
+                } else {
+                    lockScreenBackdrop(size: geo.size, isSplitMode: isSplitMode)
+                        .transition(.opacity)
+                }
 
                 VStack(spacing: 0) {
-                    if manager.settings.lockScreenShowClock {
-                        lockScreenClockHeader(isSplitMode: isSplitMode)
-                            .padding(.top, manager.settings.lockScreenCompactClock ? 36 : max(42, geo.size.height * 0.055))
-                    } else {
-                        Spacer().frame(height: 36)
-                    }
-
-                    if isSplitMode {
+                    if displayMode == .collapsed {
+                        if isPreview && manager.settings.lockScreenShowClock {
+                            lockScreenLargeClockHeader
+                                .padding(.top, max(52, geo.size.height * 0.08))
+                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        }
+                        Spacer()
+                        compactNotificationBar(showThumbnail: true)
+                            .padding(.bottom, max(62, geo.size.height * 0.085))
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .bottom).combined(with: .scale(scale: 0.95)).combined(with: .opacity),
+                                removal: .scale(scale: 0.96).combined(with: .opacity)
+                            ))
+                        if isPreview {
+                            Text(L("Touch ID or Enter Password", "Touch ID 或輸入密碼"))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.68))
+                                .padding(.bottom, 22)
+                        }
+                    } else if isSplitMode {
+                        if manager.settings.lockScreenShowClock {
+                            lockScreenCompactClockHeader
+                                .padding(.top, 34)
+                                .transition(.opacity)
+                        } else {
+                            Spacer().frame(height: 34)
+                        }
                         Spacer(minLength: 16)
                         HStack(alignment: .center, spacing: min(72, geo.size.width * 0.055)) {
                             leftSplitPlayerColumn(artSize: splitArtSize)
@@ -4683,18 +4717,27 @@ public struct LockScreenMusicPlayerView: View {
                         .padding(.horizontal, max(44, geo.size.width * 0.06))
                         Spacer(minLength: 42)
                     } else {
+                        if manager.settings.lockScreenShowClock {
+                            if manager.settings.lockScreenCompactClock {
+                                lockScreenCompactClockHeader
+                                    .padding(.top, 34)
+                            } else {
+                                lockScreenCompactClockHeader
+                                    .padding(.top, 34)
+                            }
+                        } else {
+                            Spacer().frame(height: 34)
+                        }
                         Spacer()
-                        compactBottomGlassCard
-                            .padding(.bottom, max(48, geo.size.height * 0.07))
+                        compactNotificationBar(showThumbnail: false)
+                            .padding(.bottom, max(54, geo.size.height * 0.075))
                             .transition(.asymmetric(
-                                insertion: .move(edge: .bottom).combined(with: .scale(scale: 0.94)).combined(with: .opacity),
-                                removal: .scale(scale: 0.94).combined(with: .opacity)
+                                insertion: .scale(scale: 0.95).combined(with: .opacity),
+                                removal: .scale(scale: 0.95).combined(with: .opacity)
                             ))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(.spring(response: 0.46, dampingFraction: 0.84), value: isSplitMode)
-                .animation(.spring(response: 0.36, dampingFraction: 0.82), value: rightMode)
 
                 // Top-right Exit Preview pill (preview mode only)
                 if isPreview {
@@ -4736,11 +4779,12 @@ public struct LockScreenMusicPlayerView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .animation(.spring(response: 0.44, dampingFraction: 0.84), value: displayMode)
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
         .onAppear {
-            rightMode = manager.settings.lockScreenShowLyrics ? .lyrics : .none
+            displayMode = .collapsed
             if manager.settings.lockScreenShowLyrics {
                 manager.refreshLyrics()
             }
@@ -4750,7 +4794,31 @@ public struct LockScreenMusicPlayerView: View {
         }
     }
 
-    // MARK: - Backdrop (Full-Bleed Artwork in Mode .none, Blurred Ambient in Split Mode)
+    // MARK: - Preview Simulated Wallpaper Backdrop (Only in Preview Mode when Collapsed)
+
+    private func previewWallpaperBackdrop(size: CGSize) -> some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.10, green: 0.13, blue: 0.19),
+                    Color(red: 0.16, green: 0.19, blue: 0.25),
+                    Color(red: 0.08, green: 0.10, blue: 0.14)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            RadialGradient(
+                colors: [accentColor.opacity(0.22), .clear],
+                center: .top,
+                startRadius: 20,
+                endRadius: max(size.width, size.height) * 0.65
+            )
+        }
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - Backdrop (Full-Bleed Artwork in .fullArtwork, Blurred Ambient in Split Mode)
 
     @ViewBuilder
     private func lockScreenBackdrop(size: CGSize, isSplitMode: Bool) -> some View {
@@ -4767,15 +4835,24 @@ public struct LockScreenMusicPlayerView: View {
                         .saturation(1.36)
                         .opacity(0.72)
                         .clipped()
+                        .id("blur_\(ObjectIdentifier(artwork))")
                         .transition(.opacity)
                 } else {
                     Image(nsImage: artwork)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                         .frame(width: size.width, height: size.height)
-                        .scaleEffect(ambientPulse ? 1.03 : 1.0)
+                        .scaleEffect(ambientPulse ? 1.035 : 1.0)
                         .clipped()
+                        .id("full_\(ObjectIdentifier(artwork))")
                         .transition(.opacity)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            manager.performHaptic(.alignment)
+                            withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
+                                displayMode = .collapsed
+                            }
+                        }
                 }
             } else {
                 LinearGradient(
@@ -4797,58 +4874,102 @@ public struct LockScreenMusicPlayerView: View {
                     endRadius: max(size.width, size.height) * 0.52
                 )
                 .blendMode(.plusLighter)
+                .allowsHitTesting(false)
                 .animation(.easeOut(duration: 0.22), value: manager.soundGlowStrength)
             }
 
             LinearGradient(
                 colors: isSplitMode
                     ? [Color.black.opacity(0.34), Color.black.opacity(0.22), Color.black.opacity(0.52)]
-                    : [Color.black.opacity(0.30), Color.black.opacity(0.06), Color.black.opacity(0.38)],
+                    : [Color.black.opacity(0.28), Color.black.opacity(0.05), Color.black.opacity(0.36)],
                 startPoint: .top,
                 endPoint: .bottom
             )
+            .allowsHitTesting(false)
         }
         .animation(.easeInOut(duration: 0.45), value: isSplitMode)
-        .allowsHitTesting(false)
     }
 
-    // MARK: - Clock Header
+    // MARK: - Clock Headers
 
-    private func lockScreenClockHeader(isSplitMode: Bool) -> some View {
+    private var lockScreenCompactClockHeader: some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
-            if manager.settings.lockScreenCompactClock || isSplitMode {
-                HStack(spacing: 8) {
-                    Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .foregroundStyle(.white.opacity(0.95))
-                    Text(context.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.76))
-                }
-                .shadow(color: Color.black.opacity(0.35), radius: 6, y: 2)
-            } else {
-                VStack(spacing: 4) {
-                    Text(context.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.86))
-                    Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
-                        .font(.system(size: 84, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .foregroundStyle(.white.opacity(0.96))
-                        .shadow(color: Color.black.opacity(0.30), radius: 14, y: 4)
-                }
+            HStack(spacing: 8) {
+                Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(.white.opacity(0.95))
+                Text(context.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.76))
+            }
+            .shadow(color: Color.black.opacity(0.35), radius: 6, y: 2)
+        }
+    }
+
+    private var lockScreenLargeClockHeader: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            VStack(spacing: 4) {
+                Text(context.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.88))
+                Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
+                    .font(.system(size: 86, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(.white.opacity(0.92))
+                    .shadow(color: Color.black.opacity(0.26), radius: 14, y: 4)
             }
         }
     }
 
-    // MARK: - Mode .none: Full-Bleed Artwork + Compact Bottom Liquid Glass Card
+    // MARK: - Compact Notification-Style Glass Player Bar (.collapsed & .fullArtwork)
 
-    private var compactBottomGlassCard: some View {
-        VStack(spacing: 12) {
+    private func compactNotificationBar(showThumbnail: Bool) -> some View {
+        VStack(spacing: 11) {
             HStack(alignment: .center, spacing: 12) {
+                if showThumbnail {
+                    Button {
+                        manager.performHaptic(.generic)
+                        withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
+                            displayMode = .fullArtwork
+                        }
+                    } label: {
+                        ZStack {
+                            MusicArtworkThumbnail(
+                                image: manager.artworkImage,
+                                sourceApp: manager.track.sourceApp,
+                                accent: accentColor,
+                                size: 46,
+                                cornerRadius: 11,
+                                glowStrength: manager.soundGlowStrength * 0.5,
+                                showSourceBadge: false,
+                                isPlaying: manager.track.playbackState.isPlaying
+                            )
+                            if isArtworkHovered {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(Color.black.opacity(0.28))
+                                    .frame(width: 46, height: 46)
+                                    .overlay(
+                                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                            .font(.system(size: 13, weight: .bold))
+                                            .foregroundStyle(.white)
+                                    )
+                                    .transition(.opacity)
+                            }
+                        }
+                    }
+                    .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.92, hoverScale: 1.05))
+                    .onHover { hovering in
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            isArtworkHovered = hovering
+                        }
+                    }
+                    .help(L("Expand Full-Screen Artwork", "展開全螢幕封面"))
+                    .transition(.scale(scale: 0.82).combined(with: .opacity))
+                }
+
                 VStack(alignment: .leading, spacing: 2) {
                     Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
                         .font(.system(size: 14.5, weight: .bold))
@@ -4860,12 +4981,20 @@ public struct LockScreenMusicPlayerView: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard !showThumbnail else { return }
+                    manager.performHaptic(.alignment)
+                    withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
+                        displayMode = .collapsed
+                    }
+                }
 
                 if manager.settings.waveformEnabled && manager.track.playbackState.isPlaying {
                     MusicWaveformView(
                         bands: lockScreenBands,
                         accent: .white.opacity(0.88),
-                        height: 16,
+                        height: 15,
                         barWidth: 2.2,
                         spacing: 2.0
                     )
@@ -4888,38 +5017,38 @@ public struct LockScreenMusicPlayerView: View {
             HStack(spacing: 30) {
                 Button { manager.previousTrack() } label: {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 19.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.94))
-                        .frame(width: 36, height: 34)
+                        .frame(width: 36, height: 32)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
 
                 Button { manager.playPause() } label: {
                     Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 25, weight: .bold))
+                        .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.white)
                         .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 42, height: 36)
+                        .frame(width: 42, height: 34)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
 
                 Button { manager.nextTrack() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 19.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.94))
-                        .frame(width: 36, height: 34)
+                        .frame(width: 36, height: 32)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 15)
-        .frame(width: 348)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(width: 344)
         .fixedSize(horizontal: false, vertical: true)
         .liquidGlassSurface(
             style: manager.settings.visualStyle,
             accentRGB: manager.accentColorRGB,
-            glowStrength: manager.soundGlowStrength * 0.72,
+            glowStrength: manager.soundGlowStrength * 0.68,
             cornerRadius: 24,
             interactive: true,
             draggable: false,
@@ -4927,7 +5056,8 @@ public struct LockScreenMusicPlayerView: View {
             richArtworkBackdrop: false,
             hostedInNativeGlassPanel: false
         )
-        .shadow(color: Color.black.opacity(0.28), radius: 22, y: 10)
+        .shadow(color: Color.black.opacity(0.26), radius: 22, y: 10)
+        .matchedGeometryEffect(id: "lockCompactCard", in: lockCardNamespace)
         .contextMenu { lockScreenContextMenu }
     }
 
@@ -5080,7 +5210,7 @@ public struct LockScreenMusicPlayerView: View {
 
     @ViewBuilder
     private func rightSplitPanel(height: CGFloat) -> some View {
-        if rightMode == .queue {
+        if displayMode == .queue {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 4) {
                     Button {
@@ -5241,19 +5371,19 @@ public struct LockScreenMusicPlayerView: View {
     private var lockScreenDoubleButtons: some View {
         let pillContent = HStack(spacing: 4) {
             Button {
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
-                    rightMode = (rightMode == .lyrics) ? .none : .lyrics
-                    if rightMode == .lyrics {
+                withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
+                    displayMode = (displayMode == .lyrics) ? .collapsed : .lyrics
+                    if displayMode == .lyrics {
                         manager.refreshLyrics()
                     }
                 }
             } label: {
                 Image(systemName: "quote.bubble")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(rightMode == .lyrics ? Color.black.opacity(0.88) : .white.opacity(0.90))
+                    .foregroundStyle(displayMode == .lyrics ? Color.black.opacity(0.88) : .white.opacity(0.90))
                     .frame(width: 36, height: 32)
                     .background {
-                        if rightMode == .lyrics {
+                        if displayMode == .lyrics {
                             Circle()
                                 .fill(Color.white.opacity(0.92))
                                 .matchedGeometryEffect(id: "lockDoublePillActive", in: lockPillNamespace)
@@ -5264,16 +5394,16 @@ public struct LockScreenMusicPlayerView: View {
             .help(L("Toggle Lyrics", "切換歌詞"))
 
             Button {
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
-                    rightMode = (rightMode == .queue) ? .none : .queue
+                withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
+                    displayMode = (displayMode == .queue) ? .collapsed : .queue
                 }
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(rightMode == .queue ? Color.black.opacity(0.88) : .white.opacity(0.90))
+                    .foregroundStyle(displayMode == .queue ? Color.black.opacity(0.88) : .white.opacity(0.90))
                     .frame(width: 36, height: 32)
                     .background {
-                        if rightMode == .queue {
+                        if displayMode == .queue {
                             Circle()
                                 .fill(Color.white.opacity(0.92))
                                 .matchedGeometryEffect(id: "lockDoublePillActive", in: lockPillNamespace)
