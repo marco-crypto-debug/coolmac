@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "revision": 17,
+  "revision": 21,
   "ledgerResetRevision": 13,
   "brief": "Deeply reverse-engineer /Applications/Liqoria.app, analyze Liqoria YouTube video (yDdSFePb-xE) and website/online specs, and comprehensively fix CoolMac Music Player: (1) smooth, authentic Liquid Glass animations for Dynamic Island (Notch) and Floating Island, (2) fix all Large Dynamic Island (expanded notch) bugs, (3) fix Lock Screen Music Player bugs, (4) confirm all Liqoria UI/behavior details without implementing Connect to Spotify OAuth, (5) verify with swift test, offscreen visual snapshots/render checks, and CoolMac --verify, (6) update AGENT_MEMORY.md, repack via ./pack.sh, and commit/push to git.\n",
   "evidenceLayoutVersion": 2,
   "createdAt": "2026-12-26T09:53:05.633Z",
-  "updatedAt": "2026-12-26T09:56:32.355Z",
+  "updatedAt": "2026-12-26T10:23:57.132Z",
   "briefPath": ".omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/brief.md",
   "goalsPath": ".omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/goals.json",
   "ledgerPath": ".omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/ledger.jsonl",
@@ -15,7 +15,7 @@
       "id": "G001-deeply-reverse-engineer-applications",
       "title": "Deeply reverse-engineer /Applications/Liqoria.app, analyze Liqoria Yo...",
       "objective": "Deeply reverse-engineer /Applications/Liqoria.app, analyze Liqoria YouTube video (yDdSFePb-xE) and website/online specs, and comprehensively fix CoolMac Music Player: (1) smooth, authentic Liquid Glass animations for Dynamic Island (Notch) and Floating Island, (2) fix all Large Dynamic Island (expanded notch) bugs, (3) fix Lock Screen Music Player bugs, (4) confirm all Liqoria UI/behavior details without implementing Connect to Spotify OAuth, (5) verify with swift test, offscreen visual snapshots/render checks, and CoolMac --verify, (6) update AGENT_MEMORY.md, repack via ./pack.sh, and commit/push to git.",
-      "status": "in_progress",
+      "status": "complete",
       "successCriteria": [
         {
           "id": "C001",
@@ -23,8 +23,9 @@
           "userModel": "happy",
           "expectedEvidence": "MusicPlayerTests + offscreen NSHostingView snapshot renders of collapsed Notch, expanded Large Dynamic Island (with inline Queue/AirPlay/Sources/Lyrics), and Floating Island (compact/expanded/lyrics/queue) passing with 0 failures and verified geometry/hit-testing assertions",
           "essential": true,
-          "capturedEvidence": null,
-          "status": "pending"
+          "capturedEvidence": "MusicPlayerTests 17/17 passed (0 failures, 3.035s) including testDynamicIslandTabsPassThroughAndNonNotchMetrics verifying NotchDrawerTab auto-reset, NotchPassThroughHostingView isFlipped hit-testing, non-notch/notched offscreen NSHostingView renders across all 5 tabs, and Floating Island compact/expanded/lyrics/queue/audio-output renders; RoundedGlassPanelContainerView preserves in-flight coolmacCornerRadius animations; 22 fighting withAnimation wrappers removed.",
+          "status": "pass",
+          "capturedAt": "2026-12-26T10:20:12.249Z"
         },
         {
           "id": "C002",
@@ -32,8 +33,9 @@
           "userModel": "edge",
           "expectedEvidence": "MusicPlayerTests verifying Lock Screen mode transitions (collapsed <-> fullArtwork <-> lyrics <-> queue), no onAppear state reset bug, SkyLight/frame sync on expansion, compact bar non-clipping geometry, and zero Spotify OAuth UI",
           "essential": true,
-          "capturedEvidence": null,
-          "status": "pending"
+          "capturedEvidence": "MusicPlayerTests 17/17 passed (0 failures) including testLockScreenModePersistenceCompactClockAndAllModesRender verifying no onAppear reset, clean collapse on unlock/preview exit, lockScreenCompactClock, 416x248 compact geometry, animated updateLockScreenPanelFrames with SkyLight re-attach, persistent blurred backdrop, and grep confirmed 0 Connect-to-Spotify OAuth matches in Sources/MacFanController.",
+          "status": "pass",
+          "capturedAt": "2026-12-26T10:20:12.257Z"
         },
         {
           "id": "C003",
@@ -41,16 +43,37 @@
           "userModel": "regression",
           "expectedEvidence": "swift test exit 0 (0 failures), CoolMac --verify exit 0, ./pack.sh exit 0 with DMG SHA-256, and git log showing commits pushed to origin/main",
           "essential": false,
-          "capturedEvidence": null,
-          "status": "pending"
+          "capturedEvidence": "Verified MusicPlayerTests 17/17, AwakeSessionTests 12/12, CinemaSoundTests 14/14, TrackpadGestureTests 14/14 (57/57, 0 failures), CoolMac --verify exit 0 (ALL HARDWARE, POWER, DISPLAY & SIMULATION CHECKS PASSED.), AGENT_MEMORY.md updated, ./pack.sh exit 0 with CoolMac.dmg SHA-256 49110d7157d3f4849f7c87c0b9d116a3397b7fa9057dbbb22d80dbdb85fa7bff, Cloudflare Pages deployed, commits d0bde2c + 91c7594 pushed to origin/main, GitHub release updated, and /Applications/CoolMac.app synced.",
+          "status": "pass",
+          "capturedAt": "2026-12-26T10:20:35.050Z"
         }
       ],
       "attempt": 1,
       "createdAt": "2026-12-26T09:53:05.633Z",
-      "updatedAt": "2026-12-26T09:56:32.355Z",
-      "startedAt": "2026-12-26T09:56:32.355Z"
+      "updatedAt": "2026-12-26T10:23:57.132Z",
+      "startedAt": "2026-12-26T09:56:32.355Z",
+      "completedAt": "2026-12-26T10:23:57.132Z",
+      "evidence": "All 3 criteria (C001, C002, C003) passed with observable proof in .omo/evidence/ulw/01a2b190-e509-79c8-9041-acdcf601abca/G001-deeply-reverse-engineer-applications/a1. Commits d0bde2c + 91c7594 pushed to origin/main; CoolMac.dmg SHA-256 49110d7157d3f4849f7c87c0b9d116a3397b7fa9057dbbb22d80dbdb85fa7bff."
     }
   ],
   "codexObjective": "Complete the durable ulw-loop plan in .omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/goals.json, including later accepted/appended stories, under the original brief constraints; use .omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/ledger.jsonl as the audit trail.",
-  "activeGoalId": "G001-deeply-reverse-engineer-applications"
+  "acknowledgedDriverObjectives": [
+    "Fix CoolMac Music Player Dynamic Island, Floating Island, and Lock Screen bugs to Liqoria parity without Spotify OAuth, verify, update AGENT_MEMORY.md, pack.sh, and push."
+  ],
+  "aggregateCompletion": {
+    "status": "complete",
+    "completedAt": "2026-12-26T10:23:57.132Z",
+    "evidence": "All 3 criteria (C001, C002, C003) passed with observable proof in .omo/evidence/ulw/01a2b190-e509-79c8-9041-acdcf601abca/G001-deeply-reverse-engineer-applications/a1. Commits d0bde2c + 91c7594 pushed to origin/main; CoolMac.dmg SHA-256 49110d7157d3f4849f7c87c0b9d116a3397b7fa9057dbbb22d80dbdb85fa7bff.",
+    "codexGoal": {
+      "objective": "Fix CoolMac Music Player Dynamic Island, Floating Island, and Lock Screen bugs to Liqoria parity without Spotify OAuth, verify, update AGENT_MEMORY.md, pack.sh, and push.",
+      "verdict": "pass",
+      "status": "complete",
+      "summary": "All criteria C001-C003 passed; commits d0bde2c and 91c7594 pushed to origin/main; CoolMac.dmg SHA-256 49110d7157d3f4849f7c87c0b9d116a3397b7fa9057dbbb22d80dbdb85fa7bff deployed.",
+      "commits": [
+        "d0bde2c",
+        "91c7594"
+      ],
+      "dmgSha256": "49110d7157d3f4849f7c87c0b9d116a3397b7fa9057dbbb22d80dbdb85fa7bff"
+    }
+  }
 }
