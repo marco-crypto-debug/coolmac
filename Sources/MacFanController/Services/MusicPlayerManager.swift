@@ -47,7 +47,7 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
             if let searched = await fetchSearch(items: [
                 URLQueryItem(name: "track_name", value: cleanTitle),
                 URLQueryItem(name: "artist_name", value: cleanArtist)
-            ], targetDuration: duration) {
+            ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist) {
                 return searched
             }
         }
@@ -56,15 +56,35 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         let broadQuery = cleanArtist.isEmpty ? cleanTitle : "\(cleanTitle) \(cleanArtist)"
         if let broad = await fetchSearch(items: [
             URLQueryItem(name: "q", value: broadQuery)
-        ], targetDuration: duration) {
+        ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist) {
             return broad
         }
 
-        // 4. Title-only fallback for CJK/browser titles that embed artist in title
+        // 4. Traditional-to-Simplified CJK fallback (LRCLIB indexes most Cantopop/Mandopop under Simplified Chinese)
+        let simpTitle = Self.toSimplifiedChinese(cleanTitle)
+        let simpArtist = Self.toSimplifiedChinese(cleanArtist)
+        if simpTitle != cleanTitle || simpArtist != cleanArtist {
+            if !simpArtist.isEmpty {
+                if let searched = await fetchSearch(items: [
+                    URLQueryItem(name: "track_name", value: simpTitle),
+                    URLQueryItem(name: "artist_name", value: simpArtist)
+                ], targetDuration: duration, expectedTitle: simpTitle, expectedArtist: simpArtist) {
+                    return searched
+                }
+            }
+            let simpBroad = simpArtist.isEmpty ? simpTitle : "\(simpTitle) \(simpArtist)"
+            if let broad = await fetchSearch(items: [
+                URLQueryItem(name: "q", value: simpBroad)
+            ], targetDuration: duration, expectedTitle: simpTitle, expectedArtist: simpArtist) {
+                return broad
+            }
+        }
+
+        // 5. Title-only fallback for CJK/browser titles that embed artist in title
         if !cleanArtist.isEmpty && broadQuery != cleanTitle {
             if let titleOnly = await fetchSearch(items: [
                 URLQueryItem(name: "q", value: cleanTitle)
-            ], targetDuration: duration) {
+            ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist) {
                 return titleOnly
             }
         }
@@ -103,7 +123,12 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         }
     }
 
-    private func fetchSearch(items: [URLQueryItem], targetDuration: TimeInterval) async -> LyricsState? {
+    private func fetchSearch(
+        items: [URLQueryItem],
+        targetDuration: TimeInterval,
+        expectedTitle: String = "",
+        expectedArtist: String = ""
+    ) async -> LyricsState? {
         var components = URLComponents(string: "https://lrclib.net/api/search")
         components?.queryItems = items
         guard let url = components?.url else { return nil }
@@ -118,25 +143,65 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
                 return nil
             }
             let candidates = try JSONDecoder().decode([LRCLibResponse].self, from: data)
-            return Self.selectBestMatch(from: candidates, targetDuration: targetDuration)
+            return Self.selectBestMatch(
+                from: candidates,
+                targetDuration: targetDuration,
+                expectedTitle: expectedTitle,
+                expectedArtist: expectedArtist
+            )
         } catch {
             return nil
         }
     }
 
-    private static func selectBestMatch(from candidates: [LRCLibResponse], targetDuration: TimeInterval) -> LyricsState? {
+    private static func selectBestMatch(
+        from candidates: [LRCLibResponse],
+        targetDuration: TimeInterval,
+        expectedTitle: String = "",
+        expectedArtist: String = ""
+    ) -> LyricsState? {
         guard !candidates.isEmpty else { return nil }
+        let normTitle = toSimplifiedChinese(expectedTitle.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+        let normArtist = toSimplifiedChinese(expectedArtist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
         let scored: [(LyricsState, Double)] = candidates.compactMap { item in
             guard let state = extractLyricsState(from: item) else { return nil }
+            let itemTitle = toSimplifiedChinese((item.trackName ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+            let itemArtist = toSimplifiedChinese((item.artistName ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
             var score = 0.0
             if case .synced = state { score += 100.0 }
+            if !normTitle.isEmpty {
+                if itemTitle == normTitle {
+                    score += 55.0
+                } else if itemTitle.contains(normTitle) || normTitle.contains(itemTitle) {
+                    score += 18.0
+                } else {
+                    score -= 30.0
+                }
+            }
+            if !normArtist.isEmpty {
+                if itemArtist == normArtist {
+                    score += 35.0
+                } else if itemArtist.contains(normArtist) || normArtist.contains(itemArtist) {
+                    score += 15.0
+                } else {
+                    score -= 20.0
+                }
+            }
             if targetDuration > 1, let dur = item.duration, dur > 1 {
                 let diff = abs(dur - targetDuration)
                 score += max(0, 40.0 - diff)
+                if diff > 18.0 {
+                    score -= 45.0
+                }
             }
             return (state, score)
         }
         return scored.max(by: { $0.1 < $1.1 })?.0
+    }
+
+    public static func toSimplifiedChinese(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
+        return text.applyingTransform(StringTransform("Traditional-Simplified"), reverse: false) ?? text
     }
 
     private static func extractLyricsState(from response: LRCLibResponse) -> LyricsState? {
@@ -994,9 +1059,9 @@ public final class MusicPlayerManager: @unchecked Sendable {
             queue = filteredQueue
             queueCache[result.track.id] = filteredQueue
             lastQueueFetchTrackID = result.track.id
-        } else if !result.track.hasTrack {
+        } else if !result.track.hasTrack || result.track.sourceApp != .appleMusic {
             queue = []
-            lastQueueFetchTrackID = nil
+            lastQueueFetchTrackID = result.track.hasTrack ? result.track.id : nil
         } else if allowAutomaticTimers && (trackChanged || (queue.isEmpty && lastQueueFetchTrackID != result.track.id)) {
             triggerFallbackQueueFetchIfNeeded(for: result.track)
         }

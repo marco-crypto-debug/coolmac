@@ -30,7 +30,7 @@ public final class MusicPlayerOverlayPanel: NSPanel {
         self.level = panelLevel
         self.isOpaque = false
         self.backgroundColor = .clear
-        self.hasShadow = true
+        self.hasShadow = false
         self.isRestorable = false
         self.isReleasedWhenClosed = false
         self.hidesOnDeactivate = false
@@ -398,8 +398,8 @@ public final class MusicPlayerWindowCoordinator {
 
     public static let floatingWidth: CGFloat = 296
     public static let floatingCompactHeight: CGFloat = 138
-    public static let floatingExpandedHeight: CGFloat = 444
-    public static let floatingCombinedLyricsHeight: CGFloat = 444
+    public static let floatingExpandedHeight: CGFloat = 478
+    public static let floatingCombinedLyricsHeight: CGFloat = 478
     public static let floatingBaseHeight: CGFloat = 138
     public static let floatingDrawerHeight: CGFloat = 164
     public static let lockScreenCompactSize = CGSize(width: 416, height: 248)
@@ -1230,10 +1230,6 @@ public final class MusicPlayerWindowCoordinator {
         guard let panel = panels[.floating] else { return }
         let targetHeight = desiredFloatingHeight()
         let current = panel.frame
-        if let lastTarget = lastTargetFloatingHeight, abs(lastTarget - targetHeight) <= 0.5,
-           abs(current.width - Self.floatingWidth) <= 0.5 {
-            return
-        }
         guard abs(current.height - targetHeight) > 0.5 || abs(current.width - Self.floatingWidth) > 0.5 else {
             lastTargetFloatingHeight = targetHeight
             return
@@ -1426,9 +1422,8 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                     .background {
                         ZStack {
                             ambientBackdropLayer(shape: shape, isDark: isDark, nativeGlass: true)
-                            if clampedGlow > 0.01 {
-                                soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.84 : 1.05)
-                            }
+                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.84 : 1.05)
+                                .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
                         }
                     }
                     .glassEffect(finalGlass, in: shape)
@@ -1436,7 +1431,6 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                         glassSpecularRim(shape: shape, isDark: isDark || richArtworkBackdrop)
                     }
                     .clipShape(shape)
-                    .animation(.spring(response: 0.30, dampingFraction: 0.84), value: cornerRadius)
             }
         } else {
             content
@@ -1454,16 +1448,14 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                                 .clipShape(shape)
                         }
                         ambientBackdropLayer(shape: shape, isDark: isDark || style == .midnight, nativeGlass: false)
-                        if clampedGlow > 0.01 {
-                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop || style == .midnight, multiplier: 0.95)
-                        }
+                        soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop || style == .midnight, multiplier: 0.95)
+                            .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
                     }
                 }
                 .overlay {
                     glassSpecularRim(shape: shape, isDark: isDark || richArtworkBackdrop || style == .midnight)
                 }
                 .clipShape(shape)
-                .animation(.spring(response: 0.30, dampingFraction: 0.84), value: cornerRadius)
         }
     }
 
@@ -2806,13 +2798,30 @@ public struct FloatingMusicPlayerView: View {
 
                 let activeItems = showQueueHistory ? manager.recentlyPlayed : manager.queue
                 if activeItems.isEmpty {
+                    let isUnsupportedLiveQueue = !showQueueHistory && manager.track.hasTrack && manager.track.sourceApp != .appleMusic
                     VStack(spacing: 6) {
-                        Image(systemName: showQueueHistory ? "clock.arrow.circlepath" : "list.bullet")
+                        Image(systemName: showQueueHistory ? "clock.arrow.circlepath" : (isUnsupportedLiveQueue ? "rectangle.stack" : "list.bullet"))
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.45))
-                        Text(showQueueHistory ? L("No listening history yet", "尚無播放記錄") : L("Queue is empty", "待播清單為空"))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.58))
+                        Text(
+                            showQueueHistory
+                                ? L("No listening history yet", "尚無播放記錄")
+                                : (isUnsupportedLiveQueue
+                                    ? L("Does Not Support Queue", "此播放器不支援讀取待播清單")
+                                    : L("Queue is empty", "待播清單為空"))
+                        )
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.68))
+                        if isUnsupportedLiveQueue {
+                            Text(L(
+                                "\(manager.track.sourceApp.displayName) does not share its live Up Next queue with macOS.",
+                                "\(manager.track.sourceApp.displayName) 未向 macOS 公開即時待播清單。"
+                            ))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.48))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
+                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
@@ -4848,17 +4857,11 @@ public struct LockScreenMusicPlayerView: View {
                             HStack(alignment: .center, spacing: splitSpacing) {
                                 leftSplitPlayerColumn(artSize: splitArtSize)
                                     .frame(width: splitArtSize)
-                                    .transition(.asymmetric(
-                                        insertion: .move(edge: .leading).combined(with: .opacity),
-                                        removal: .opacity
-                                    ))
+                                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .center)))
 
                                 rightSplitPanel(height: min(560, geo.size.height * 0.64))
                                     .frame(maxWidth: splitPanelMaxWidth)
-                                    .transition(.asymmetric(
-                                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                                        removal: .opacity
-                                    ))
+                                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .center)))
                             }
                             .padding(.horizontal, splitHorizontalPadding)
                             Spacer(minLength: 42)
@@ -5053,6 +5056,18 @@ public struct LockScreenMusicPlayerView: View {
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
+
+            AudioReactiveLiquidWaveView(
+                bands: manager.waveformBands,
+                accent: accentColor,
+                glowStrength: manager.soundGlowStrength,
+                isPlaying: manager.track.playbackState.isPlaying
+            )
+            .frame(width: size.width, height: min(260, size.height * 0.34))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .opacity(isSplitMode ? 0.92 : 0.72)
+            .allowsHitTesting(false)
+            .transition(.opacity)
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -5514,13 +5529,30 @@ public struct LockScreenMusicPlayerView: View {
 
                 let items = showQueueHistory ? manager.recentlyPlayed : manager.queue
                 if items.isEmpty {
+                    let isUnsupportedLiveQueue = !showQueueHistory && manager.track.hasTrack && manager.track.sourceApp != .appleMusic
                     VStack(spacing: 8) {
-                        Image(systemName: showQueueHistory ? "clock.arrow.circlepath" : "music.note.list")
+                        Image(systemName: showQueueHistory ? "clock.arrow.circlepath" : (isUnsupportedLiveQueue ? "rectangle.stack" : "music.note.list"))
                             .font(.system(size: 26, weight: .medium))
                             .foregroundStyle(.white.opacity(0.45))
-                        Text(showQueueHistory ? L("No listening history yet", "尚無播放記錄") : L("Queue is empty", "待播清單為空"))
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.62))
+                        Text(
+                            showQueueHistory
+                                ? L("No listening history yet", "尚無播放記錄")
+                                : (isUnsupportedLiveQueue
+                                    ? L("Does Not Support Queue", "此播放器不支援讀取待播清單")
+                                    : L("Queue is empty", "待播清單為空"))
+                        )
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.72))
+                        if isUnsupportedLiveQueue {
+                            Text(L(
+                                "\(manager.track.sourceApp.displayName) does not share its live Up Next queue with macOS.",
+                                "\(manager.track.sourceApp.displayName) 未向 macOS 公開即時待播清單。"
+                            ))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.48))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 20)
+                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -5835,5 +5867,96 @@ public struct SongChangeToastView: View {
             manager.openActiveSourceApp()
             onDismiss?()
         }
+    }
+}
+
+// MARK: - Lock Screen Audio-Reactive Liquid Wave
+
+private struct AudioReactiveLiquidWaveView: View {
+    let bands: [Double]
+    let accent: Color
+    let glowStrength: Double
+    let isPlaying: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                guard size.width > 1, size.height > 1 else { return }
+                let energy = max(0.08, min(1.0, averageEnergy(from: bands) * 0.85 + glowStrength * 0.35))
+                let layers: [(speed: Double, phase: Double, baseRatio: Double, ampRatio: Double, alpha: Double, tintMix: Double)] = [
+                    (0.65, 0.0, 0.56, 0.16, 0.28, 0.90),
+                    (0.95, 1.9, 0.68, 0.14, 0.34, 0.65),
+                    (1.25, 3.7, 0.79, 0.11, 0.26, 0.35)
+                ]
+                let steps = 48
+
+                for layer in layers {
+                    var path = Path()
+                    path.move(to: CGPoint(x: 0, y: size.height))
+
+                    var crestPoints: [CGPoint] = []
+                    crestPoints.reserveCapacity(steps + 1)
+                    for i in 0...steps {
+                        let u = Double(i) / Double(steps)
+                        let x = size.width * u
+                        let bandValue = sampledBand(at: u, from: bands)
+                        let envelope = sin(u * .pi)
+                        let wave1 = sin(u * .pi * 3.0 + t * layer.speed + layer.phase)
+                        let wave2 = sin(u * .pi * 5.0 - t * layer.speed * 0.7 + layer.phase * 1.4) * 0.45
+                        let localAmp = size.height * layer.ampRatio * (0.45 + 0.85 * bandValue + 0.35 * energy) * (0.35 + 0.65 * envelope)
+                        let y = size.height * layer.baseRatio - (wave1 + wave2) * localAmp
+                        let pt = CGPoint(x: x, y: y)
+                        path.addLine(to: pt)
+                        crestPoints.append(pt)
+                    }
+
+                    path.addLine(to: CGPoint(x: size.width, y: size.height))
+                    path.closeSubpath()
+
+                    let gradient = Gradient(colors: [
+                        accent.opacity(layer.alpha * (0.8 + 0.4 * energy)),
+                        Color.white.opacity(layer.alpha * (1.0 - layer.tintMix) * 0.55),
+                        accent.opacity(0.05)
+                    ])
+                    context.fill(
+                        path,
+                        with: .linearGradient(
+                            gradient,
+                            startPoint: CGPoint(x: size.width * 0.5, y: size.height * 0.35),
+                            endPoint: CGPoint(x: size.width * 0.5, y: size.height)
+                        )
+                    )
+
+                    var crest = Path()
+                    if let first = crestPoints.first {
+                        crest.move(to: first)
+                        for pt in crestPoints.dropFirst() {
+                            crest.addLine(to: pt)
+                        }
+                        context.stroke(
+                            crest,
+                            with: .color(Color.white.opacity(0.18 + 0.22 * energy)),
+                            lineWidth: 1.1
+                        )
+                    }
+                }
+            }
+        }
+        .drawingGroup()
+    }
+
+    private func averageEnergy(from values: [Double]) -> Double {
+        guard !values.isEmpty else { return 0.1 }
+        return values.reduce(0, +) / Double(values.count)
+    }
+
+    private func sampledBand(at u: Double, from values: [Double]) -> Double {
+        guard !values.isEmpty else { return 0.12 }
+        let scaled = max(0, min(1, u)) * Double(values.count - 1)
+        let lo = Int(scaled.rounded(.down))
+        let hi = min(values.count - 1, lo + 1)
+        let frac = scaled - Double(lo)
+        return values[lo] * (1.0 - frac) + values[hi] * frac
     }
 }

@@ -60,9 +60,17 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
 
     private typealias MRMediaRemoteSendCommandFn = @convention(c) (Int, AnyObject?) -> Void
     private typealias MRMediaRemoteSetElapsedTimeFn = @convention(c) (Double) -> Void
+    private typealias MRMediaRemoteGetNowPlayingInfoFn = @convention(c) (DispatchQueue, @escaping @convention(block) (CFDictionary?) -> Void) -> Void
+    private typealias MRMediaRemoteGetNowPlayingIsPlayingFn = @convention(c) (DispatchQueue, @escaping @convention(block) (Bool) -> Void) -> Void
+    private typealias MRMediaRemoteGetNowPlayingClientFn = @convention(c) (DispatchQueue, @escaping @convention(block) (AnyObject?) -> Void) -> Void
+    private typealias MRNowPlayingClientGetBundleIDFn = @convention(c) (AnyObject) -> CFString?
     private let mediaRemoteHandle: UnsafeMutableRawPointer?
     private let mrSendCommand: MRMediaRemoteSendCommandFn?
     private let mrSetElapsedTime: MRMediaRemoteSetElapsedTimeFn?
+    private let mrGetNowPlayingInfo: MRMediaRemoteGetNowPlayingInfoFn?
+    private let mrGetIsPlaying: MRMediaRemoteGetNowPlayingIsPlayingFn?
+    private let mrGetNowPlayingClient: MRMediaRemoteGetNowPlayingClientFn?
+    private let mrClientBundleID: MRNowPlayingClientGetBundleIDFn?
 
     public init() {
         let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY)
@@ -78,6 +86,30 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             self.mrSetElapsedTime = unsafeBitCast(seekSym, to: MRMediaRemoteSetElapsedTimeFn.self)
         } else {
             self.mrSetElapsedTime = nil
+        }
+        if let handle,
+           let infoSym = dlsym(handle, "MRMediaRemoteGetNowPlayingInfo") {
+            self.mrGetNowPlayingInfo = unsafeBitCast(infoSym, to: MRMediaRemoteGetNowPlayingInfoFn.self)
+        } else {
+            self.mrGetNowPlayingInfo = nil
+        }
+        if let handle,
+           let playingSym = dlsym(handle, "MRMediaRemoteGetNowPlayingApplicationIsPlaying") {
+            self.mrGetIsPlaying = unsafeBitCast(playingSym, to: MRMediaRemoteGetNowPlayingIsPlayingFn.self)
+        } else {
+            self.mrGetIsPlaying = nil
+        }
+        if let handle,
+           let clientSym = dlsym(handle, "MRMediaRemoteGetNowPlayingClient") {
+            self.mrGetNowPlayingClient = unsafeBitCast(clientSym, to: MRMediaRemoteGetNowPlayingClientFn.self)
+        } else {
+            self.mrGetNowPlayingClient = nil
+        }
+        if let handle,
+           let bundleSym = dlsym(handle, "MRNowPlayingClientGetBundleIdentifier") {
+            self.mrClientBundleID = unsafeBitCast(bundleSym, to: MRNowPlayingClientGetBundleIDFn.self)
+        } else {
+            self.mrClientBundleID = nil
         }
     }
 
@@ -133,6 +165,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         }
 
         let browserResult = pollBrowserMedia(running: running)
+        let mediaRemoteResult = pollMediaRemote()
 
         var sources: [MusicSourceStatus] = []
         if let sr = spotifyResult, sr.track.hasTrack {
@@ -169,6 +202,17 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             ))
         }
 
+        if let mr = mediaRemoteResult, mr.track.hasTrack,
+           !sources.contains(where: { $0.sourceApp == mr.track.sourceApp && $0.hasTrack }) {
+            sources.append(MusicSourceStatus(
+                sourceApp: mr.track.sourceApp,
+                title: mr.track.title,
+                artist: mr.track.artist,
+                isPlaying: mr.track.playbackState == .playing,
+                artworkURL: mr.track.artworkURL
+            ))
+        }
+
         if sources.isEmpty {
             sources = [
                 MusicSourceStatus(sourceApp: .spotify),
@@ -184,12 +228,16 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             primary = sr
         } else if let am = appleMusicResult, am.track.playbackState == .playing {
             primary = am
+        } else if let mr = mediaRemoteResult, mr.track.playbackState == .playing {
+            primary = mr
         } else if let br = browserResult, br.track.hasTrack {
             primary = br
         } else if let sr = spotifyResult, sr.track.hasTrack {
             primary = sr
         } else if let am = appleMusicResult, am.track.hasTrack {
             primary = am
+        } else if let mr = mediaRemoteResult, mr.track.hasTrack {
+            primary = mr
         } else {
             primary = MusicPollResult(track: .empty)
         }
@@ -901,6 +949,104 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             }
         }
         return nil
+    }
+
+    // MARK: - Universal MediaRemote Now Playing Fallback
+
+    private func pollMediaRemote() -> MusicPollResult? {
+        guard let mrGetNowPlayingInfo else { return nil }
+        let sema = DispatchSemaphore(value: 0)
+        let box = MediaRemoteSnapshotBox()
+
+        mrGetNowPlayingInfo(.global(qos: .userInitiated)) { dict in
+            if let info = dict as? [String: Any] {
+                box.info = info
+            }
+            sema.signal()
+        }
+        guard sema.wait(timeout: .now() + 0.35) == .success, let info = box.info else {
+            return nil
+        }
+
+        let title = (info["kMRMediaRemoteNowPlayingInfoTitle"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+
+        let artist = (info["kMRMediaRemoteNowPlayingInfoArtist"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let album = (info["kMRMediaRemoteNowPlayingInfoAlbum"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let duration = (info["kMRMediaRemoteNowPlayingInfoDuration"] as? NSNumber)?.doubleValue ?? 0
+        let rawElapsed = (info["kMRMediaRemoteNowPlayingInfoElapsedTime"] as? NSNumber)?.doubleValue ?? 0
+        let rate = (info["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0
+        let timestamp = info["kMRMediaRemoteNowPlayingInfoTimestamp"] as? Date
+        let artworkData = info["kMRMediaRemoteNowPlayingInfoArtworkData"] as? Data
+
+        var isPlaying = rate > 0.01
+        if let mrGetIsPlaying {
+            let playSema = DispatchSemaphore(value: 0)
+            mrGetIsPlaying(.global(qos: .userInitiated)) { playing in
+                box.isPlaying = playing
+                playSema.signal()
+            }
+            if playSema.wait(timeout: .now() + 0.15) == .success, let playing = box.isPlaying {
+                isPlaying = playing
+            }
+        }
+
+        var elapsed = rawElapsed
+        if isPlaying, let timestamp {
+            let delta = Date().timeIntervalSince(timestamp)
+            if delta > 0 && delta < 3600 {
+                elapsed += delta * max(rate, 1.0)
+            }
+        }
+        if duration > 0 {
+            elapsed = min(max(elapsed, 0), duration)
+        } else {
+            elapsed = max(elapsed, 0)
+        }
+
+        var clientBundleID = ""
+        if let mrGetNowPlayingClient, let mrClientBundleID {
+            let clientSema = DispatchSemaphore(value: 0)
+            mrGetNowPlayingClient(.global(qos: .userInitiated)) { client in
+                if let client {
+                    box.bundleID = mrClientBundleID(client) as String?
+                }
+                clientSema.signal()
+            }
+            if clientSema.wait(timeout: .now() + 0.15) == .success {
+                clientBundleID = box.bundleID ?? ""
+            }
+        }
+
+        let sourceApp = Self.sourceApp(forBundleID: clientBundleID)
+        let track = TrackSnapshot(
+            title: title,
+            artist: artist,
+            album: album,
+            duration: duration,
+            elapsed: elapsed,
+            playbackState: isPlaying ? .playing : .paused,
+            sourceApp: sourceApp,
+            capturedAt: Date()
+        )
+        return MusicPollResult(track: track, artworkData: artworkData)
+    }
+
+    private static func sourceApp(forBundleID bundleID: String) -> MusicSourceApp {
+        let lower = bundleID.lowercased()
+        if lower == "com.apple.music" { return .appleMusic }
+        if lower == "com.spotify.client" { return .spotify }
+        if lower.contains("cider") { return .cider }
+        if lower.contains("safari") || lower.contains("chrome") || lower.contains("arc") || lower.contains("brave") || lower.contains("firefox") || lower.contains("edge") {
+            return .browser
+        }
+        return .other
+    }
+
+    private final class MediaRemoteSnapshotBox: @unchecked Sendable {
+        var info: [String: Any]?
+        var isPlaying: Bool?
+        var bundleID: String?
     }
 
     // MARK: - Helpers
