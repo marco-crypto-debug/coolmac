@@ -85,14 +85,14 @@ private final class RoundedGlassPanelContainerView: NSView {
         layer?.cornerCurve = .continuous
         layer?.cornerRadius = cornerRadius
         layer?.masksToBounds = true
-        layer?.contentsGravity = .resizeAspect
+        layer?.contentsGravity = .topLeft
 
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         hostingView.layer?.cornerCurve = .continuous
         hostingView.layer?.cornerRadius = cornerRadius
         hostingView.layer?.masksToBounds = true
-        hostingView.layer?.contentsGravity = .resizeAspect
+        hostingView.layer?.contentsGravity = .topLeft
         hostingView.autoresizingMask = [.width, .height]
 
         applyConfiguration(cornerRadius: cornerRadius, style: style, tintColor: tintColor)
@@ -188,7 +188,7 @@ private final class RoundedGlassPanelContainerView: NSView {
                 glass = NSGlassEffectView(frame: bounds)
                 glass.autoresizingMask = [.width, .height]
                 glass.wantsLayer = true
-                glass.layer?.contentsGravity = .resizeAspect
+                glass.layer?.contentsGravity = .topLeft
                 addSubview(glass)
                 glassViewStorage = glass
             }
@@ -1215,13 +1215,13 @@ public final class MusicPlayerWindowCoordinator {
         if isExpanded {
             let hasBottomDrawer = manager.isSourcesDrawerOpen
                 || manager.isSearchDrawerOpen
-            let drawerHeight: CGFloat = manager.isSourcesDrawerOpen ? 128 : Self.floatingDrawerHeight
+            let drawerHeight: CGFloat = manager.isSourcesDrawerOpen ? 146 : Self.floatingDrawerHeight
             return hasBottomDrawer ? (Self.floatingExpandedHeight + drawerHeight) : Self.floatingExpandedHeight
         }
         let hasDrawer = manager.isSourcesDrawerOpen
             || manager.isQueueDrawerOpen
             || manager.isSearchDrawerOpen
-        let drawerHeight: CGFloat = manager.isSourcesDrawerOpen ? 128 : Self.floatingDrawerHeight
+        let drawerHeight: CGFloat = manager.isSourcesDrawerOpen ? 146 : Self.floatingDrawerHeight
         return hasDrawer ? (Self.floatingCompactHeight + drawerHeight) : Self.floatingCompactHeight
     }
 
@@ -2180,43 +2180,49 @@ public struct FloatingMusicPlayerView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .top) {
-                switch cardVisualState {
-                case .lyrics:
-                    combinedLyricsCardBody
-                        .transition(cardTransition)
-                case .queue:
-                    combinedQueueCardBody
-                        .transition(cardTransition)
-                case .audioOutput:
-                    audioOutputCardBody
-                        .transition(cardTransition)
-                case .expanded:
-                    expandedCardBody
-                        .transition(cardTransition)
-                case .compact:
-                    compactCardBody
-                        .transition(cardTransition)
-                }
-            }
-            .frame(height: topCardHeight, alignment: .top)
-            .clipped()
-            .compositingGroup()
-            .animation(cardAnimation, value: cardVisualState)
-
-            if bottomDrawerState != .none {
+        Color.clear
+            .frame(width: MusicPlayerWindowCoordinator.floatingWidth)
+            .frame(maxHeight: .infinity)
+            .overlay(alignment: .top) {
                 VStack(spacing: 0) {
-                    activeDrawerSection
+                    ZStack(alignment: .top) {
+                        switch cardVisualState {
+                        case .lyrics:
+                            combinedLyricsCardBody
+                                .transition(cardTransition)
+                        case .queue:
+                            combinedQueueCardBody
+                                .transition(cardTransition)
+                        case .audioOutput:
+                            audioOutputCardBody
+                                .transition(cardTransition)
+                        case .expanded:
+                            expandedCardBody
+                                .transition(cardTransition)
+                        case .compact:
+                            compactCardBody
+                                .transition(cardTransition)
+                        }
+                    }
+                    .frame(width: MusicPlayerWindowCoordinator.floatingWidth, height: topCardHeight, alignment: .top)
+                    .clipped()
+                    .compositingGroup()
+                    .animation(cardAnimation, value: cardVisualState)
+
+                    if bottomDrawerState != .none {
+                        VStack(spacing: 0) {
+                            activeDrawerSection
+                        }
+                        .frame(width: MusicPlayerWindowCoordinator.floatingWidth, alignment: .top)
+                        .clipped()
+                        .transition(.opacity)
+                    }
                 }
-                .clipped()
-                .transition(.opacity)
+                .frame(width: MusicPlayerWindowCoordinator.floatingWidth, alignment: .top)
+                .fixedSize(horizontal: false, vertical: true)
+                .animation(cardAnimation, value: bottomDrawerState)
             }
-        }
-        .frame(width: MusicPlayerWindowCoordinator.floatingWidth)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .clipped()
-        .animation(cardAnimation, value: bottomDrawerState)
+            .clipped()
         .liquidGlassSurface(
             style: manager.settings.visualStyle,
             accentRGB: manager.accentColorRGB,
@@ -2546,7 +2552,7 @@ public struct FloatingMusicPlayerView: View {
                 largeTypography: true,
                 fontScale: manager.settings.lyricsFontScale
             )
-            .frame(height: 230)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             MusicScrubberBar(
                 elapsed: manager.liveElapsed,
@@ -2560,33 +2566,33 @@ public struct FloatingMusicPlayerView: View {
                 manager.seek(to: seconds)
             }
 
-            HStack(spacing: 30) {
+            HStack(spacing: 28) {
                 Button { manager.previousTrack() } label: {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.92))
-                        .frame(width: 30, height: 30)
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
 
                 Button { manager.playPause() } label: {
                     Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 24, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Color.white)
                         .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 38, height: 34)
+                        .frame(width: 36, height: 32)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
 
                 Button { manager.nextTrack() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.92))
-                        .frame(width: 30, height: 30)
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
             }
-            .padding(.vertical, 1)
+            .padding(.vertical, 2)
 
             HStack(spacing: 8) {
                 Button {
@@ -2883,7 +2889,7 @@ public struct FloatingMusicPlayerView: View {
                     .transition(.opacity)
                 }
             }
-            .frame(height: 190)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             MusicScrubberBar(
                 elapsed: manager.liveElapsed,
@@ -2897,33 +2903,33 @@ public struct FloatingMusicPlayerView: View {
                 manager.seek(to: seconds)
             }
 
-            HStack(spacing: 30) {
+            HStack(spacing: 28) {
                 Button { manager.previousTrack() } label: {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.92))
-                        .frame(width: 30, height: 30)
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
 
                 Button { manager.playPause() } label: {
                     Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 24, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Color.white)
                         .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 38, height: 34)
+                        .frame(width: 36, height: 32)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
 
                 Button { manager.nextTrack() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.92))
-                        .frame(width: 30, height: 30)
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
             }
-            .padding(.vertical, 1)
+            .padding(.vertical, 2)
 
             HStack {
                 Button {
@@ -3378,7 +3384,7 @@ public struct FloatingMusicPlayerView: View {
             )
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .frame(height: 124)
+            .frame(height: 142)
         } else if manager.isQueueDrawerOpen {
             Divider().opacity(0.18)
             FloatingQueueDrawer(
