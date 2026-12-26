@@ -1022,8 +1022,8 @@ public final class MusicPlayerWindowCoordinator {
         isProgrammaticMove = true
         NSAnimationContext.runAnimationGroup({
             context in
-            context.duration = 0.24
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            context.duration = 0.30
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
             panel.animator().setFrame(newFrame, display: true)
         }, completionHandler: { [weak self, weak panel] in
             Task { @MainActor [weak self, weak panel] in
@@ -4636,7 +4636,6 @@ public struct LockScreenMusicPlayerView: View {
     @State private var isArtworkHovered: Bool = false
     @Namespace private var lockPillNamespace
     @Namespace private var lockQueueTabNamespace
-    @Namespace private var lockCardNamespace
 
     public init(manager: MusicPlayerManager, isPreview: Bool = false) {
         self.manager = manager
@@ -4671,26 +4670,7 @@ public struct LockScreenMusicPlayerView: View {
                 }
 
                 VStack(spacing: 0) {
-                    if displayMode == .collapsed {
-                        if isPreview && manager.settings.lockScreenShowClock {
-                            lockScreenLargeClockHeader
-                                .padding(.top, max(52, geo.size.height * 0.08))
-                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        }
-                        Spacer()
-                        compactNotificationBar(showThumbnail: true)
-                            .padding(.bottom, max(62, geo.size.height * 0.085))
-                            .transition(.asymmetric(
-                                insertion: .move(edge: .bottom).combined(with: .scale(scale: 0.95)).combined(with: .opacity),
-                                removal: .scale(scale: 0.96).combined(with: .opacity)
-                            ))
-                        if isPreview {
-                            Text(L("Touch ID or Enter Password", "Touch ID 或輸入密碼"))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.68))
-                                .padding(.bottom, 22)
-                        }
-                    } else if isSplitMode {
+                    if isSplitMode {
                         if manager.settings.lockScreenShowClock {
                             lockScreenCompactClockHeader
                                 .padding(.top, 34)
@@ -4718,23 +4698,34 @@ public struct LockScreenMusicPlayerView: View {
                         Spacer(minLength: 42)
                     } else {
                         if manager.settings.lockScreenShowClock {
-                            if manager.settings.lockScreenCompactClock {
-                                lockScreenCompactClockHeader
-                                    .padding(.top, 34)
-                            } else {
-                                lockScreenCompactClockHeader
-                                    .padding(.top, 34)
+                            ZStack {
+                                if displayMode == .collapsed && isPreview {
+                                    lockScreenLargeClockHeader
+                                        .padding(.top, max(52, geo.size.height * 0.08))
+                                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                                } else if displayMode == .fullArtwork {
+                                    lockScreenCompactClockHeader
+                                        .padding(.top, 34)
+                                        .transition(.opacity)
+                                }
                             }
                         } else {
                             Spacer().frame(height: 34)
                         }
                         Spacer()
-                        compactNotificationBar(showThumbnail: false)
-                            .padding(.bottom, max(54, geo.size.height * 0.075))
+                        compactNotificationBar(showThumbnail: displayMode == .collapsed)
+                            .padding(.bottom, displayMode == .collapsed ? max(62, geo.size.height * 0.085) : max(54, geo.size.height * 0.075))
                             .transition(.asymmetric(
-                                insertion: .scale(scale: 0.95).combined(with: .opacity),
-                                removal: .scale(scale: 0.95).combined(with: .opacity)
+                                insertion: .move(edge: .bottom).combined(with: .scale(scale: 0.96)).combined(with: .opacity),
+                                removal: .scale(scale: 0.96).combined(with: .opacity)
                             ))
+                        if displayMode == .collapsed && isPreview {
+                            Text(L("Touch ID or Enter Password", "Touch ID 或輸入密碼"))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.68))
+                                .padding(.bottom, 22)
+                                .transition(.opacity)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -5057,7 +5048,6 @@ public struct LockScreenMusicPlayerView: View {
             hostedInNativeGlassPanel: false
         )
         .shadow(color: Color.black.opacity(0.26), radius: 22, y: 10)
-        .matchedGeometryEffect(id: "lockCompactCard", in: lockCardNamespace)
         .contextMenu { lockScreenContextMenu }
     }
 
