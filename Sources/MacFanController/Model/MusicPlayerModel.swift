@@ -406,6 +406,7 @@ public struct MusicSearchResult: Equatable, Sendable, Identifiable {
     public let duration: TimeInterval
     public let sourceApp: MusicSourceApp
     public let persistentID: String?
+    public let artworkURL: String?
 
     public init(
         id: String = UUID().uuidString,
@@ -414,7 +415,8 @@ public struct MusicSearchResult: Equatable, Sendable, Identifiable {
         album: String = "",
         duration: TimeInterval = 0,
         sourceApp: MusicSourceApp,
-        persistentID: String? = nil
+        persistentID: String? = nil,
+        artworkURL: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -423,6 +425,7 @@ public struct MusicSearchResult: Equatable, Sendable, Identifiable {
         self.duration = max(0, duration)
         self.sourceApp = sourceApp
         self.persistentID = persistentID
+        self.artworkURL = artworkURL
     }
 }
 

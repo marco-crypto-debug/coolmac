@@ -451,6 +451,7 @@ public final class MusicPlayerWindowCoordinator {
     private var snapTasks: [MusicPlayerSurface: Task<Void, Never>] = [:]
     private var isProgrammaticMove = false
     private var lastTargetFloatingHeight: CGFloat?
+    private var floatingResizeGeneration: Int = 0
     nonisolated(unsafe) private var screenObserver: NSObjectProtocol?
 
     public init(manager: MusicPlayerManager = .shared) {
@@ -562,14 +563,21 @@ public final class MusicPlayerWindowCoordinator {
 
     // MARK: - Lock Screen Overlay Lifecycle
 
+    public static let lockScreenCompactShadowInset: CGFloat = 36
+
+    public static func lockScreenCollapsedBottomOffset(forScreenHeight height: CGFloat) -> CGFloat {
+        max(248, height * 0.26)
+    }
+
     private func lockScreenPanelFrame(for screen: NSScreen, isPreview: Bool) -> NSRect {
         if isPreview || manager.isLockScreenExpanded {
             return screen.frame
         }
         let size = Self.lockScreenCompactSize
         let x = screen.frame.midX - size.width * 0.5
-        let bottomSafeZone = max(238, screen.frame.height * 0.25)
-        let y = min(screen.frame.maxY - size.height - 96, screen.frame.minY + bottomSafeZone)
+        let bottomOffset = Self.lockScreenCollapsedBottomOffset(forScreenHeight: screen.frame.height)
+        let desiredY = screen.frame.minY + bottomOffset - Self.lockScreenCompactShadowInset
+        let y = min(screen.frame.maxY - size.height - 96, max(screen.frame.minY + 12, desiredY))
         return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
@@ -1225,6 +1233,12 @@ public final class MusicPlayerWindowCoordinator {
         return hasDrawer ? (Self.floatingCompactHeight + drawerHeight) : Self.floatingCompactHeight
     }
 
+    public func activateFloatingPanelForInput() {
+        guard let panel = panels[.floating] else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
     private func updateFloatingPanelHeight() {
         syncContainerAppearance(for: .floating)
         guard let panel = panels[.floating] else { return }
@@ -1235,6 +1249,8 @@ public final class MusicPlayerWindowCoordinator {
             return
         }
         lastTargetFloatingHeight = targetHeight
+        floatingResizeGeneration += 1
+        let generation = floatingResizeGeneration
         let visible = (panel.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
         var newY = current.maxY - targetHeight
         if let visible {
@@ -1263,8 +1279,9 @@ public final class MusicPlayerWindowCoordinator {
             panel.animator().setFrame(newFrame, display: true)
         }, completionHandler: { [weak self, weak panel] in
             Task { @MainActor [weak self, weak panel] in
-                self?.isProgrammaticMove = false
-                self?.recordOrigin(newFrame.origin, for: .floating)
+                guard let self, self.floatingResizeGeneration == generation else { return }
+                self.isProgrammaticMove = false
+                self.recordOrigin(newFrame.origin, for: .floating)
                 panel?.invalidateShadow()
             }
         })
@@ -2213,6 +2230,7 @@ public struct FloatingMusicPlayerView: View {
                         VStack(spacing: 0) {
                             activeDrawerSection
                         }
+                        .id(bottomDrawerState)
                         .frame(width: MusicPlayerWindowCoordinator.floatingWidth, alignment: .top)
                         .clipped()
                         .transition(.opacity)
@@ -3758,6 +3776,8 @@ private struct FloatingSearchDrawer: View {
     let accentColor: Color
     let primaryText: Color
     let secondaryText: Color
+    @FocusState private var isSearchFocused: Bool
+    @State private var searchDebounceTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -3769,13 +3789,26 @@ private struct FloatingSearchDrawer: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundStyle(primaryText)
+                    .focused($isSearchFocused)
                     .onSubmit {
+                        searchDebounceTask?.cancel()
                         manager.performSearch()
                     }
                 if manager.isSearching {
                     ProgressView().controlSize(.mini)
                 } else if !manager.searchQuery.isEmpty {
                     Button {
+                        searchDebounceTask?.cancel()
+                        manager.performSearch("")
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(secondaryText.opacity(0.85))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        searchDebounceTask?.cancel()
                         manager.performSearch()
                     } label: {
                         Text(L("Go", "搜尋"))
@@ -3794,13 +3827,17 @@ private struct FloatingSearchDrawer: View {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(primaryText.opacity(0.09))
             )
+            .onTapGesture {
+                MusicPlayerWindowCoordinator.shared.activateFloatingPanelForInput()
+                isSearchFocused = true
+            }
 
             if manager.searchResults.isEmpty {
                 Spacer()
                 Text(
                     manager.searchQuery.isEmpty
-                        ? L("Search Apple Music or Spotify library", "搜尋 Apple Music 或 Spotify 音樂庫")
-                        : L("No matching tracks found", "找不到符合的曲目")
+                        ? L("Search songs, artists, or albums", "搜尋歌曲、歌手或專輯")
+                        : (manager.isSearching ? L("Searching...", "搜尋中…") : L("No matching tracks found", "找不到符合的曲目"))
                 )
                 .font(.system(size: 11))
                 .foregroundStyle(secondaryText)
@@ -3814,9 +3851,7 @@ private struct FloatingSearchDrawer: View {
                                     manager.playSearchResult(result)
                                 } label: {
                                     HStack(spacing: 8) {
-                                        Image(systemName: "play.circle.fill")
-                                            .font(.system(size: 14))
-                                            .foregroundStyle(accentColor)
+                                        searchArtworkView(for: result)
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(result.title)
                                                 .font(.system(size: 11.5, weight: .semibold))
@@ -3866,6 +3901,53 @@ private struct FloatingSearchDrawer: View {
                     }
                 }
             }
+        }
+        .onAppear {
+            MusicPlayerWindowCoordinator.shared.activateFloatingPanelForInput()
+            DispatchQueue.main.async {
+                isSearchFocused = true
+            }
+        }
+        .onDisappear {
+            searchDebounceTask?.cancel()
+        }
+        .onChange(of: manager.searchQuery) { _, newValue in
+            searchDebounceTask?.cancel()
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                manager.performSearch("")
+                return
+            }
+            searchDebounceTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(320))
+                guard !Task.isCancelled else { return }
+                manager.performSearch(trimmed)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func searchArtworkView(for result: MusicSearchResult) -> some View {
+        if let raw = result.artworkURL, let url = URL(string: raw) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let img):
+                    img.resizable().aspectRatio(contentMode: .fill)
+                default:
+                    Image(systemName: "music.note")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(accentColor)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(primaryText.opacity(0.08))
+                }
+            }
+            .frame(width: 26, height: 26)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        } else {
+            Image(systemName: "play.circle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(accentColor)
+                .frame(width: 26, height: 26)
         }
     }
 }
@@ -4850,7 +4932,8 @@ public struct LockScreenMusicPlayerView: View {
 
                 if isCompactWindow {
                     compactNotificationBar(showThumbnail: true, showInlineModeButtons: false)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.bottom, MusicPlayerWindowCoordinator.lockScreenCompactShadowInset)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .transition(.opacity)
                 } else {
                     VStack(spacing: 0) {
@@ -4901,7 +4984,7 @@ public struct LockScreenMusicPlayerView: View {
                                 showThumbnail: manager.lockScreenDisplayMode == .collapsed,
                                 showInlineModeButtons: false
                             )
-                            .padding(.bottom, manager.lockScreenDisplayMode == .collapsed ? max(248, geo.size.height * 0.26) : max(62, geo.size.height * 0.08))
+                            .padding(.bottom, manager.lockScreenDisplayMode == .collapsed ? MusicPlayerWindowCoordinator.lockScreenCollapsedBottomOffset(forScreenHeight: geo.size.height) : max(62, geo.size.height * 0.08))
                             .transition(.opacity)
                         }
                     }

@@ -539,6 +539,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         guard !trimmed.isEmpty else { return [] }
         let escaped = Self.escapeAppleScriptString(trimmed)
         var results: [MusicSearchResult] = []
+        var seenKeys = Set<String>()
 
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         if running.contains("com.apple.Music") {
@@ -547,7 +548,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
                 set matches to (every track of library playlist 1 whose name contains "\(escaped)" or artist contains "\(escaped)")
                 set outLines to {}
                 set lim to count of matches
-                if lim > 12 then set lim to 12
+                if lim > 8 then set lim to 8
                 repeat with i from 1 to lim
                     set t to item i of matches
                     set pid to persistent ID of t
@@ -565,38 +566,112 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
                 for line in output.components(separatedBy: .newlines) {
                     let parts = line.components(separatedBy: "\t")
                     guard parts.count >= 5 else { continue }
-                    results.append(MusicSearchResult(
-                        id: "am-\(parts[0])",
-                        title: parts[1],
-                        artist: parts[2],
-                        album: parts[3],
-                        duration: Double(parts[4]) ?? 0,
-                        sourceApp: .appleMusic,
-                        persistentID: parts[0]
-                    ))
+                    let key = "\(parts[1].lowercased())|\(parts[2].lowercased())"
+                    if seenKeys.insert(key).inserted {
+                        results.append(MusicSearchResult(
+                            id: "am-\(parts[0])",
+                            title: parts[1],
+                            artist: parts[2],
+                            album: parts[3],
+                            duration: Double(parts[4]) ?? 0,
+                            sourceApp: .appleMusic,
+                            persistentID: parts[0],
+                            artworkURL: nil
+                        ))
+                    }
                 }
             }
         }
 
-        results.append(MusicSearchResult(
-            id: "search-spotify-\(trimmed.lowercased())",
-            title: trimmed,
-            artist: L("Search in Spotify", "在 Spotify 搜尋"),
-            album: "Spotify",
-            duration: 0,
-            sourceApp: .spotify,
-            persistentID: nil
-        ))
-        results.append(MusicSearchResult(
-            id: "search-ytm-\(trimmed.lowercased())",
-            title: trimmed,
-            artist: L("Search in YouTube Music", "在 YouTube Music 搜尋"),
-            album: "YouTube Music",
-            duration: 0,
-            sourceApp: .youtubeMusic,
-            persistentID: nil
-        ))
+        let preferredSource: MusicSourceApp = {
+            if running.contains("com.spotify.client") { return .spotify }
+            if running.contains("com.apple.Music") { return .appleMusic }
+            return .youtubeMusic
+        }()
+
+        for item in Self.fetchITunesSearchResults(query: trimmed, limit: 12, preferredSource: preferredSource) {
+            let key = "\(item.title.lowercased())|\(item.artist.lowercased())"
+            if seenKeys.insert(key).inserted {
+                results.append(item)
+            }
+        }
+
+        if results.isEmpty {
+            results.append(MusicSearchResult(
+                id: "search-spotify-\(trimmed.lowercased())",
+                title: trimmed,
+                artist: L("Search in Spotify", "在 Spotify 搜尋"),
+                album: "Spotify",
+                duration: 0,
+                sourceApp: .spotify,
+                persistentID: nil,
+                artworkURL: nil
+            ))
+            results.append(MusicSearchResult(
+                id: "search-ytm-\(trimmed.lowercased())",
+                title: trimmed,
+                artist: L("Search in YouTube Music", "在 YouTube Music 搜尋"),
+                album: "YouTube Music",
+                duration: 0,
+                sourceApp: .youtubeMusic,
+                persistentID: nil,
+                artworkURL: nil
+            ))
+        }
         return results
+    }
+
+    private static func fetchITunesSearchResults(query: String, limit: Int, preferredSource: MusicSourceApp) -> [MusicSearchResult] {
+        var components = URLComponents(string: "https://itunes.apple.com/search")
+        components?.queryItems = [
+            URLQueryItem(name: "term", value: query),
+            URLQueryItem(name: "media", value: "music"),
+            URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "limit", value: String(limit))
+        ]
+        guard let url = components?.url else { return [] }
+        var request = URLRequest(url: url, timeoutInterval: 4.5)
+        request.setValue("CoolMac/1.5", forHTTPHeaderField: "User-Agent")
+
+        let sem = DispatchSemaphore(value: 0)
+        final class Box: @unchecked Sendable {
+            var data: Data?
+        }
+        let box = Box()
+        let task = URLSession.shared.dataTask(with: request) { data, response, _ in
+            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                box.data = data
+            }
+            sem.signal()
+        }
+        task.resume()
+        _ = sem.wait(timeout: .now() + 5.0)
+        guard let data = box.data,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawResults = json["results"] as? [[String: Any]] else {
+            return []
+        }
+        var out: [MusicSearchResult] = []
+        out.reserveCapacity(rawResults.count)
+        for entry in rawResults {
+            guard let title = entry["trackName"] as? String, !title.isEmpty else { continue }
+            let artist = (entry["artistName"] as? String) ?? ""
+            let album = (entry["collectionName"] as? String) ?? ""
+            let millis = (entry["trackTimeMillis"] as? Double) ?? 0
+            let trackID = (entry["trackId"] as? NSNumber)?.stringValue ?? UUID().uuidString
+            let art = (entry["artworkUrl100"] as? String) ?? (entry["artworkUrl60"] as? String)
+            out.append(MusicSearchResult(
+                id: "itunes-\(trackID)",
+                title: title,
+                artist: artist,
+                album: album,
+                duration: millis / 1000.0,
+                sourceApp: preferredSource,
+                persistentID: nil,
+                artworkURL: art
+            ))
+        }
+        return out
     }
 
     public func playSearchResult(_ result: MusicSearchResult) {
@@ -610,11 +685,17 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             """)
             return
         }
-        let combinedQuery = result.artist.isEmpty ? result.title : "\(result.title) \(result.artist)"
+        let isPlaceholderArtist = result.artist == L("Search in Spotify", "在 Spotify 搜尋")
+            || result.artist == L("Search in YouTube Music", "在 YouTube Music 搜尋")
+        let combinedQuery = (result.artist.isEmpty || isPlaceholderArtist) ? result.title : "\(result.title) \(result.artist)"
         let encoded = combinedQuery.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? result.title
         switch result.sourceApp {
         case .spotify:
             if let url = URL(string: "spotify:search:\(encoded)") {
+                NSWorkspace.shared.open(url)
+            }
+        case .appleMusic:
+            if let url = URL(string: "music://music.apple.com/search?term=\(encoded)") {
                 NSWorkspace.shared.open(url)
             }
         case .youtubeMusic:
