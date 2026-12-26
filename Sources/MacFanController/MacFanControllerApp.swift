@@ -262,19 +262,18 @@ public struct MacFanControllerApp: App {
             print("Helper Binary: NOT FOUND")
         }
 
-        print("\n=== DISPLAYS & BETTERDISPLAY ENGINE VERIFICATION ===")
+        print("\n=== DISPLAYS & BRIGHTNESS VERIFICATION ===")
         let ddcSvc = DisplayDDCService.shared
         let modeSvc = DisplayModeService.shared
-        let vdSvc = VirtualDisplayService.shared
         let displayIDs = modeSvc.onlineDisplayIDs()
         let externalIDs = displayIDs.filter { CGDisplayIsBuiltin($0) == 0 }
         let ddcIDs = ddcSvc.refreshExternalDDCEndpoints(for: externalIDs)
-        print("Online Displays: \(displayIDs.count) | CGVirtualDisplay Supported: \(vdSvc.isSupported) | IOAVService DDC Available: \(ddcSvc.isIOAVServiceAvailable)")
+        print("Online Displays: \(displayIDs.count) | IOAVService DDC Available: \(ddcSvc.isIOAVServiceAvailable)")
         for did in displayIDs {
             let screen = modeSvc.screen(for: did)
             let name = screen?.localizedName ?? "Display \(did)"
-            let mode = modeSvc.currentModeDescriptor(for: did)
-            let resText = mode.map { "\($0.logicalWidth)x\($0.logicalHeight) @ \(Int(round($0.refreshRate)))Hz (HiDPI=\($0.isHiDPI))" } ?? "Unknown"
+            let mode = modeSvc.currentModeDimensions(for: did)
+            let resText = mode.map { "\($0.logicalWidth)x\($0.logicalHeight) @ \(Int(round($0.refreshRate)))Hz" } ?? "Unknown"
             let maxEDR = Double(screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0)
             let isBuiltin = CGDisplayIsBuiltin(did) != 0
             let hasDDC = ddcIDs.contains(did)

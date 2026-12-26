@@ -1,7 +1,7 @@
 # 🧠 Project Agent Memory: coolmac
 
 > **專案名稱 Project**: `coolmac`
-> **最後更新時間 Last Updated**: `2026-12-26 14:48:00 +0800`
+> **最後更新時間 Last Updated**: `2026-12-26 17:30:00 +0800`
 > **適用 Agents**: OpenCode, Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, OmO
 
 ---
@@ -25,6 +25,11 @@
 
 ## 🕒 1. Episodic Action Timeline (以前的 Agent 做了些什麼)
 <!-- EPISODIC_LOG_START -->
+### 🔹 [2026-12-26T17:30:00+08:00] @OmO
+- **Summary**: Removed the entire HiDPI subsystem (`VirtualDisplayService` / `CGVirtualDisplay`, HiDPI bridge, virtual dummy displays, resolution/refresh-rate mode switching, and display mirroring/arrangement) while preserving all display brightness features (native brightness, DDC/CI brightness/contrast/volume/mute/input, XDR headroom boost, software dimming/gamma, color warmth, and lock/sleep XDR compensation). Verified zero remaining `HiDPI`/`hidpi`/`VirtualDisplay`/`CGVirtualDisplay` references across `Sources/` and `Tests/`, `swift run MacFanController --verify` green, and `104/104` XCTests passing (`0` failures).
+- **Root Causes & Gotchas**:
+  1. **Stripped Swift String-Interpolation Backslashes**: During the initial refactor, `\(` backslashes were accidentally dropped in `DisplayModel.swift` (`persistenceKey`, `activeResolutionSummary`) and `DisplayControlManager.swift` (`sig`, `External Display \(id)`), which caused `savedSettings[sig]` lookups to miss and failed all 3 XDR reapply/lock/wake tests. Restored proper `\(...)` interpolation in both files; all 104 tests immediately returned to green.
+- **Files Touched**: Deleted `Sources/MacFanController/Services/VirtualDisplayService.swift`; updated `Sources/MacFanController/Model/DisplayModel.swift`, `Sources/MacFanController/Services/DisplayModeService.swift`, `Sources/MacFanController/Services/DisplayControlManager.swift`, `Sources/MacFanController/Views/Components/DisplayControlViews.swift`, `Sources/MacFanController/ViewModel/FanViewModel.swift`, `Sources/MacFanController/Views/MenuBarPopupView.swift`, `Sources/MacFanController/Views/StatusBarController.swift`, `Sources/MacFanController/MacFanControllerApp.swift`, `Tests/MacFanControllerTests/FanControllerTests.swift`, and `Sources/MacFanController/{Model,Services}/AGENTS.md`, `Tests/MacFanControllerTests/AGENTS.md`.
 ### 🔹 [2026-12-26T14:48:00+08:00] @OpenCode
 - **Summary**: Removed Compact Cover (`.compact`) and Floating Lyrics (`.lyrics`) surfaces to match Liqoria's 5-surface architecture (`1092017`), and fixed all remaining artwork flicker, Lock Screen login-avatar overlap, and Floating/Notch animation bugs (`e235164`, `14/14` `MusicPlayerTests` passing).
 - **Root Causes & Fixes**:

@@ -1934,7 +1934,7 @@ final class FanControllerTests: XCTestCase {
         XCTAssertNil(DDCPacketCodec.parseGetVCPReply([0x6E, 0x88], expectedVCP: 0x10))
     }
 
-    func testDisplayGammaMathAndResolutionGrouping() {
+    func testDisplayGammaMath() {
         let neutral = DisplayGammaMath.makeTables(softwareBrightness: 1.0, colorWarmth: 0.0)
         XCTAssertEqual(neutral.red.count, 256)
         XCTAssertEqual(neutral.red.first ?? -1, 0.0, accuracy: 0.0001)
@@ -1950,66 +1950,25 @@ final class FanControllerTests: XCTestCase {
         let clamped = DisplayGammaMath.makeTables(softwareBrightness: .nan, colorWarmth: -5.0)
         XCTAssertEqual(clamped.red.last ?? -1, 1.0, accuracy: 0.001)
 
-        // Resolution grouping & sorting
-        let modes = [
-            DisplayModeDescriptor(
-                modeNumber: 1, logicalWidth: 1920, logicalHeight: 1080,
-                pixelWidth: 3840, pixelHeight: 2160, refreshRate: 60.0, isHiDPI: true
-            ),
-            DisplayModeDescriptor(
-                modeNumber: 2, logicalWidth: 1920, logicalHeight: 1080,
-                pixelWidth: 3840, pixelHeight: 2160, refreshRate: 144.0, isHiDPI: true
-            ),
-            DisplayModeDescriptor(
-                modeNumber: 3, logicalWidth: 1920, logicalHeight: 1080,
-                pixelWidth: 1920, pixelHeight: 1080, refreshRate: 144.0, isHiDPI: false
-            ),
-            DisplayModeDescriptor(
-                modeNumber: 4, logicalWidth: 2560, logicalHeight: 1440,
-                pixelWidth: 2560, pixelHeight: 1440, refreshRate: 144.0, isHiDPI: false
-            )
-        ]
-        let grouped = DisplayModeService.groupResolutionOptions(from: modes)
-        XCTAssertEqual(grouped.count, 3)
-        XCTAssertEqual(grouped[0].logicalWidth, 2560)
-        XCTAssertEqual(grouped[1].logicalWidth, 1920)
-        XCTAssertTrue(grouped[1].isHiDPI)
-        XCTAssertEqual(grouped[1].modes.map { Int($0.refreshRate) }, [144, 60])
-        XCTAssertFalse(grouped[2].isHiDPI)
-        XCTAssertEqual(modes[0].aspectRatioLabel, "16:9")
-
-        // Virtual display mode pair generation
-        let pairs = VirtualDisplayService.candidateModePairs(maxWidth: 3840, maxHeight: 2160, hiDPI: true)
-        XCTAssertTrue(pairs.contains(where: { $0.width == 3840 && $0.height == 2160 }))
-        XCTAssertTrue(pairs.contains(where: { $0.width == 1920 && $0.height == 1080 }))
-        XCTAssertTrue(pairs.contains(where: { $0.width == 2560 && $0.height == 1440 }))
     }
 
     @MainActor
-    func testDisplayControlManagerBrightnessDDCXDRVirtualAndMirroring() {
+    func testDisplayControlManagerBrightnessDDCAndXDR() {
         final class MockDisplayBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
             var nativeBrightnessCalls: [(CGDirectDisplayID, Double)] = []
             var ddcWrites: [(CGDirectDisplayID, DDCVCPCode, UInt16)] = []
-            var appliedModes: [(CGDirectDisplayID, DisplayModeDescriptor)] = []
-            var mirrorCalls: [(CGDirectDisplayID, CGDirectDisplayID?)] = []
-            var mainDisplayCalls: [CGDirectDisplayID] = []
             var gammaCalls: [(CGDirectDisplayID, DisplayPerScreenSettings)] = []
             var restoreColorCalls: Int = 0
             var xdrCalls: [(CGDirectDisplayID, Bool, Double)] = []
             var disableAllXDRCalls: Int = 0
             var sleepPausedCalls: [Bool] = []
-            var activeVirtuals: [UUID: CGDirectDisplayID] = [:]
-            var disableAllVirtualCalls: Int = 0
-            private var nextVirtualID: CGDirectDisplayID = 900
 
             func fetchDisplays(
                 savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
                 queryDDC: Bool,
                 onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
             ) -> [ManagedDisplayInfo] {
-                var list: [ManagedDisplayInfo] = [
+                let list: [ManagedDisplayInfo] = [
                     ManagedDisplayInfo(
                         id: 1,
                         name: "Built-in Retina XDR",
@@ -2023,33 +1982,13 @@ final class FanControllerTests: XCTestCase {
                         pixelWidth: 3600,
                         pixelHeight: 2338,
                         refreshRate: 120.0,
-                        isHiDPI: true,
                         backingScaleFactor: 2.0,
                         supportsNativeBrightness: true,
                         supportsDDC: false,
                         supportsXDRBoost: true,
                         currentEDRHeadroom: 2.5,
                         maxPotentialEDRHeadroom: 16.0,
-                        nativeBrightness: 0.72,
-                        resolutionOptions: [
-                            DisplayResolutionOption(
-                                logicalWidth: 1800,
-                                logicalHeight: 1169,
-                                pixelWidth: 3600,
-                                pixelHeight: 2338,
-                                isHiDPI: true,
-                                modes: [
-                                    DisplayModeDescriptor(
-                                        modeNumber: 10, logicalWidth: 1800, logicalHeight: 1169,
-                                        pixelWidth: 3600, pixelHeight: 2338, refreshRate: 120.0, isHiDPI: true
-                                    ),
-                                    DisplayModeDescriptor(
-                                        modeNumber: 11, logicalWidth: 1800, logicalHeight: 1169,
-                                        pixelWidth: 3600, pixelHeight: 2338, refreshRate: 60.0, isHiDPI: true
-                                    )
-                                ]
-                            )
-                        ]
+                        nativeBrightness: 0.72
                     ),
                     ManagedDisplayInfo(
                         id: 2,
@@ -2064,44 +2003,12 @@ final class FanControllerTests: XCTestCase {
                         pixelWidth: 2560,
                         pixelHeight: 1440,
                         refreshRate: 144.0,
-                        isHiDPI: false,
                         backingScaleFactor: 1.0,
                         supportsNativeBrightness: false,
                         supportsDDC: true,
-                        supportsXDRBoost: false,
-                        resolutionOptions: [
-                            DisplayResolutionOption(
-                                logicalWidth: 2560,
-                                logicalHeight: 1440,
-                                pixelWidth: 2560,
-                                pixelHeight: 1440,
-                                isHiDPI: false,
-                                modes: [
-                                    DisplayModeDescriptor(
-                                        modeNumber: 20, logicalWidth: 2560, logicalHeight: 1440,
-                                        pixelWidth: 2560, pixelHeight: 1440, refreshRate: 144.0, isHiDPI: false
-                                    )
-                                ]
-                            )
-                        ]
+                        supportsXDRBoost: false
                     )
                 ]
-                for (_, vid) in activeVirtuals {
-                    list.append(ManagedDisplayInfo(
-                        id: vid,
-                        name: "Virtual HiDPI",
-                        isBuiltIn: false,
-                        isMain: false,
-                        isVirtual: true,
-                        logicalWidth: 1920,
-                        logicalHeight: 1080,
-                        pixelWidth: 3840,
-                        pixelHeight: 2160,
-                        refreshRate: 60.0,
-                        isHiDPI: true,
-                        backingScaleFactor: 2.0
-                    ))
-                }
                 if queryDDC {
                     onDDCUpdate(2, 45, 70, 35, false, DisplayInputSource.displayPort1.rawValue)
                 }
@@ -2114,18 +2021,6 @@ final class FanControllerTests: XCTestCase {
             }
             func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {
                 ddcWrites.append((displayID, vcp, value))
-            }
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool {
-                appliedModes.append((displayID, mode))
-                return true
-            }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool {
-                mirrorCalls.append((displayID, masterID))
-                return true
-            }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool {
-                mainDisplayCalls.append(displayID)
-                return true
             }
             func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool {
                 gammaCalls.append((displayID, settings))
@@ -2142,24 +2037,6 @@ final class FanControllerTests: XCTestCase {
             }
             func setXDRSleepPaused(_ paused: Bool) {
                 sleepPausedCalls.append(paused)
-            }
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? {
-                nextVirtualID += 1
-                activeVirtuals[preset.id] = nextVirtualID
-                return nextVirtualID
-            }
-            func disableVirtualDisplay(presetID: UUID) {
-                activeVirtuals.removeValue(forKey: presetID)
-            }
-            func disableAllVirtualDisplays() {
-                disableAllVirtualCalls += 1
-                activeVirtuals.removeAll()
-            }
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? {
-                activeVirtuals[presetID]
-            }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> {
-                Set(activeVirtuals.values)
             }
         }
 
@@ -2221,25 +2098,6 @@ final class FanControllerTests: XCTestCase {
         XCTAssertFalse(manager.displays[0].xdrBoostEnabled)
         XCTAssertGreaterThanOrEqual(backend.restoreColorCalls, 1)
 
-        // 4. Virtual displays + HiDPI physical mirror + custom preset CRUD
-        let firstVirtual = manager.virtualPresets[0]
-        XCTAssertTrue(manager.toggleVirtualDisplay(firstVirtual.id))
-        XCTAssertEqual(manager.displays.count, 3)
-        XCTAssertTrue(manager.mirrorPhysicalDisplayToVirtual(physicalID: 2, virtualPresetID: firstVirtual.id))
-        XCTAssertEqual(backend.mirrorCalls.last?.0, 2)
-        XCTAssertNotNil(backend.mirrorCalls.last?.1)
-
-        let beforeCount = manager.virtualPresets.count
-        manager.addCustomVirtualDisplay(name: "Test Custom", width: 2880, height: 1800, hiDPI: true)
-        XCTAssertEqual(manager.virtualPresets.count, beforeCount + 1)
-        let customID = manager.virtualPresets.last!.id
-        // Built-in preset cannot be deleted
-        manager.deleteCustomVirtualDisplay(firstVirtual.id)
-        XCTAssertEqual(manager.virtualPresets.count, beforeCount + 1)
-        // Custom preset can be deleted
-        manager.deleteCustomVirtualDisplay(customID)
-        XCTAssertEqual(manager.virtualPresets.count, beforeCount)
-
         // 5. Sleep & termination cleanup (idempotent)
         manager.handleScreenSleep(true)
         manager.handleScreenSleep(false)
@@ -2248,18 +2106,15 @@ final class FanControllerTests: XCTestCase {
         manager.cleanupOnTermination()
         manager.cleanupOnTermination()
         XCTAssertEqual(backend.disableAllXDRCalls, 1)
-        XCTAssertEqual(backend.disableAllVirtualCalls, 1)
     }
 
     @MainActor
     func testDisplayViewsRenderInLightAndDarkModes() throws {
         final class StaticRenderBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
             var mockDDCVolume: Int? = 40
 
             func fetchDisplays(
                 savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
                 queryDDC: Bool,
                 onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
             ) -> [ManagedDisplayInfo] {
@@ -2274,29 +2129,13 @@ final class FanControllerTests: XCTestCase {
                         pixelWidth: 3600,
                         pixelHeight: 2338,
                         refreshRate: 120.0,
-                        isHiDPI: true,
                         backingScaleFactor: 2.0,
                         supportsNativeBrightness: true,
                         supportsXDRBoost: true,
                         currentEDRHeadroom: 4.0,
                         maxPotentialEDRHeadroom: 16.0,
                         nativeBrightness: 0.80,
-                        xdrBoostEnabled: true,
-                        resolutionOptions: [
-                            DisplayResolutionOption(
-                                logicalWidth: 1800,
-                                logicalHeight: 1169,
-                                pixelWidth: 3600,
-                                pixelHeight: 2338,
-                                isHiDPI: true,
-                                modes: [
-                                    DisplayModeDescriptor(
-                                        modeNumber: 1, logicalWidth: 1800, logicalHeight: 1169,
-                                        pixelWidth: 3600, pixelHeight: 2338, refreshRate: 120.0, isHiDPI: true
-                                    )
-                                ]
-                            )
-                        ]
+                        xdrBoostEnabled: true
                     ),
                     ManagedDisplayInfo(
                         id: 2,
@@ -2308,7 +2147,6 @@ final class FanControllerTests: XCTestCase {
                         pixelWidth: 2560,
                         pixelHeight: 1440,
                         refreshRate: 144.0,
-                        isHiDPI: false,
                         backingScaleFactor: 1.0,
                         supportsDDC: true,
                         ddcBrightness: 65,
@@ -2320,19 +2158,11 @@ final class FanControllerTests: XCTestCase {
             }
             func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
             func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool { true }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool { true }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
             func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool { true }
             func restoreAllColorTables() {}
             func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID) {}
             func disableAllXDRBoosts() {}
             func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? { nil }
-            func disableVirtualDisplay(presetID: UUID) {}
-            func disableAllVirtualDisplays() {}
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { nil }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { [] }
         }
 
         let suiteName = "com.coolmac.tests.displayui.\(UUID().uuidString)"
@@ -2354,7 +2184,6 @@ final class FanControllerTests: XCTestCase {
 
         vm.displayManager.selectedDisplayID = 1
 
-        // 1. Popover .displays route maintains exact 332pt width
         let popController = NSHostingController(
             rootView: MenuBarPopupView(viewModel: vm, initialRoute: .displays, showsStandaloneBackground: true, onOpenDashboard: {})
         )
@@ -2364,7 +2193,6 @@ final class FanControllerTests: XCTestCase {
         XCTAssertEqual(popController.view.fittingSize.width, 332, accuracy: 1.0)
         XCTAssertGreaterThan(popController.view.fittingSize.height, 200)
 
-        // 2. Dashboard .displays section renders cleanly in light and dark modes (including DDC with & without audio)
         vm.selectedDashboardSection = .displays
         for selectedID: CGDirectDisplayID in [1, 2] {
             vm.displayManager.selectedDisplayID = selectedID
@@ -2436,7 +2264,7 @@ final class FanControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testDisplayFixesGammaXDRVirtualHiDPIAndAsyncDDCRaceProtection() throws {
+    func testDisplayFixesGammaXDRAndAsyncDDCRaceProtection() throws {
         // 1. XDR Boost gain produces > 1.0 RGB gamma tables instead of dimming
         let xdrSettings = DisplayPerScreenSettings(
             softwareBrightness: 1.0,
@@ -2459,34 +2287,14 @@ final class FanControllerTests: XCTestCase {
         XCTAssertEqual(DisplayInputSource.displayTitle(for: DisplayInputSource.usbC.rawValue), "USB-C")
         XCTAssertEqual(DisplayInputSource.displayTitle(for: 0x06), "Input (0x06)")
 
-        // 3. VirtualDisplayService 2x pixel dimensions for HiDPI presets & deterministic serial
-        let qhdPreset = VirtualDisplayPresetConfig(name: "QHD Retina", width: 2560, height: 1440, hiDPI: true)
-        let qhdDims = VirtualDisplayService.maxPixelDimensions(for: qhdPreset)
-        XCTAssertEqual(qhdDims.width, 5120)
-        XCTAssertEqual(qhdDims.height, 2880)
-
-        let lowResPreset = VirtualDisplayPresetConfig(name: "1080p Non-HiDPI", width: 1920, height: 1080, hiDPI: false)
-        let lowDims = VirtualDisplayService.maxPixelDimensions(for: lowResPreset)
-        XCTAssertEqual(lowDims.width, 1920)
-        XCTAssertEqual(lowDims.height, 1080)
-
-        XCTAssertEqual(
-            VirtualDisplayService.deterministicSerial(for: qhdPreset.id),
-            VirtualDisplayService.deterministicSerial(for: qhdPreset.id)
-        )
-
         // 4. Async DDC snapshot must NOT overwrite concurrent user edits, and persisted XDR/gamma must apply on discovery
         final class AsyncMockDisplayBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
             var pendingCallback: (@MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void)?
             var gammaApplied: [(CGDirectDisplayID, DisplayPerScreenSettings)] = []
             var xdrApplied: [(CGDirectDisplayID, Bool, Double)] = []
-            var virtualActive: [UUID: CGDirectDisplayID] = [:]
-            var mirrorMasterByDisplay: [CGDirectDisplayID: CGDirectDisplayID] = [:]
 
             func fetchDisplays(
                 savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
                 queryDDC: Bool,
                 onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
             ) -> [ManagedDisplayInfo] {
@@ -2495,7 +2303,7 @@ final class FanControllerTests: XCTestCase {
                 if queryDDC {
                     pendingCallback = onDDCUpdate
                 }
-                var list = [
+                let list = [
                     ManagedDisplayInfo(
                         id: 1,
                         name: "Built-in XDR",
@@ -2518,27 +2326,13 @@ final class FanControllerTests: XCTestCase {
                         vendorID: 0x2163,
                         modelID: 0x2724,
                         serialNumber: 0,
-                        mirrorMasterID: mirrorMasterByDisplay[2],
                         supportsDDC: true
                     )
                 ]
-                for (_, vid) in virtualActive {
-                    list.append(ManagedDisplayInfo(id: vid, name: "Virt", isVirtual: true))
-                }
                 return list
             }
             func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
             func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool { true }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool {
-                if let masterID {
-                    mirrorMasterByDisplay[displayID] = masterID
-                } else {
-                    mirrorMasterByDisplay.removeValue(forKey: displayID)
-                }
-                return true
-            }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
             func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool {
                 gammaApplied.append((displayID, settings))
                 return true
@@ -2549,14 +2343,6 @@ final class FanControllerTests: XCTestCase {
             }
             func disableAllXDRBoosts() {}
             func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? {
-                virtualActive[preset.id] = 777
-                return 777
-            }
-            func disableVirtualDisplay(presetID: UUID) { virtualActive.removeValue(forKey: presetID) }
-            func disableAllVirtualDisplays() { virtualActive.removeAll() }
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { virtualActive[presetID] }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { Set(virtualActive.values) }
         }
 
         let suiteName = "com.coolmac.tests.displayfixes.\(UUID().uuidString)"
@@ -2599,123 +2385,11 @@ final class FanControllerTests: XCTestCase {
         XCTAssertNil(manager.displays[1].ddcVolume)
         XCTAssertEqual(manager.displays[1].ddcInputSource, 0x06)
 
-        // Unmirror clears virtualPreset mirrorSourceDisplayID
-        let presetID = manager.virtualPresets[0].id
-        XCTAssertTrue(manager.mirrorPhysicalDisplayToVirtual(physicalID: 2, virtualPresetID: presetID))
-        XCTAssertEqual(manager.virtualPresets[0].mirrorSourceDisplayID, 2)
-        XCTAssertTrue(manager.setMirroring(displayID: 2, masterID: nil))
-        XCTAssertNil(manager.virtualPresets[0].mirrorSourceDisplayID)
     }
 
     @MainActor
-    func testMirrorPhysicalDisplayToVirtualFallbackWhenMirroringFails() throws {
-        final class FailingMirrorBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
-            var shouldEnableVirtualSucceed: Bool = true
-            var shouldMirrorSucceed: Bool = false
-            var virtualActive: [UUID: CGDirectDisplayID] = [:]
-
-            func fetchDisplays(
-                savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
-                queryDDC: Bool,
-                onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
-            ) -> [ManagedDisplayInfo] {
-                var list = [
-                    ManagedDisplayInfo(id: 2, name: "External 4K", supportsDDC: true)
-                ]
-                for vid in activeVirtualIDs.sorted() {
-                    list.append(ManagedDisplayInfo(id: vid, name: "Virtual HiDPI", isVirtual: true))
-                }
-                return list
-            }
-            func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
-            func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool { true }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool {
-                shouldMirrorSucceed
-            }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
-            func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool { true }
-            func restoreAllColorTables() {}
-            func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID) {}
-            func disableAllXDRBoosts() {}
-            func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? {
-                guard shouldEnableVirtualSucceed else { return nil }
-                virtualActive[preset.id] = 888
-                return 888
-            }
-            func disableVirtualDisplay(presetID: UUID) { virtualActive.removeValue(forKey: presetID) }
-            func disableAllVirtualDisplays() { virtualActive.removeAll() }
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { virtualActive[presetID] }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { Set(virtualActive.values) }
-        }
-
-        let suiteName = "com.coolmac.tests.mirrorfallback.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let backend = FailingMirrorBackend()
-        let manager = DisplayControlManager(
-            backend: backend,
-            userDefaults: defaults,
-            observeSystemNotifications: false,
-            autoLoadDisplays: true
-        )
-
-        XCTAssertEqual(manager.displays.map(\.id), [2])
-        let firstPreset = manager.virtualPresets[0]
-        XCTAssertFalse(firstPreset.isEnabled)
-
-        // 1. Virtual display creation succeeds, but mirroring fails: must persist isEnabled, refresh displays, and set status message
-        XCTAssertFalse(manager.mirrorPhysicalDisplayToVirtual(physicalID: 2, virtualPresetID: firstPreset.id))
-        XCTAssertTrue(manager.virtualPresets[0].isEnabled)
-        XCTAssertNil(manager.virtualPresets[0].mirrorSourceDisplayID)
-        XCTAssertEqual(manager.displays.map(\.id), [2, 888])
-        XCTAssertTrue(manager.lastStatusMessage?.contains("mirroring failed") == true)
-
-        let persistedData = try XCTUnwrap(defaults.data(forKey: "com.coolmac.virtualDisplayPresets.v1"))
-        let decodedPresets = try JSONDecoder().decode([VirtualDisplayPresetConfig].self, from: persistedData)
-        XCTAssertEqual(decodedPresets.first?.isEnabled, true)
-
-        // 2. Retrying when virtual display already exists and mirroring still fails updates status message cleanly
-        manager.lastStatusMessage = nil
-        XCTAssertFalse(manager.mirrorPhysicalDisplayToVirtual(physicalID: 2, virtualPresetID: firstPreset.id))
-        XCTAssertEqual(manager.lastStatusMessage, "Could not update display mirroring configuration")
-
-        // 3. When enableVirtualDisplay fails for another preset, returns false and reports unavailability
-        let secondPreset = manager.virtualPresets[1]
-        backend.shouldEnableVirtualSucceed = false
-        XCTAssertFalse(manager.mirrorPhysicalDisplayToVirtual(physicalID: 2, virtualPresetID: secondPreset.id))
-        XCTAssertFalse(manager.virtualPresets[1].isEnabled)
-        XCTAssertEqual(manager.lastStatusMessage, "Virtual display creation is unavailable on this system")
-    }
-
-    @MainActor
-    func testXDRInvisibleTriggerPlacementAndHighRefreshVirtualHiDPI() throws {
-        // 1. Virtual display 4K Studio Dummy must NOT double to 8K (7680x4320), while QHD doubles to 5K (5120x2880)
-        let fourKPreset = VirtualDisplayPresetConfig(name: "4K Studio Dummy", width: 3840, height: 2160, hiDPI: true)
-        let fourKDims = VirtualDisplayService.maxPixelDimensions(for: fourKPreset)
-        XCTAssertEqual(fourKDims.width, 3840)
-        XCTAssertEqual(fourKDims.height, 2160)
-
-        let qhdPairs = VirtualDisplayService.candidateModePairs(maxWidth: 5120, maxHeight: 2880, hiDPI: true)
-        XCTAssertTrue(qhdPairs.contains(where: { $0.width == 5120 && $0.height == 2880 }))
-        XCTAssertTrue(qhdPairs.contains(where: { $0.width == 3840 && $0.height == 2160 })) // 1920x1080 HiDPI
-        XCTAssertTrue(qhdPairs.contains(where: { $0.width == 3200 && $0.height == 1800 })) // 1600x900 HiDPI
-        XCTAssertTrue(qhdPairs.contains(where: { $0.width == 2560 && $0.height == 1440 })) // 1280x720 HiDPI
-
-        // 2. Virtual display refresh rate candidates preserve preferred first and include 144 / 120 / 60 Hz
-        let hz60 = VirtualDisplayService.candidateRefreshRates(preferred: 60.0)
-        XCTAssertEqual(hz60.first, 60.0)
-        XCTAssertTrue(hz60.contains(144.0))
-        XCTAssertTrue(hz60.contains(120.0))
-
-        let hz144 = VirtualDisplayService.candidateRefreshRates(preferred: 144.0)
-        XCTAssertEqual(hz144, [144.0, 120.0, 60.0])
-
-        // 3. XDR trigger placement never places an opaque pixel at top-left (minX, maxY - 1)
+    func testXDRInvisibleTriggerPlacement() throws {
+        // XDR trigger placement never places an opaque pixel at top-left (minX, maxY - 1)
         for screen in NSScreen.screens {
             let placement = XDRBrightnessBoostService.triggerPlacement(for: screen)
             let topLeft = NSPoint(x: screen.frame.minX, y: screen.frame.maxY - 1.0)
@@ -2737,527 +2411,17 @@ final class FanControllerTests: XCTestCase {
             }
         }
 
-        // 4. Mirroring a 144Hz external monitor onto a virtual display matches 144Hz instead of locking to 60Hz
-        final class HighRefreshMockBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
-            var enabledPresets: [VirtualDisplayPresetConfig] = []
-            var mirrorCalls: [(CGDirectDisplayID, CGDirectDisplayID?)] = []
-            var activeVirtuals: [UUID: (id: CGDirectDisplayID, hz: Double)] = [:]
-
-            func fetchDisplays(
-                savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
-                queryDDC: Bool,
-                onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
-            ) -> [ManagedDisplayInfo] {
-                var list: [ManagedDisplayInfo] = [
-                    ManagedDisplayInfo(
-                        id: 2,
-                        name: "G27M2Pro",
-                        isBuiltIn: false,
-                        logicalWidth: 2560,
-                        logicalHeight: 1440,
-                        pixelWidth: 2560,
-                        pixelHeight: 1440,
-                        refreshRate: 144.0,
-                        supportsDDC: true,
-                        resolutionOptions: [
-                            DisplayResolutionOption(
-                                logicalWidth: 2560,
-                                logicalHeight: 1440,
-                                pixelWidth: 2560,
-                                pixelHeight: 1440,
-                                isHiDPI: false,
-                                modes: [
-                                    DisplayModeDescriptor(modeNumber: 1, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 144.0, isHiDPI: false),
-                                    DisplayModeDescriptor(modeNumber: 2, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 60.0, isHiDPI: false)
-                                ]
-                            )
-                        ]
-                    )
-                ]
-                for (_, info) in activeVirtuals {
-                    list.append(ManagedDisplayInfo(
-                        id: info.id,
-                        name: "QHD Retina Virtual",
-                        isVirtual: true,
-                        logicalWidth: 2560,
-                        logicalHeight: 1440,
-                        pixelWidth: 5120,
-                        pixelHeight: 2880,
-                        refreshRate: info.hz,
-                        isHiDPI: true,
-                        backingScaleFactor: 2.0
-                    ))
-                }
-                return list
-            }
-            func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
-            func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool { true }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool {
-                mirrorCalls.append((displayID, masterID))
-                return true
-            }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
-            func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool { true }
-            func restoreAllColorTables() {}
-            func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID) {}
-            func disableAllXDRBoosts() {}
-            func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? {
-                enabledPresets.append(preset)
-                activeVirtuals[preset.id] = (901, preset.refreshRate)
-                return 901
-            }
-            func disableVirtualDisplay(presetID: UUID) { activeVirtuals.removeValue(forKey: presetID) }
-            func disableAllVirtualDisplays() { activeVirtuals.removeAll() }
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { activeVirtuals[presetID]?.id }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { Set(activeVirtuals.values.map(\.id)) }
-        }
-
-        let suiteName = "com.coolmac.tests.highhz.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let backend = HighRefreshMockBackend()
-        let manager = DisplayControlManager(
-            backend: backend,
-            userDefaults: defaults,
-            observeSystemNotifications: false,
-            autoLoadDisplays: true
-        )
-
-        let qhdPreset = try XCTUnwrap(manager.virtualPresets.first(where: { $0.width == 2560 && $0.height == 1440 }))
-        XCTAssertEqual(qhdPreset.refreshRate, 60.0)
-
-        XCTAssertTrue(manager.mirrorPhysicalDisplayToVirtual(physicalID: 2, virtualPresetID: qhdPreset.id))
-        XCTAssertEqual(backend.enabledPresets.last?.refreshRate ?? 0, 144.0, accuracy: 0.1)
-        let updatedQHD = try XCTUnwrap(manager.virtualPresets.first(where: { $0.id == qhdPreset.id }))
-        XCTAssertEqual(updatedQHD.refreshRate, 144.0, accuracy: 0.1)
-        XCTAssertEqual(backend.mirrorCalls.last?.0, 2)
-        XCTAssertEqual(backend.mirrorCalls.last?.1, 901)
-        XCTAssertTrue(manager.lastStatusMessage?.contains("144 Hz") == true)
-
-        // Switching virtual preset refresh rate while active recreates and re-mirrors
-        manager.setVirtualDisplayRefreshRate(120.0, for: qhdPreset.id)
-        XCTAssertEqual(backend.enabledPresets.last?.refreshRate ?? 0, 120.0, accuracy: 0.1)
-        XCTAssertEqual(backend.mirrorCalls.last?.0, 2)
-        XCTAssertEqual(backend.mirrorCalls.last?.1, 901)
-    }
-
-    @MainActor
-    func testMirrorPreservesActiveRefreshRateAndFourKHiDPIFallbackAndName() throws {
-        final class EdgeCaseMirrorBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
-            var physicalHz: Double = 60.0
-            var physicalMirrorMaster: CGDirectDisplayID? = nil
-            var virtualHz: Double = 60.0
-            var appliedModes: [(CGDirectDisplayID, DisplayModeDescriptor)] = []
-            var activeVirtuals: [UUID: CGDirectDisplayID] = [:]
-
-            func fetchDisplays(
-                savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
-                queryDDC: Bool,
-                onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
-            ) -> [ManagedDisplayInfo] {
-                var list: [ManagedDisplayInfo] = [
-                    ManagedDisplayInfo(
-                        id: 2,
-                        name: physicalMirrorMaster == nil ? "G27M2Pro" : "External Display 2",
-                        isBuiltIn: false,
-                        mirrorMasterID: physicalMirrorMaster,
-                        logicalWidth: 2560,
-                        logicalHeight: 1440,
-                        pixelWidth: 2560,
-                        pixelHeight: 1440,
-                        refreshRate: physicalHz,
-                        supportsDDC: true,
-                        resolutionOptions: [
-                            DisplayResolutionOption(
-                                logicalWidth: 2560,
-                                logicalHeight: 1440,
-                                pixelWidth: 2560,
-                                pixelHeight: 1440,
-                                isHiDPI: false,
-                                modes: [
-                                    DisplayModeDescriptor(modeNumber: 1, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 144.0, isHiDPI: false),
-                                    DisplayModeDescriptor(modeNumber: 2, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 60.0, isHiDPI: false)
-                                ]
-                            )
-                        ]
-                    )
-                ]
-                for (_, vid) in activeVirtuals {
-                    list.append(ManagedDisplayInfo(
-                        id: vid,
-                        name: "4K Studio Dummy",
-                        isVirtual: true,
-                        logicalWidth: 3840,
-                        logicalHeight: 2160,
-                        pixelWidth: 3840,
-                        pixelHeight: 2160,
-                        refreshRate: virtualHz,
-                        isHiDPI: false,
-                        backingScaleFactor: 1.0,
-                        resolutionOptions: [
-                            DisplayResolutionOption(
-                                logicalWidth: 3840,
-                                logicalHeight: 2160,
-                                pixelWidth: 3840,
-                                pixelHeight: 2160,
-                                isHiDPI: false,
-                                modes: [
-                                    DisplayModeDescriptor(modeNumber: 10, logicalWidth: 3840, logicalHeight: 2160, pixelWidth: 3840, pixelHeight: 2160, refreshRate: 144.0, isHiDPI: false),
-                                    DisplayModeDescriptor(modeNumber: 11, logicalWidth: 3840, logicalHeight: 2160, pixelWidth: 3840, pixelHeight: 2160, refreshRate: 60.0, isHiDPI: false)
-                                ]
-                            ),
-                            DisplayResolutionOption(
-                                logicalWidth: 1920,
-                                logicalHeight: 1080,
-                                pixelWidth: 3840,
-                                pixelHeight: 2160,
-                                isHiDPI: true,
-                                modes: [
-                                    DisplayModeDescriptor(modeNumber: 20, logicalWidth: 1920, logicalHeight: 1080, pixelWidth: 3840, pixelHeight: 2160, refreshRate: 144.0, isHiDPI: true),
-                                    DisplayModeDescriptor(modeNumber: 21, logicalWidth: 1920, logicalHeight: 1080, pixelWidth: 3840, pixelHeight: 2160, refreshRate: 60.0, isHiDPI: true)
-                                ]
-                            )
-                        ]
-                    ))
-                }
-                return list
-            }
-            func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
-            func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool {
-                appliedModes.append((displayID, mode))
-                virtualHz = mode.refreshRate
-                return true
-            }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool {
-                physicalMirrorMaster = masterID
-                return true
-            }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
-            func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool { true }
-            func restoreAllColorTables() {}
-            func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID) {}
-            func disableAllXDRBoosts() {}
-            func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? {
-                activeVirtuals[preset.id] = 902
-                return 902
-            }
-            func disableVirtualDisplay(presetID: UUID) { activeVirtuals.removeValue(forKey: presetID) }
-            func disableAllVirtualDisplays() { activeVirtuals.removeAll() }
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { activeVirtuals[presetID] }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { Set(activeVirtuals.values) }
-        }
-
-        let suiteName = "com.coolmac.tests.edgemirror.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let backend = EdgeCaseMirrorBackend()
-        let manager = DisplayControlManager(
-            backend: backend,
-            userDefaults: defaults,
-            observeSystemNotifications: false,
-            autoLoadDisplays: true
-        )
-
-        let fourKPreset = try XCTUnwrap(manager.virtualPresets.first(where: { $0.width == 3840 && $0.height == 2160 }))
-
-        // 1. When physical monitor is intentionally set to 60 Hz (unmirrored), mirroring preserves 60 Hz
-        //    and preserves physical display name ("G27M2Pro") even while mirror slave has no NSScreen
-        XCTAssertTrue(manager.mirrorPhysicalDisplayToVirtual(physicalID: 2, virtualPresetID: fourKPreset.id))
-        XCTAssertEqual(manager.virtualPresets.first(where: { $0.id == fourKPreset.id })?.refreshRate ?? 0, 60.0, accuracy: 0.1)
-        XCTAssertEqual(manager.displays.first(where: { $0.id == 2 })?.name, "G27M2Pro")
-
-        // 2. When physical monitor is currently throttled by a 60 Hz mirror, re-mirroring recovers max 144 Hz
-        //    and prefers HiDPI fallback mode (1920x1080 HiDPI) instead of 3840x2160 1x
-        backend.virtualHz = 60.0
-        XCTAssertTrue(manager.mirrorPhysicalDisplayToVirtual(physicalID: 2, virtualPresetID: fourKPreset.id))
-        XCTAssertEqual(manager.virtualPresets.first(where: { $0.id == fourKPreset.id })?.refreshRate ?? 0, 144.0, accuracy: 0.1)
-        let applied = try XCTUnwrap(backend.appliedModes.last?.1)
-        XCTAssertTrue(applied.isHiDPI)
-        XCTAssertEqual(applied.logicalWidth, 1920)
-        XCTAssertEqual(applied.refreshRate, 144.0, accuracy: 0.1)
-    }
-
-    @MainActor
-    func testSimpleResolutionAndRefreshRatePickersPreservePairedSetting() throws {
-        final class SimplePickerBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
-            var currentW: Int = 2560
-            var currentH: Int = 1440
-            var currentHiDPI: Bool = false
-            var currentHz: Double = 144.0
-
-            func fetchDisplays(
-                savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
-                queryDDC: Bool,
-                onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
-            ) -> [ManagedDisplayInfo] {
-                let opts = [
-                    DisplayResolutionOption(
-                        logicalWidth: 2560,
-                        logicalHeight: 1440,
-                        pixelWidth: 2560,
-                        pixelHeight: 1440,
-                        isHiDPI: false,
-                        modes: [
-                            DisplayModeDescriptor(modeNumber: 1, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 144.0, isHiDPI: false),
-                            DisplayModeDescriptor(modeNumber: 2, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 120.0, isHiDPI: false),
-                            DisplayModeDescriptor(modeNumber: 3, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 60.0, isHiDPI: false)
-                        ]
-                    ),
-                    DisplayResolutionOption(
-                        logicalWidth: 1920,
-                        logicalHeight: 1080,
-                        pixelWidth: 1920,
-                        pixelHeight: 1080,
-                        isHiDPI: false,
-                        modes: [
-                            DisplayModeDescriptor(modeNumber: 4, logicalWidth: 1920, logicalHeight: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 144.0, isHiDPI: false),
-                            DisplayModeDescriptor(modeNumber: 5, logicalWidth: 1920, logicalHeight: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60.0, isHiDPI: false)
-                        ]
-                    )
-                ]
-                return [
-                    ManagedDisplayInfo(
-                        id: 2,
-                        name: "G27M2Pro",
-                        logicalWidth: currentW,
-                        logicalHeight: currentH,
-                        pixelWidth: currentW,
-                        pixelHeight: currentH,
-                        refreshRate: currentHz,
-                        isHiDPI: currentHiDPI,
-                        resolutionOptions: opts
-                    )
-                ]
-            }
-            func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
-            func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool {
-                currentW = mode.logicalWidth
-                currentH = mode.logicalHeight
-                currentHiDPI = mode.isHiDPI
-                currentHz = mode.refreshRate
-                return true
-            }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool { true }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
-            func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool { true }
-            func restoreAllColorTables() {}
-            func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID) {}
-            func disableAllXDRBoosts() {}
-            func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? { nil }
-            func disableVirtualDisplay(presetID: UUID) {}
-            func disableAllVirtualDisplays() {}
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { nil }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { [] }
-        }
-
-        let suiteName = "com.coolmac.tests.simplepicker.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let manager = DisplayControlManager(
-            backend: SimplePickerBackend(),
-            userDefaults: defaults,
-            observeSystemNotifications: false,
-            autoLoadDisplays: true
-        )
-
-        let fhdOption = try XCTUnwrap(manager.displays[0].resolutionOptions.first(where: { $0.logicalWidth == 1920 }))
-        XCTAssertTrue(manager.setResolutionOption(fhdOption, for: 2))
-        XCTAssertEqual(manager.displays[0].logicalWidth, 1920)
-        XCTAssertEqual(manager.displays[0].logicalHeight, 1080)
-        XCTAssertEqual(manager.displays[0].refreshRate, 144.0, accuracy: 0.1)
-
-        XCTAssertTrue(manager.setRefreshRate(60.0, for: 2))
-        XCTAssertEqual(manager.displays[0].logicalWidth, 1920)
-        XCTAssertEqual(manager.displays[0].logicalHeight, 1080)
-        XCTAssertEqual(manager.displays[0].refreshRate, 60.0, accuracy: 0.1)
-
-        let rates = manager.availableRefreshModes(for: manager.displays[0]).map { Int(round($0.refreshRate)) }
-        XCTAssertEqual(rates, [144, 60])
-    }
-
-    @MainActor
-    func testSeamlessHighResHiDPIBridgeResolutionAndRefreshRateSwitching() throws {
-        final class HiDPIBridgeMockBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
-            var activeBridges: [CGDirectDisplayID: (id: CGDirectDisplayID, w: Int, h: Int, hz: Double)] = [:]
-            var mirrorMaster: [CGDirectDisplayID: CGDirectDisplayID] = [:]
-            var nativeW: Int = 2560
-            var nativeH: Int = 1440
-            var nativeHz: Double = 144.0
-
-            func fetchDisplays(
-                savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
-                queryDDC: Bool,
-                onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
-            ) -> [ManagedDisplayInfo] {
-                let opts = [
-                    DisplayResolutionOption(
-                        logicalWidth: 2560,
-                        logicalHeight: 1440,
-                        pixelWidth: 2560,
-                        pixelHeight: 1440,
-                        isHiDPI: false,
-                        modes: [
-                            DisplayModeDescriptor(modeNumber: 1, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 144.0, isHiDPI: false),
-                            DisplayModeDescriptor(modeNumber: 2, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 120.0, isHiDPI: false),
-                            DisplayModeDescriptor(modeNumber: 3, logicalWidth: 2560, logicalHeight: 1440, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 60.0, isHiDPI: false)
-                        ]
-                    ),
-                    DisplayResolutionOption(
-                        logicalWidth: 1280,
-                        logicalHeight: 720,
-                        pixelWidth: 2560,
-                        pixelHeight: 1440,
-                        isHiDPI: true,
-                        modes: [
-                            DisplayModeDescriptor(modeNumber: 4, logicalWidth: 1280, logicalHeight: 720, pixelWidth: 2560, pixelHeight: 1440, refreshRate: 144.0, isHiDPI: true)
-                        ]
-                    )
-                ]
-                let bridge = activeBridges[2]
-                let isMirroredToBridge = (bridge != nil && mirrorMaster[2] == bridge?.id)
-                return [
-                    ManagedDisplayInfo(
-                        id: 2,
-                        name: "G27M2Pro",
-                        mirrorMasterID: mirrorMaster[2],
-                        logicalWidth: nativeW,
-                        logicalHeight: nativeH,
-                        pixelWidth: nativeW,
-                        pixelHeight: nativeH,
-                        refreshRate: nativeHz,
-                        isHiDPI: false,
-                        bridgedHiDPIWidth: isMirroredToBridge ? bridge?.w : nil,
-                        bridgedHiDPIHeight: isMirroredToBridge ? bridge?.h : nil,
-                        bridgedHiDPIRefreshRate: isMirroredToBridge ? bridge?.hz : nil,
-                        supportsDDC: true,
-                        resolutionOptions: opts
-                    )
-                ]
-            }
-            func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
-            func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool {
-                nativeW = mode.logicalWidth
-                nativeH = mode.logicalHeight
-                nativeHz = mode.refreshRate
-                return true
-            }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool {
-                if let masterID {
-                    mirrorMaster[displayID] = masterID
-                } else {
-                    mirrorMaster.removeValue(forKey: displayID)
-                }
-                return true
-            }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
-            func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool { true }
-            func restoreAllColorTables() {}
-            func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID) {}
-            func disableAllXDRBoosts() {}
-            func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? { nil }
-            func disableVirtualDisplay(presetID: UUID) {}
-            func disableAllVirtualDisplays() { activeBridges.removeAll() }
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { nil }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { [] }
-            func enableHiDPIBridge(
-                for physicalID: CGDirectDisplayID,
-                width: Int,
-                height: Int,
-                maxBackingWidth: Int,
-                maxBackingHeight: Int,
-                refreshRate: Double,
-                name: String
-            ) -> CGDirectDisplayID? {
-                let bridgeID: CGDirectDisplayID = activeBridges[physicalID]?.id ?? 950
-                activeBridges[physicalID] = (bridgeID, width, height, refreshRate)
-                return bridgeID
-            }
-            func disableHiDPIBridge(for physicalID: CGDirectDisplayID) {
-                activeBridges.removeValue(forKey: physicalID)
-            }
-            func activeHiDPIBridgeID(for physicalID: CGDirectDisplayID) -> CGDirectDisplayID? {
-                activeBridges[physicalID]?.id
-            }
-        }
-
-        let suiteName = "com.coolmac.tests.hidpibridge.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let backend = HiDPIBridgeMockBackend()
-        let manager = DisplayControlManager(
-            backend: backend,
-            userDefaults: defaults,
-            observeSystemNotifications: false,
-            autoLoadDisplays: true
-        )
-
-        // 1. Recommended HiDPI bridge presets for 16:9 2560x1440 monitor exclude 1280x720 (native HiDPI)
-        let recommended = manager.displays[0].recommendedHiDPIBridgeOptions.map(\.id)
-        XCTAssertEqual(recommended, ["2560x1440", "2048x1152", "1920x1080", "1600x900"])
-
-        // 2. Selecting 1920x1080 HiDPI automatically activates bridge + mirror at 144Hz
-        XCTAssertTrue(manager.setHiDPIBridgeResolution(width: 1920, height: 1080, for: 2))
-        XCTAssertTrue(manager.displays[0].isUsingHiDPIBridge)
-        XCTAssertTrue(manager.displays[0].effectiveIsHiDPI)
-        XCTAssertEqual(manager.displays[0].effectiveLogicalWidth, 1920)
-        XCTAssertEqual(manager.displays[0].effectiveLogicalHeight, 1080)
-        XCTAssertEqual(manager.displays[0].effectiveRefreshRate, 144.0, accuracy: 0.1)
-
-        // 3. Changing refresh rate while bridged preserves 1920x1080 HiDPI and updates bridge to 120Hz
-        XCTAssertTrue(manager.setRefreshRate(120.0, for: 2))
-        XCTAssertEqual(manager.displays[0].effectiveLogicalWidth, 1920)
-        XCTAssertEqual(manager.displays[0].effectiveLogicalHeight, 1080)
-        XCTAssertEqual(manager.displays[0].effectiveRefreshRate, 120.0, accuracy: 0.1)
-
-        // 4. Switching back to a native display mode cleanly unmirrors and tears down the bridge
-        let nativeQHD = try XCTUnwrap(manager.displays[0].resolutionOptions.first(where: { $0.logicalWidth == 2560 }))
-        XCTAssertTrue(manager.setResolutionOption(nativeQHD, for: 2))
-        XCTAssertFalse(manager.displays[0].isUsingHiDPIBridge)
-        XCTAssertNil(backend.activeBridges[2])
-        XCTAssertNil(backend.mirrorMaster[2])
-        XCTAssertEqual(manager.displays[0].logicalWidth, 2560)
-        XCTAssertEqual(manager.displays[0].refreshRate, 120.0, accuracy: 0.1)
-
-        // 5. restoreNativeResolution also cleans up active HiDPI bridge
-        XCTAssertTrue(manager.setHiDPIBridgeResolution(width: 2560, height: 1440, for: 2))
-        XCTAssertTrue(manager.displays[0].isUsingHiDPIBridge)
-        XCTAssertTrue(manager.restoreNativeResolution(for: 2))
-        XCTAssertFalse(manager.displays[0].isUsingHiDPIBridge)
-        XCTAssertNil(backend.activeBridges[2])
-        XCTAssertNil(backend.mirrorMaster[2])
     }
 
     @MainActor
     func testXDRAndGammaReapplyOnRefreshWakeAndLutDrift() throws {
         final class XDRPersistenceBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
             var xdrApplyCount: Int = 0
             var gammaApplyCount: Int = 0
             var simulatedTopRed: Float = 1.0
 
             func fetchDisplays(
                 savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
                 queryDDC: Bool,
                 onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
             ) -> [ManagedDisplayInfo] {
@@ -3284,9 +2448,6 @@ final class FanControllerTests: XCTestCase {
             }
             func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
             func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool { true }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool { true }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
             func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool {
                 gammaApplyCount += 1
                 simulatedTopRed = Float(settings.softwareBrightness * settings.xdrBoostGain)
@@ -3299,11 +2460,6 @@ final class FanControllerTests: XCTestCase {
             }
             func disableAllXDRBoosts() {}
             func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? { nil }
-            func disableVirtualDisplay(presetID: UUID) {}
-            func disableAllVirtualDisplays() {}
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { nil }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { [] }
         }
 
         let suiteName = "com.coolmac.tests.xdrreapply.\(UUID().uuidString)"
@@ -3453,7 +2609,6 @@ final class FanControllerTests: XCTestCase {
 
         // 2. DisplayControlManager sleep -> wake-to-lockscreen -> unlock flow
         final class LockAwareXDRBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
             var isScreenLocked: Bool = false
             var xdrPaused: Bool = false
             var simulatedCurEDR: Double = 8.0
@@ -3462,7 +2617,6 @@ final class FanControllerTests: XCTestCase {
 
             func fetchDisplays(
                 savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
                 queryDDC: Bool,
                 onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
             ) -> [ManagedDisplayInfo] {
@@ -3490,9 +2644,6 @@ final class FanControllerTests: XCTestCase {
             }
             func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
             func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool { true }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool { true }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
             func effectiveGammaSettings(_ settings: DisplayPerScreenSettings, for display: ManagedDisplayInfo) -> DisplayPerScreenSettings {
                 LiveDisplayControlBackend.resolvedGammaSettings(
                     settings,
@@ -3531,11 +2682,6 @@ final class FanControllerTests: XCTestCase {
             }
             func disableAllXDRBoosts() {}
             func setXDRSleepPaused(_ paused: Bool) { xdrPaused = paused }
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? { nil }
-            func disableVirtualDisplay(presetID: UUID) {}
-            func disableAllVirtualDisplays() {}
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { nil }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { [] }
         }
 
         let suiteName = "com.coolmac.tests.xdrlock.\(UUID().uuidString)"
@@ -3594,7 +2740,6 @@ final class FanControllerTests: XCTestCase {
     @MainActor
     func testXDRWakeResidualLUTCleanupAndLockRaceProtection() throws {
         final class ResidualWakeBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
             var isScreenLocked: Bool = false
             var xdrPaused: Bool = false
             var simulatedCurEDR: Double = 8.0
@@ -3603,7 +2748,6 @@ final class FanControllerTests: XCTestCase {
 
             func fetchDisplays(
                 savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
                 queryDDC: Bool,
                 onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
             ) -> [ManagedDisplayInfo] {
@@ -3645,9 +2789,6 @@ final class FanControllerTests: XCTestCase {
             }
             func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
             func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool { true }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool { true }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
             func effectiveGammaSettings(_ settings: DisplayPerScreenSettings, for display: ManagedDisplayInfo) -> DisplayPerScreenSettings {
                 LiveDisplayControlBackend.resolvedGammaSettings(
                     settings,
@@ -3692,11 +2833,6 @@ final class FanControllerTests: XCTestCase {
                 xdrPaused = paused
                 sleepPauseCalls.append(paused)
             }
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? { nil }
-            func disableVirtualDisplay(presetID: UUID) {}
-            func disableAllVirtualDisplays() {}
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { nil }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { [] }
         }
 
         let suiteName = "com.coolmac.tests.xdrwakerace.\(UUID().uuidString)"
@@ -3777,7 +2913,6 @@ final class FanControllerTests: XCTestCase {
         // 3. Rapid didChangeScreenParametersNotification bursts (holding brightness up key) coalesce
         //    and never trigger mid-ramp applyGamma or global restoreAllColorTables() flashes.
         final class BrightnessBurstBackend: DisplayControlBackend {
-            var isVirtualDisplaySupported: Bool = true
             var simulatedCurEDR: Double = 4.0
             var simulatedMaxEDR: Double = 8.0
             var simulatedTopRed: Float = 1.0
@@ -3787,7 +2922,6 @@ final class FanControllerTests: XCTestCase {
 
             func fetchDisplays(
                 savedSettings: [String: DisplayPerScreenSettings],
-                activeVirtualIDs: Set<CGDirectDisplayID>,
                 queryDDC: Bool,
                 onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
             ) -> [ManagedDisplayInfo] {
@@ -3816,9 +2950,6 @@ final class FanControllerTests: XCTestCase {
             }
             func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool { true }
             func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
-            func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool { true }
-            func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool { true }
-            func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool { true }
             func effectiveGammaSettings(_ settings: DisplayPerScreenSettings, for display: ManagedDisplayInfo) -> DisplayPerScreenSettings {
                 LiveDisplayControlBackend.resolvedGammaSettings(
                     settings,
@@ -3859,11 +2990,6 @@ final class FanControllerTests: XCTestCase {
             func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID) {}
             func disableAllXDRBoosts() {}
             func setXDRSleepPaused(_ paused: Bool) {}
-            func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? { nil }
-            func disableVirtualDisplay(presetID: UUID) {}
-            func disableAllVirtualDisplays() {}
-            func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? { nil }
-            func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> { [] }
         }
 
         let suiteName = "com.coolmac.tests.xdrbrightnessburst.\(UUID().uuidString)"

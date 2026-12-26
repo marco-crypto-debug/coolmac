@@ -850,7 +850,7 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
             menu.addItem(endAwakeItem)
         }
 
-        let displaysItem = NSMenuItem(title: L("Displays & HiDPI…", "顯示器與 HiDPI…"), action: #selector(menuOpenDisplays), keyEquivalent: "")
+        let displaysItem = NSMenuItem(title: L("Displays…", "顯示器…"), action: #selector(menuOpenDisplays), keyEquivalent: "")
         displaysItem.target = self
         menu.addItem(displaysItem)
 

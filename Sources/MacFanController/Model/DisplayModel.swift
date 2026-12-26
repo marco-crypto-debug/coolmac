@@ -48,215 +48,6 @@ public enum DisplayInputSource: UInt16, Codable, CaseIterable, Identifiable, Sen
     }
 }
 
-public struct DisplayModeDescriptor: Identifiable, Equatable, Hashable, Sendable {
-    public let id: String
-    public let modeNumber: Int32
-    public let logicalWidth: Int
-    public let logicalHeight: Int
-    public let pixelWidth: Int
-    public let pixelHeight: Int
-    public let refreshRate: Double
-    public let isHiDPI: Bool
-    public let isUsableForDesktopGUI: Bool
-
-    public init(
-        modeNumber: Int32,
-        logicalWidth: Int,
-        logicalHeight: Int,
-        pixelWidth: Int,
-        pixelHeight: Int,
-        refreshRate: Double,
-        isHiDPI: Bool,
-        isUsableForDesktopGUI: Bool = true
-    ) {
-        self.modeNumber = modeNumber
-        self.logicalWidth = max(1, logicalWidth)
-        self.logicalHeight = max(1, logicalHeight)
-        self.pixelWidth = max(1, pixelWidth)
-        self.pixelHeight = max(1, pixelHeight)
-        self.refreshRate = refreshRate.isFinite && refreshRate > 0 ? refreshRate : 60.0
-        self.isHiDPI = isHiDPI
-        self.isUsableForDesktopGUI = isUsableForDesktopGUI
-        let hzInt = Int(round(self.refreshRate))
-        self.id = "\(self.logicalWidth)x\(self.logicalHeight)_\(self.pixelWidth)x\(self.pixelHeight)_\(hzInt)_\(isHiDPI ? "hi" : "lo")"
-    }
-
-    public var scaleFactor: Double {
-        Double(pixelWidth) / Double(max(1, logicalWidth))
-    }
-
-    public var resolutionLabel: String {
-        "\(logicalWidth) × \(logicalHeight)"
-    }
-
-    public var refreshRateLabel: String {
-        let rounded = Int(round(refreshRate))
-        if abs(refreshRate - Double(rounded)) < 0.25 {
-            return "\(rounded) Hz"
-        }
-        return String(format: "%.2f Hz", refreshRate)
-    }
-
-    public var aspectRatioLabel: String {
-        let g = Self.gcd(logicalWidth, logicalHeight)
-        let aw = logicalWidth / max(1, g)
-        let ah = logicalHeight / max(1, g)
-        if aw == 8 && ah == 5 { return "16:10" }
-        if aw == 64 && ah == 27 { return "21:9" }
-        if aw == 43 && ah == 18 { return "21:9" }
-        return "\(aw):\(ah)"
-    }
-
-    private static func gcd(_ a: Int, _ b: Int) -> Int {
-        var x = abs(a)
-        var y = abs(b)
-        while y != 0 {
-            let r = x % y
-            x = y
-            y = r
-        }
-        return max(1, x)
-    }
-}
-
-public struct DisplayResolutionOption: Identifiable, Equatable, Sendable {
-    public let id: String
-    public let logicalWidth: Int
-    public let logicalHeight: Int
-    public let pixelWidth: Int
-    public let pixelHeight: Int
-    public let isHiDPI: Bool
-    public let modes: [DisplayModeDescriptor]
-
-    public init(
-        logicalWidth: Int,
-        logicalHeight: Int,
-        pixelWidth: Int,
-        pixelHeight: Int,
-        isHiDPI: Bool,
-        modes: [DisplayModeDescriptor]
-    ) {
-        self.logicalWidth = logicalWidth
-        self.logicalHeight = logicalHeight
-        self.pixelWidth = pixelWidth
-        self.pixelHeight = pixelHeight
-        self.isHiDPI = isHiDPI
-        self.modes = modes.sorted { $0.refreshRate > $1.refreshRate }
-        self.id = "\(logicalWidth)x\(logicalHeight)_\(isHiDPI ? "hi" : "lo")"
-    }
-
-    public var resolutionLabel: String {
-        "\(logicalWidth) × \(logicalHeight)"
-    }
-
-    public var aspectRatioLabel: String {
-        modes.first?.aspectRatioLabel ?? ""
-    }
-}
-
-public struct VirtualDisplayPresetConfig: Identifiable, Codable, Equatable, Sendable {
-    public var id: UUID
-    public var name: String
-    public var width: Int
-    public var height: Int
-    public var refreshRate: Double
-    public var hiDPI: Bool
-    public var isEnabled: Bool
-    public var isBuiltin: Bool
-    public var mirrorSourceDisplayID: UInt32?
-
-    public init(
-        id: UUID = UUID(),
-        name: String,
-        width: Int,
-        height: Int,
-        refreshRate: Double = 60.0,
-        hiDPI: Bool = true,
-        isEnabled: Bool = false,
-        isBuiltin: Bool = false,
-        mirrorSourceDisplayID: UInt32? = nil
-    ) {
-        self.id = id
-        self.name = name
-        self.width = max(640, min(7680, width))
-        self.height = max(480, min(4320, height))
-        self.refreshRate = max(24.0, min(240.0, refreshRate.isFinite ? refreshRate : 60.0))
-        self.hiDPI = hiDPI
-        self.isEnabled = isEnabled
-        self.isBuiltin = isBuiltin
-        self.mirrorSourceDisplayID = mirrorSourceDisplayID
-    }
-
-    public var resolutionLabel: String {
-        "\(width) × \(height)\(hiDPI ? " HiDPI" : "")"
-    }
-
-    public static func defaultPresets() -> [VirtualDisplayPresetConfig] {
-        [
-            VirtualDisplayPresetConfig(
-                id: UUID(uuidString: "11111111-1111-1111-1111-111111111101")!,
-                name: "4K Studio Dummy",
-                width: 3840,
-                height: 2160,
-                refreshRate: 60.0,
-                hiDPI: true,
-                isEnabled: false,
-                isBuiltin: true
-            ),
-            VirtualDisplayPresetConfig(
-                id: UUID(uuidString: "11111111-1111-1111-1111-111111111102")!,
-                name: "QHD Retina Virtual",
-                width: 2560,
-                height: 1440,
-                refreshRate: 60.0,
-                hiDPI: true,
-                isEnabled: false,
-                isBuiltin: true
-            ),
-            VirtualDisplayPresetConfig(
-                id: UUID(uuidString: "11111111-1111-1111-1111-111111111103")!,
-                name: "MacBook 16:10 Virtual",
-                width: 2560,
-                height: 1600,
-                refreshRate: 60.0,
-                hiDPI: true,
-                isEnabled: false,
-                isBuiltin: true
-            ),
-            VirtualDisplayPresetConfig(
-                id: UUID(uuidString: "11111111-1111-1111-1111-111111111104")!,
-                name: "Ultrawide 21:9",
-                width: 3440,
-                height: 1440,
-                refreshRate: 60.0,
-                hiDPI: true,
-                isEnabled: false,
-                isBuiltin: true
-            ),
-            VirtualDisplayPresetConfig(
-                id: UUID(uuidString: "11111111-1111-1111-1111-111111111105")!,
-                name: "1080p Stream / PiP",
-                width: 1920,
-                height: 1080,
-                refreshRate: 60.0,
-                hiDPI: true,
-                isEnabled: false,
-                isBuiltin: true
-            ),
-            VirtualDisplayPresetConfig(
-                id: UUID(uuidString: "11111111-1111-1111-1111-111111111106")!,
-                name: "Portrait Sidecar",
-                width: 1080,
-                height: 1920,
-                refreshRate: 60.0,
-                hiDPI: true,
-                isEnabled: false,
-                isBuiltin: true
-            )
-        ]
-    }
-}
-
 public struct DisplayPerScreenSettings: Codable, Equatable, Sendable {
     public var softwareBrightness: Double
     public var colorWarmth: Double
@@ -286,23 +77,6 @@ public struct DisplayPerScreenSettings: Codable, Equatable, Sendable {
     }
 }
 
-public struct HiDPIBridgeOption: Identifiable, Equatable, Hashable, Sendable {
-    public let width: Int
-    public let height: Int
-    public let backingWidth: Int
-    public let backingHeight: Int
-
-    public init(width: Int, height: Int) {
-        self.width = max(640, min(3840, width))
-        self.height = max(480, min(2160, height))
-        self.backingWidth = self.width * 2
-        self.backingHeight = self.height * 2
-    }
-
-    public var id: String { "\(width)x\(height)" }
-    public var resolutionLabel: String { "\(width) × \(height)" }
-}
-
 public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
     public let id: CGDirectDisplayID
     public var name: String
@@ -311,21 +85,14 @@ public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
     public var serialNumber: UInt32
     public var isBuiltIn: Bool
     public var isMain: Bool
-    public var isVirtual: Bool
-    public var mirrorMasterID: CGDirectDisplayID?
 
     public var logicalWidth: Int
     public var logicalHeight: Int
     public var pixelWidth: Int
     public var pixelHeight: Int
     public var refreshRate: Double
-    public var isHiDPI: Bool
     public var backingScaleFactor: CGFloat
     public var rotationDegrees: Int
-
-    public var bridgedHiDPIWidth: Int?
-    public var bridgedHiDPIHeight: Int?
-    public var bridgedHiDPIRefreshRate: Double?
 
     public var supportsNativeBrightness: Bool
     public var supportsDDC: Bool
@@ -345,8 +112,6 @@ public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
     public var xdrBoostEnabled: Bool
     public var xdrBoostIntensity: Double
 
-    public var resolutionOptions: [DisplayResolutionOption]
-
     public init(
         id: CGDirectDisplayID,
         name: String,
@@ -355,19 +120,13 @@ public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
         serialNumber: UInt32 = 0,
         isBuiltIn: Bool = false,
         isMain: Bool = false,
-        isVirtual: Bool = false,
-        mirrorMasterID: CGDirectDisplayID? = nil,
         logicalWidth: Int = 1920,
         logicalHeight: Int = 1080,
         pixelWidth: Int = 1920,
         pixelHeight: Int = 1080,
         refreshRate: Double = 60.0,
-        isHiDPI: Bool = false,
         backingScaleFactor: CGFloat = 1.0,
         rotationDegrees: Int = 0,
-        bridgedHiDPIWidth: Int? = nil,
-        bridgedHiDPIHeight: Int? = nil,
-        bridgedHiDPIRefreshRate: Double? = nil,
         supportsNativeBrightness: Bool = false,
         supportsDDC: Bool = false,
         supportsXDRBoost: Bool = false,
@@ -382,8 +141,7 @@ public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
         softwareBrightness: Double = 1.0,
         colorWarmth: Double = 0.0,
         xdrBoostEnabled: Bool = false,
-        xdrBoostIntensity: Double = 0.85,
-        resolutionOptions: [DisplayResolutionOption] = []
+        xdrBoostIntensity: Double = 0.85
     ) {
         self.id = id
         self.name = name
@@ -392,19 +150,13 @@ public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
         self.serialNumber = serialNumber
         self.isBuiltIn = isBuiltIn
         self.isMain = isMain
-        self.isVirtual = isVirtual
-        self.mirrorMasterID = mirrorMasterID
         self.logicalWidth = logicalWidth
         self.logicalHeight = logicalHeight
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
         self.refreshRate = refreshRate
-        self.isHiDPI = isHiDPI
         self.backingScaleFactor = backingScaleFactor
         self.rotationDegrees = rotationDegrees
-        self.bridgedHiDPIWidth = bridgedHiDPIWidth
-        self.bridgedHiDPIHeight = bridgedHiDPIHeight
-        self.bridgedHiDPIRefreshRate = bridgedHiDPIRefreshRate
         self.supportsNativeBrightness = supportsNativeBrightness
         self.supportsDDC = supportsDDC
         self.supportsXDRBoost = supportsXDRBoost
@@ -420,27 +172,6 @@ public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
         self.colorWarmth = colorWarmth
         self.xdrBoostEnabled = xdrBoostEnabled
         self.xdrBoostIntensity = xdrBoostIntensity
-        self.resolutionOptions = resolutionOptions
-    }
-
-    public var isUsingHiDPIBridge: Bool {
-        bridgedHiDPIWidth != nil && bridgedHiDPIHeight != nil
-    }
-
-    public var effectiveLogicalWidth: Int {
-        bridgedHiDPIWidth ?? logicalWidth
-    }
-
-    public var effectiveLogicalHeight: Int {
-        bridgedHiDPIHeight ?? logicalHeight
-    }
-
-    public var effectiveRefreshRate: Double {
-        bridgedHiDPIRefreshRate ?? refreshRate
-    }
-
-    public var effectiveIsHiDPI: Bool {
-        isUsingHiDPIBridge || isHiDPI
     }
 
     public var persistenceKey: String {
@@ -448,68 +179,13 @@ public struct ManagedDisplayInfo: Identifiable, Equatable, Sendable {
     }
 
     public var kindBadgeText: String {
-        if isVirtual { return L("Virtual", "虛擬") }
         if isBuiltIn { return L("Built-in", "內建") }
         return supportsDDC ? L("External · DDC", "外接 · DDC") : L("External", "外接")
     }
 
     public var activeResolutionSummary: String {
-        let hz = Int(round(effectiveRefreshRate))
-        return "\(effectiveLogicalWidth) × \(effectiveLogicalHeight) @ \(hz)Hz"
-    }
-
-    /// High-resolution 2× HiDPI bridge presets matched to this external monitor's aspect ratio.
-    public var recommendedHiDPIBridgeOptions: [HiDPIBridgeOption] {
-        guard !isBuiltIn && !isVirtual else { return [] }
-        let maxW = max(logicalWidth, resolutionOptions.map(\.pixelWidth).max() ?? logicalWidth)
-        let maxH = max(logicalHeight, resolutionOptions.map(\.pixelHeight).max() ?? logicalHeight)
-        guard maxW >= 1280, maxH >= 720 else { return [] }
-
-        let aspect = Double(maxW) / Double(max(1, maxH))
-        var candidates: [(Int, Int)] = []
-        if abs(aspect - (16.0 / 9.0)) < 0.08 {
-            candidates = [
-                (2560, 1440),
-                (2048, 1152),
-                (1920, 1080),
-                (1600, 900)
-            ]
-        } else if abs(aspect - (16.0 / 10.0)) < 0.08 {
-            candidates = [
-                (2560, 1600),
-                (2048, 1280),
-                (1920, 1200),
-                (1680, 1050)
-            ]
-        } else if abs(aspect - (21.0 / 9.0)) < 0.12 {
-            candidates = [
-                (3440, 1440),
-                (2560, 1080)
-            ]
-        } else {
-            let cappedW = min(3840, maxW) & ~1
-            let cappedH = min(2160, maxH) & ~1
-            candidates = [
-                (cappedW, cappedH),
-                ((cappedW * 4 / 5) & ~1, (cappedH * 4 / 5) & ~1),
-                ((cappedW * 3 / 4) & ~1, (cappedH * 3 / 4) & ~1)
-            ]
-        }
-
-        // Only expose bridge targets up to native panel width (or 3840x2160) that aren't already native HiDPI
-        let limitW = max(2560, min(3840, maxW))
-        let limitH = max(1440, min(2160, maxH))
-        var seen = Set<String>()
-        var result: [HiDPIBridgeOption] = []
-        for (w, h) in candidates where w >= 1280 && h >= 720 && w <= limitW && h <= limitH {
-            let alreadyNativeHiDPI = resolutionOptions.contains {
-                $0.logicalWidth == w && $0.logicalHeight == h && $0.isHiDPI
-            }
-            if !alreadyNativeHiDPI && seen.insert("\(w)x\(h)").inserted {
-                result.append(HiDPIBridgeOption(width: w, height: h))
-            }
-        }
-        return result
+        let hz = Int(round(refreshRate))
+        return "\(logicalWidth) × \(logicalHeight) @ \(hz)Hz"
     }
 
     public var primaryHardwareBrightnessPercent: Int? {

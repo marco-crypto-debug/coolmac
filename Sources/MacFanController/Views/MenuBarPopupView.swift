@@ -511,7 +511,7 @@ public struct MenuBarPopupView: View {
                 }
                 return main.activeResolutionSummary
             }
-            return L("Brightness, HiDPI & Virtual Screens", "亮度、HiDPI 與虛擬螢幕")
+            return L("Brightness, DDC/CI & XDR Boost", "亮度、DDC/CI 與 XDR 增強")
         }()
 
         return Button {
@@ -559,7 +559,7 @@ public struct MenuBarPopupView: View {
             )
         }
         .buttonStyle(.plain)
-        .help(L("Adjust display brightness, DDC/CI contrast, XDR boost, HiDPI scaling, and virtual screens", "調整顯示器亮度、DDC/CI 對比、XDR 增強、HiDPI 縮放與虛擬螢幕"))
+        .help(L("Adjust display brightness, DDC/CI contrast, XDR boost, and color warmth", "調整顯示器亮度、DDC/CI 對比、XDR 增強與色溫"))
     }
 
     private var lowPowerModeQuickButton: some View {
@@ -1025,7 +1025,7 @@ public struct MenuBarPopupView: View {
                 Button {
                     openDashboard(section: .displays)
                 } label: {
-                    Label(L("Displays & HiDPI…", "顯示器與 HiDPI…"), systemImage: "display.2")
+                    Label(L("Displays…", "顯示器…"), systemImage: "display.2")
                 }
 
                 Button {

@@ -24,7 +24,7 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
         case .keepAwake:
             return L("Keep Awake", "防休眠")
         case .displays:
-            return L("Displays & HiDPI", "顯示器與 HiDPI")
+            return L("Displays", "顯示器")
         case .trackpad:
             return L("Trackpad Edges", "觸控板邊緣")
         case .music:

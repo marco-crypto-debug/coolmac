@@ -5,11 +5,9 @@ import Observation
 
 @MainActor
 public protocol DisplayControlBackend: AnyObject {
-    var isVirtualDisplaySupported: Bool { get }
     var isScreenLocked: Bool { get }
     func fetchDisplays(
         savedSettings: [String: DisplayPerScreenSettings],
-        activeVirtualIDs: Set<CGDirectDisplayID>,
         queryDDC: Bool,
         onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
     ) -> [ManagedDisplayInfo]
@@ -17,9 +15,6 @@ public protocol DisplayControlBackend: AnyObject {
     func getNativeBrightness(for displayID: CGDirectDisplayID) -> Double?
     func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool
     func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID)
-    func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool
-    func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool
-    func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool
     func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool
     func effectiveGammaSettings(_ settings: DisplayPerScreenSettings, for display: ManagedDisplayInfo) -> DisplayPerScreenSettings
     func restoreAllColorTables()
@@ -27,47 +22,13 @@ public protocol DisplayControlBackend: AnyObject {
     func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID)
     func disableAllXDRBoosts()
     func setXDRSleepPaused(_ paused: Bool)
-    func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID?
-    func disableVirtualDisplay(presetID: UUID)
-    func disableAllVirtualDisplays()
-    func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID?
-    func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID>
-    func enableHiDPIBridge(
-        for physicalID: CGDirectDisplayID,
-        width: Int,
-        height: Int,
-        maxBackingWidth: Int,
-        maxBackingHeight: Int,
-        refreshRate: Double,
-        name: String
-    ) -> CGDirectDisplayID?
-    func enforceHiDPIBridgeMode(for physicalID: CGDirectDisplayID, width: Int, height: Int, refreshRate: Double) -> Bool
-    func disableHiDPIBridge(for physicalID: CGDirectDisplayID)
-    func activeHiDPIBridgeID(for physicalID: CGDirectDisplayID) -> CGDirectDisplayID?
 }
 
 public extension DisplayControlBackend {
-    func enableHiDPIBridge(
-        for physicalID: CGDirectDisplayID,
-        width: Int,
-        height: Int,
-        maxBackingWidth: Int,
-        maxBackingHeight: Int,
-        refreshRate: Double,
-        name: String
-    ) -> CGDirectDisplayID? {
-        nil
-    }
-
-    func enforceHiDPIBridgeMode(for physicalID: CGDirectDisplayID, width: Int, height: Int, refreshRate: Double) -> Bool {
-        false
-    }
     var isScreenLocked: Bool { false }
     func effectiveGammaSettings(_ settings: DisplayPerScreenSettings, for display: ManagedDisplayInfo) -> DisplayPerScreenSettings {
         settings
     }
-    func disableHiDPIBridge(for physicalID: CGDirectDisplayID) {}
-    func activeHiDPIBridgeID(for physicalID: CGDirectDisplayID) -> CGDirectDisplayID? { nil }
     func onlineDisplayIDs() -> [CGDirectDisplayID] { [] }
     func getNativeBrightness(for displayID: CGDirectDisplayID) -> Double? { nil }
     func gammaTableTopRed(for displayID: CGDirectDisplayID) -> Float? { nil }
@@ -77,70 +38,45 @@ public extension DisplayControlBackend {
 public final class LiveDisplayControlBackend: DisplayControlBackend {
     private let ddc = DisplayDDCService.shared
     private let modes = DisplayModeService.shared
-    private let virtualSvc = VirtualDisplayService.shared
     private let xdrSvc = XDRBrightnessBoostService.shared
 
     public init() {}
 
-    public var isVirtualDisplaySupported: Bool {
-        virtualSvc.isSupported
-    }
-
     public func fetchDisplays(
         savedSettings: [String: DisplayPerScreenSettings],
-        activeVirtualIDs: Set<CGDirectDisplayID>,
         queryDDC: Bool,
         onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
     ) -> [ManagedDisplayInfo] {
         let onlineIDs = modes.onlineDisplayIDs()
         xdrSvc.syncOnlineDisplays(Set(onlineIDs))
-        let activeBridgeMap = virtualSvc.allActiveBridgesByPhysicalID()
-        let bridgeVirtualIDs = Set(activeBridgeMap.values)
-        let externalIDs = onlineIDs.filter {
-            CGDisplayIsBuiltin($0) == 0 && !activeVirtualIDs.contains($0) && !bridgeVirtualIDs.contains($0)
-        }
+        let externalIDs = onlineIDs.filter { CGDisplayIsBuiltin($0) == 0 }
         let ddcSupportedIDs = ddc.refreshExternalDDCEndpoints(for: externalIDs)
 
         var list: [ManagedDisplayInfo] = []
         for id in onlineIDs {
-            if bridgeVirtualIDs.contains(id) { continue }
             let isBuiltIn = CGDisplayIsBuiltin(id) != 0
             let isMain = CGDisplayIsMain(id) != 0
-            let isVirtual = activeVirtualIDs.contains(id)
-            let mirrorRaw = CGDisplayMirrorsDisplay(id)
-            let mirrorMaster: CGDirectDisplayID? = (mirrorRaw != kCGNullDirectDisplay && mirrorRaw != id) ? mirrorRaw : nil
 
             let screen = modes.screen(for: id)
             let stableName = screen?.localizedName
-                ?? (isBuiltIn ? "Built-in Display" : (isVirtual ? "Virtual Display" : "External Display \(id)"))
+                ?? (isBuiltIn ? "Built-in Display" : "External Display \(id)")
             let name = screen?.localizedName
-                ?? (isBuiltIn ? L("Built-in Display", "內建顯示器") : (isVirtual ? L("Virtual Display", "虛擬顯示器") : L("External Display \(id)", "外接顯示器 \(id)")))
+                ?? (isBuiltIn ? L("Built-in Display", "內建顯示器") : L("External Display \(id)", "外接顯示器 \(id)"))
             let vendor = CGDisplayVendorNumber(id)
             let model = CGDisplayModelNumber(id)
             let serial = CGDisplaySerialNumber(id)
 
-            let currentMode = modes.currentModeDescriptor(for: id)
+            let currentMode = modes.currentModeDimensions(for: id)
             let lw = currentMode?.logicalWidth ?? Int(CGDisplayPixelsWide(id))
             let lh = currentMode?.logicalHeight ?? Int(CGDisplayPixelsHigh(id))
             let pw = currentMode?.pixelWidth ?? Int(CGDisplayPixelsWide(id))
             let ph = currentMode?.pixelHeight ?? Int(CGDisplayPixelsHigh(id))
             let hz = currentMode?.refreshRate ?? 60.0
-            let isHiDPI = currentMode?.isHiDPI ?? ((screen?.backingScaleFactor ?? 1.0) > 1.5)
-            let scale = screen?.backingScaleFactor ?? (isHiDPI ? 2.0 : 1.0)
+            let scale = screen?.backingScaleFactor ?? 1.0
             let rotation = Int(CGDisplayRotation(id))
 
-            var bridgedW: Int? = nil
-            var bridgedH: Int? = nil
-            var bridgedHz: Double? = nil
-            if let bridgeID = activeBridgeMap[id], mirrorMaster == bridgeID {
-                let bridgeMode = modes.currentModeDescriptor(for: bridgeID)
-                bridgedW = bridgeMode?.logicalWidth
-                bridgedH = bridgeMode?.logicalHeight
-                bridgedHz = bridgeMode?.refreshRate
-            }
-
-            let supportsDDC = !isBuiltIn && !isVirtual && ddcSupportedIDs.contains(id)
-            let supportsNative = !isVirtual && (isBuiltIn || !supportsDDC) && ddc.supportsNativeBrightness(displayID: id)
+            let supportsDDC = !isBuiltIn && ddcSupportedIDs.contains(id)
+            let supportsNative = (isBuiltIn || !supportsDDC) && ddc.supportsNativeBrightness(displayID: id)
             let nativeVal = supportsNative ? ddc.getNativeBrightness(displayID: id) : nil
 
             let currentEDR = Double(screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1.0)
@@ -149,7 +85,6 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
 
             let sig = "\(vendor)-\(model)-\(serial)-\(stableName)"
             let saved = savedSettings[sig] ?? DisplayPerScreenSettings()
-            let resOptions = modes.allResolutionOptions(for: id)
 
             let info = ManagedDisplayInfo(
                 id: id,
@@ -159,19 +94,13 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
                 serialNumber: serial,
                 isBuiltIn: isBuiltIn,
                 isMain: isMain,
-                isVirtual: isVirtual,
-                mirrorMasterID: mirrorMaster,
                 logicalWidth: lw,
                 logicalHeight: lh,
                 pixelWidth: pw,
                 pixelHeight: ph,
                 refreshRate: hz,
-                isHiDPI: isHiDPI,
                 backingScaleFactor: scale,
                 rotationDegrees: rotation,
-                bridgedHiDPIWidth: bridgedW,
-                bridgedHiDPIHeight: bridgedH,
-                bridgedHiDPIRefreshRate: bridgedHz,
                 supportsNativeBrightness: supportsNative,
                 supportsDDC: supportsDDC,
                 supportsXDRBoost: supportsXDR,
@@ -181,8 +110,7 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
                 softwareBrightness: saved.softwareBrightness,
                 colorWarmth: saved.colorWarmth,
                 xdrBoostEnabled: supportsXDR ? saved.xdrBoostEnabled : false,
-                xdrBoostIntensity: saved.xdrBoostIntensity,
-                resolutionOptions: resOptions
+                xdrBoostIntensity: saved.xdrBoostIntensity
             )
             list.append(info)
 
@@ -216,18 +144,6 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
         case .audioMute, .inputSource:
             ddc.writeVCP(vcp, value: value, for: displayID)
         }
-    }
-
-    public func applyMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool {
-        modes.applyDisplayMode(mode, to: displayID)
-    }
-
-    public func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool {
-        modes.setMirroring(displayID: displayID, masterDisplayID: masterID)
-    }
-
-    public func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool {
-        modes.setMainDisplay(displayID)
     }
 
     public var isScreenLocked: Bool {
@@ -378,57 +294,6 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
         xdrSvc.setSleepPaused(paused)
     }
 
-    public func enableVirtualDisplay(_ preset: VirtualDisplayPresetConfig) -> CGDirectDisplayID? {
-        virtualSvc.createOrUpdateVirtualDisplay(for: preset)
-    }
-
-    public func disableVirtualDisplay(presetID: UUID) {
-        virtualSvc.removeVirtualDisplay(for: presetID)
-    }
-
-    public func disableAllVirtualDisplays() {
-        virtualSvc.removeAllVirtualDisplays()
-    }
-
-    public func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? {
-        virtualSvc.activeDisplayID(for: presetID)
-    }
-
-    public func allActiveVirtualDisplayIDs() -> Set<CGDirectDisplayID> {
-        virtualSvc.allActiveDisplayIDs()
-    }
-
-    public func enableHiDPIBridge(
-        for physicalID: CGDirectDisplayID,
-        width: Int,
-        height: Int,
-        maxBackingWidth: Int,
-        maxBackingHeight: Int,
-        refreshRate: Double,
-        name: String
-    ) -> CGDirectDisplayID? {
-        virtualSvc.enableOrUpdateHiDPIBridge(
-            for: physicalID,
-            logicalWidth: width,
-            logicalHeight: height,
-            maxBackingWidth: maxBackingWidth,
-            maxBackingHeight: maxBackingHeight,
-            refreshRate: refreshRate,
-            name: name
-        )
-    }
-
-    public func enforceHiDPIBridgeMode(for physicalID: CGDirectDisplayID, width: Int, height: Int, refreshRate: Double) -> Bool {
-        virtualSvc.ensureHiDPIBridgeMode(for: physicalID, width: width, height: height, refreshRate: refreshRate)
-    }
-
-    public func disableHiDPIBridge(for physicalID: CGDirectDisplayID) {
-        virtualSvc.removeHiDPIBridge(for: physicalID)
-    }
-
-    public func activeHiDPIBridgeID(for physicalID: CGDirectDisplayID) -> CGDirectDisplayID? {
-        virtualSvc.activeBridgeDisplayID(for: physicalID)
-    }
 }
 
 @MainActor
@@ -438,7 +303,6 @@ public final class DisplayControlManager {
 
     public var displays: [ManagedDisplayInfo] = []
     public var selectedDisplayID: CGDirectDisplayID? = nil
-    public var virtualPresets: [VirtualDisplayPresetConfig] = []
     public var isRefreshing: Bool = false
     public var lastStatusMessage: String? = nil
 
@@ -461,7 +325,6 @@ public final class DisplayControlManager {
     public var screenParametersDebounceInterval: TimeInterval = 0.25
     private let userDefaults: UserDefaults
     private let settingsKey = "com.coolmac.displaySettings.v1"
-    private let virtualPresetsKey = "com.coolmac.virtualDisplayPresets.v1"
     private let backend: DisplayControlBackend
     private var screenParamsObserver: NSObjectProtocol?
     private var screenLockedObserver: NSObjectProtocol?
@@ -473,10 +336,6 @@ public final class DisplayControlManager {
     private var systemSleepObserver: NSObjectProtocol?
     private var systemWakeObserver: NSObjectProtocol?
     private var hasCleanedUp = false
-
-    public var isVirtualDisplaySupported: Bool {
-        backend.isVirtualDisplaySupported
-    }
 
     public var selectedDisplay: ManagedDisplayInfo? {
         if let id = selectedDisplayID, let found = displays.first(where: { $0.id == id }) {
@@ -596,29 +455,11 @@ public final class DisplayControlManager {
            let decoded = try? JSONDecoder().decode([String: DisplayPerScreenSettings].self, from: data) {
             perScreenSettings = decoded
         }
-        if let vData = userDefaults.data(forKey: virtualPresetsKey),
-           let decodedPresets = try? JSONDecoder().decode([VirtualDisplayPresetConfig].self, from: vData),
-           !decodedPresets.isEmpty {
-            // Reset runtime enabled flags on cold start so stale phantom displays aren't claimed active
-            virtualPresets = decodedPresets.map { preset in
-                var copy = preset
-                copy.isEnabled = false
-                return copy
-            }
-        } else {
-            virtualPresets = VirtualDisplayPresetConfig.defaultPresets()
-        }
     }
 
     private func persistPerScreenSettings() {
         if let data = try? JSONEncoder().encode(perScreenSettings) {
             userDefaults.set(data, forKey: settingsKey)
-        }
-    }
-
-    private func persistVirtualPresets() {
-        if let data = try? JSONEncoder().encode(virtualPresets) {
-            userDefaults.set(data, forKey: virtualPresetsKey)
         }
     }
 
@@ -699,14 +540,12 @@ public final class DisplayControlManager {
     public func refreshDisplays(queryDDC: Bool = true, onlyReapplyIfDrifted: Bool = false) {
         isRefreshing = true
         let previousByID = Dictionary(uniqueKeysWithValues: displays.map { ($0.id, $0) })
-        let activeVirtualIDs = backend.allActiveVirtualDisplayIDs()
         let snapshotGenerations = ddcWriteGeneration
 
         let buffer = SyncDDCBuffer()
 
         var updated = backend.fetchDisplays(
             savedSettings: perScreenSettings,
-            activeVirtualIDs: activeVirtualIDs,
             queryDDC: queryDDC
         ) { [weak self] id, b, c, v, m, inp in
             if !buffer.didFinishFetch {
@@ -728,11 +567,6 @@ public final class DisplayControlManager {
         // Preserve previously fetched DDC metrics and human-readable names (NSScreen omits mirror slaves)
         for i in updated.indices {
             if let prev = previousByID[updated[i].id] {
-                if updated[i].mirrorMasterID != nil,
-                   updated[i].name.hasPrefix("External Display "),
-                   !prev.name.hasPrefix("External Display ") {
-                    updated[i].name = prev.name
-                }
                 if updated[i].ddcBrightness == nil { updated[i].ddcBrightness = prev.ddcBrightness }
                 if updated[i].ddcContrast == nil { updated[i].ddcContrast = prev.ddcContrast }
                 if updated[i].ddcVolume == nil { updated[i].ddcVolume = prev.ddcVolume }
@@ -764,22 +598,6 @@ public final class DisplayControlManager {
             reapplyActiveColorAndXDR(onlyIfDrifted: onlyReapplyIfDrifted)
         }
         updateColorWatchdog()
-
-        // Reconcile virtual mirror source metadata with live CoreGraphics mirror state
-        var presetsChanged = false
-        for i in virtualPresets.indices {
-            if let sourceID = virtualPresets[i].mirrorSourceDisplayID {
-                let virtID = backend.activeVirtualDisplayID(for: virtualPresets[i].id)
-                let stillMirrored = virtID != nil && displays.contains(where: { $0.id == sourceID && $0.mirrorMasterID == virtID })
-                if !virtualPresets[i].isEnabled || !stillMirrored {
-                    virtualPresets[i].mirrorSourceDisplayID = nil
-                    presetsChanged = true
-                }
-            }
-        }
-        if presetsChanged {
-            persistVirtualPresets()
-        }
 
         if let sel = selectedDisplayID, displays.contains(where: { $0.id == sel }) {
             // Keep existing selection
@@ -1024,355 +842,6 @@ public final class DisplayControlManager {
             }
         }
         updateColorWatchdog()
-    }
-
-    @discardableResult
-    public func applyResolutionMode(_ mode: DisplayModeDescriptor, to displayID: CGDirectDisplayID) -> Bool {
-        if let display = displays.first(where: { $0.id == displayID }), display.isUsingHiDPIBridge {
-            _ = backend.setMirroring(displayID: displayID, masterID: nil)
-            backend.disableHiDPIBridge(for: displayID)
-        }
-        let ok = backend.applyMode(mode, to: displayID)
-        if ok {
-            let hidpiTag = mode.isHiDPI ? " (HiDPI)" : ""
-            lastStatusMessage = L("Switched display to \(mode.resolutionLabel) @ \(mode.refreshRateLabel)\(hidpiTag)", "已將顯示器切換至 \(mode.resolutionLabel) @ \(mode.refreshRateLabel)\(hidpiTag)")
-            refreshDisplays(queryDDC: false)
-        } else {
-            lastStatusMessage = L("Could not switch display mode to \(mode.resolutionLabel)", "無法將顯示模式切換至 \(mode.resolutionLabel)")
-        }
-        return ok
-    }
-
-    @discardableResult
-    public func setHiDPIBridgeResolution(
-        width: Int,
-        height: Int,
-        refreshRate: Double? = nil,
-        for physicalID: CGDirectDisplayID
-    ) -> Bool {
-        guard let display = displays.first(where: { $0.id == physicalID }),
-              !display.isBuiltIn,
-              !display.isVirtual else {
-            return false
-        }
-
-        let maxNativeHz = display.resolutionOptions.flatMap(\.modes).map(\.refreshRate).max() ?? 0.0
-        let targetHz: Double = {
-            if let refreshRate, refreshRate.isFinite, refreshRate > 24.0 {
-                return refreshRate
-            }
-            if display.isUsingHiDPIBridge {
-                return display.effectiveRefreshRate
-            }
-            if display.mirrorMasterID != nil {
-                return max(display.refreshRate, maxNativeHz)
-            }
-            return display.refreshRate > 24.0 ? display.refreshRate : maxNativeHz
-        }()
-        let safeHz = max(24.0, min(240.0, targetHz > 24.0 ? targetHz : 60.0))
-
-        let bridgeOpts = display.recommendedHiDPIBridgeOptions
-        let maxBackingW = max(width * 2, bridgeOpts.map(\.backingWidth).max() ?? (width * 2))
-        let maxBackingH = max(height * 2, bridgeOpts.map(\.backingHeight).max() ?? (height * 2))
-
-        let previousBridgeID = backend.activeHiDPIBridgeID(for: physicalID)
-        guard let bridgeID = backend.enableHiDPIBridge(
-            for: physicalID,
-            width: width,
-            height: height,
-            maxBackingWidth: maxBackingW,
-            maxBackingHeight: maxBackingH,
-            refreshRate: safeHz,
-            name: display.name
-        ) else {
-            lastStatusMessage = L("Could not enable HiDPI mode on \(display.name)", "無法在 \(display.name) 上啟用 HiDPI 模式")
-            return false
-        }
-
-        let alreadyMirroredToBridge = (previousBridgeID == bridgeID && display.mirrorMasterID == bridgeID)
-        let mirrorOK = alreadyMirroredToBridge || backend.setMirroring(displayID: physicalID, masterID: bridgeID)
-        if mirrorOK {
-            _ = backend.enforceHiDPIBridgeMode(for: physicalID, width: width, height: height, refreshRate: safeHz)
-            lastStatusMessage = L("Switched \(display.name) to \(width) × \(height) @ \(Int(round(safeHz))) Hz (HiDPI)", "已將 \(display.name) 切換至 \(width) × \(height) @ \(Int(round(safeHz))) Hz (HiDPI)")
-            refreshDisplays(queryDDC: false)
-        } else {
-            backend.disableHiDPIBridge(for: physicalID)
-            lastStatusMessage = L("Could not mirror \(display.name) onto HiDPI bridge", "無法將 \(display.name) 鏡像至 HiDPI 橋接顯示器")
-            refreshDisplays(queryDDC: false)
-        }
-        return mirrorOK
-    }
-
-    @discardableResult
-    public func restoreNativeResolution(for displayID: CGDirectDisplayID) -> Bool {
-        guard let display = displays.first(where: { $0.id == displayID }) else { return false }
-        if display.isUsingHiDPIBridge || display.mirrorMasterID != nil {
-            _ = backend.setMirroring(displayID: displayID, masterID: nil)
-            backend.disableHiDPIBridge(for: displayID)
-        }
-        guard let topOption = display.resolutionOptions.first else {
-            refreshDisplays(queryDDC: false)
-            return true
-        }
-        return setResolutionOption(topOption, for: displayID)
-    }
-
-    @discardableResult
-    public func setResolutionOption(_ option: DisplayResolutionOption, for displayID: CGDirectDisplayID) -> Bool {
-        guard !option.modes.isEmpty else { return false }
-        let currentHz = displays.first(where: { $0.id == displayID })?.effectiveRefreshRate ?? 60.0
-        let chosenMode = option.modes.first(where: { abs($0.refreshRate - currentHz) < 0.6 })
-            ?? option.modes.min(by: { abs($0.refreshRate - currentHz) < abs($1.refreshRate - currentHz) })
-            ?? option.modes[0]
-        return applyResolutionMode(chosenMode, to: displayID)
-    }
-
-    @discardableResult
-    public func setRefreshRate(_ hz: Double, for displayID: CGDirectDisplayID) -> Bool {
-        guard let display = displays.first(where: { $0.id == displayID }) else { return false }
-        if display.isUsingHiDPIBridge,
-           let w = display.bridgedHiDPIWidth,
-           let h = display.bridgedHiDPIHeight {
-            return setHiDPIBridgeResolution(width: w, height: h, refreshRate: hz, for: displayID)
-        }
-        let matchingOption = display.resolutionOptions.first(where: {
-            $0.logicalWidth == display.logicalWidth
-                && $0.logicalHeight == display.logicalHeight
-                && $0.isHiDPI == display.isHiDPI
-        }) ?? display.resolutionOptions.first(where: {
-            $0.logicalWidth == display.logicalWidth && $0.logicalHeight == display.logicalHeight
-        })
-        guard let option = matchingOption, !option.modes.isEmpty else { return false }
-        let chosenMode = option.modes.first(where: { abs($0.refreshRate - hz) < 0.6 })
-            ?? option.modes.min(by: { abs($0.refreshRate - hz) < abs($1.refreshRate - hz) })
-            ?? option.modes[0]
-        return applyResolutionMode(chosenMode, to: displayID)
-    }
-
-    public func availableRefreshModes(for display: ManagedDisplayInfo) -> [DisplayModeDescriptor] {
-        let matchingOption: DisplayResolutionOption?
-        if display.isUsingHiDPIBridge {
-            matchingOption = display.resolutionOptions.first
-        } else {
-            matchingOption = display.resolutionOptions.first(where: {
-                $0.logicalWidth == display.logicalWidth
-                    && $0.logicalHeight == display.logicalHeight
-                    && $0.isHiDPI == display.isHiDPI
-            }) ?? display.resolutionOptions.first(where: {
-                $0.logicalWidth == display.logicalWidth && $0.logicalHeight == display.logicalHeight
-            })
-        }
-        guard let option = matchingOption else { return [] }
-        var seenHz = Set<Int>()
-        return option.modes.filter { mode in
-            let rounded = Int(round(mode.refreshRate))
-            return seenHz.insert(rounded).inserted
-        }
-    }
-
-    @discardableResult
-    public func setMainDisplay(_ displayID: CGDirectDisplayID) -> Bool {
-        let ok = backend.setMainDisplay(displayID)
-        if ok {
-            lastStatusMessage = L("Updated primary main display", "已更新主顯示器")
-            refreshDisplays(queryDDC: false)
-        } else {
-            lastStatusMessage = L("Could not set primary main display", "無法設定主顯示器")
-        }
-        return ok
-    }
-
-    @discardableResult
-    public func setMirroring(displayID: CGDirectDisplayID, masterID: CGDirectDisplayID?) -> Bool {
-        let ok = backend.setMirroring(displayID: displayID, masterID: masterID)
-        if ok {
-            if masterID == nil {
-                backend.disableHiDPIBridge(for: displayID)
-                var changed = false
-                for i in virtualPresets.indices where virtualPresets[i].mirrorSourceDisplayID == displayID {
-                    virtualPresets[i].mirrorSourceDisplayID = nil
-                    changed = true
-                }
-                if changed { persistVirtualPresets() }
-            }
-            lastStatusMessage = masterID == nil ? L("Extended display desktop", "已切換為延伸顯示器桌面") : L("Enabled display mirroring", "已啟用顯示器鏡像")
-            refreshDisplays(queryDDC: false)
-        } else {
-            lastStatusMessage = L("Could not update display mirroring configuration", "無法更新顯示器鏡像設定")
-        }
-        return ok
-    }
-
-    // MARK: - Virtual & Dummy Displays (BetterDisplay / BetterDummy)
-
-    public func activeVirtualDisplayID(for presetID: UUID) -> CGDirectDisplayID? {
-        backend.activeVirtualDisplayID(for: presetID)
-    }
-
-    @discardableResult
-    public func toggleVirtualDisplay(_ presetID: UUID) -> Bool {
-        guard let idx = virtualPresets.firstIndex(where: { $0.id == presetID }) else { return false }
-        let nextEnabled = !virtualPresets[idx].isEnabled
-        if nextEnabled {
-            guard let createdID = backend.enableVirtualDisplay(virtualPresets[idx]) else {
-                lastStatusMessage = L("Virtual display creation is unavailable on this system", "此系統不支援建立虛擬顯示器")
-                return false
-            }
-            virtualPresets[idx].isEnabled = true
-            persistVirtualPresets()
-            refreshDisplays(queryDDC: false)
-            selectedDisplayID = createdID
-            lastStatusMessage = L("Connected virtual display “\(virtualPresets[idx].name)”", "已連接虛擬顯示器「\(virtualPresets[idx].name)」")
-            return true
-        } else {
-            backend.disableVirtualDisplay(presetID: presetID)
-            virtualPresets[idx].isEnabled = false
-            virtualPresets[idx].mirrorSourceDisplayID = nil
-            persistVirtualPresets()
-            refreshDisplays(queryDDC: false)
-            lastStatusMessage = L("Disconnected virtual display “\(virtualPresets[idx].name)”", "已中斷虛擬顯示器「\(virtualPresets[idx].name)」")
-            return true
-        }
-    }
-
-    @discardableResult
-    public func mirrorPhysicalDisplayToVirtual(physicalID: CGDirectDisplayID, virtualPresetID: UUID) -> Bool {
-        guard let idx = virtualPresets.firstIndex(where: { $0.id == virtualPresetID }) else { return false }
-
-        // Match the physical display's active refresh rate (or max supported rate if currently throttled by a mirror)
-        let physicalDisplay = displays.first(where: { $0.id == physicalID })
-        let maxPhysicalHz = physicalDisplay?.resolutionOptions
-            .flatMap(\.modes)
-            .map(\.refreshRate)
-            .max() ?? 0.0
-        let activePhysicalHz = physicalDisplay?.refreshRate ?? 0.0
-        let matchedHz: Double = {
-            if let physicalDisplay, physicalDisplay.mirrorMasterID != nil {
-                return max(activePhysicalHz, maxPhysicalHz)
-            }
-            return activePhysicalHz > 24.0 ? activePhysicalHz : maxPhysicalHz
-        }()
-        let needsRefreshRateUpdate = matchedHz > 24.0 && abs(virtualPresets[idx].refreshRate - matchedHz) > 0.5
-        if needsRefreshRateUpdate {
-            virtualPresets[idx].refreshRate = matchedHz
-        }
-
-        var didCreateVirtual = false
-        let virtualDisplayID: CGDirectDisplayID
-        if let existingID = backend.activeVirtualDisplayID(for: virtualPresetID) {
-            let existingHz = displays.first(where: { $0.id == existingID })?.refreshRate ?? virtualPresets[idx].refreshRate
-            if matchedHz > 24.0 && abs(existingHz - matchedHz) > 0.5 {
-                if let recreatedID = backend.enableVirtualDisplay(virtualPresets[idx]) {
-                    virtualDisplayID = recreatedID
-                    virtualPresets[idx].isEnabled = true
-                    didCreateVirtual = true
-                } else {
-                    virtualDisplayID = existingID
-                }
-            } else {
-                virtualDisplayID = existingID
-                if !virtualPresets[idx].isEnabled {
-                    virtualPresets[idx].isEnabled = true
-                    didCreateVirtual = true
-                }
-            }
-        } else if let createdID = backend.enableVirtualDisplay(virtualPresets[idx]) {
-            virtualPresets[idx].isEnabled = true
-            virtualDisplayID = createdID
-            didCreateVirtual = true
-        } else {
-            lastStatusMessage = L("Virtual display creation is unavailable on this system", "此系統不支援建立虛擬顯示器")
-            return false
-        }
-
-        // Mirror the physical display onto the virtual HiDPI display so macOS renders crisp HiDPI scaling on the physical monitor
-        let ok = backend.setMirroring(displayID: physicalID, masterID: virtualDisplayID)
-        if ok {
-            virtualPresets[idx].mirrorSourceDisplayID = physicalID
-            persistVirtualPresets()
-            refreshDisplays(queryDDC: false)
-            if matchedHz > 24.0,
-               let virtualInfo = displays.first(where: { $0.id == virtualDisplayID }),
-               abs(virtualInfo.refreshRate - matchedHz) > 0.5 {
-                let targetW = virtualPresets[idx].width
-                let targetH = virtualPresets[idx].height
-                let bestMode = virtualInfo.resolutionOptions
-                    .first(where: { $0.logicalWidth == targetW && $0.logicalHeight == targetH && $0.isHiDPI == virtualPresets[idx].hiDPI })?
-                    .modes
-                    .first(where: { abs($0.refreshRate - matchedHz) < 0.6 })
-                    ?? virtualInfo.resolutionOptions
-                    .filter { $0.isHiDPI == virtualPresets[idx].hiDPI }
-                    .flatMap(\.modes)
-                    .first(where: { abs($0.refreshRate - matchedHz) < 0.6 })
-                    ?? virtualInfo.resolutionOptions
-                    .flatMap(\.modes)
-                    .first(where: { abs($0.refreshRate - matchedHz) < 0.6 })
-                if let bestMode {
-                    _ = backend.applyMode(bestMode, to: virtualDisplayID)
-                    refreshDisplays(queryDDC: false)
-                }
-            }
-            let activeHzText = matchedHz > 24.0 ? " @ \(Int(round(matchedHz))) Hz" : ""
-            lastStatusMessage = L("Mirrored physical monitor onto virtual HiDPI screen\(activeHzText)", "已將實體顯示器鏡像至虛擬 HiDPI 螢幕\(activeHzText)")
-        } else {
-            if didCreateVirtual {
-                persistVirtualPresets()
-                refreshDisplays(queryDDC: false)
-                lastStatusMessage = L("Connected virtual display “\(virtualPresets[idx].name)”, but mirroring failed", "已連接虛擬顯示器「\(virtualPresets[idx].name)」，但鏡像失敗")
-            } else {
-                lastStatusMessage = L("Could not update display mirroring configuration", "無法更新顯示器鏡像設定")
-            }
-        }
-        return ok
-    }
-
-    public func addCustomVirtualDisplay(name: String, width: Int, height: Int, hiDPI: Bool, refreshRate: Double = 60.0) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let config = VirtualDisplayPresetConfig(
-            name: trimmed.isEmpty ? L("Virtual \(width)×\(height)", "虛擬 \(width)×\(height)") : trimmed,
-            width: width,
-            height: height,
-            refreshRate: refreshRate,
-            hiDPI: hiDPI,
-            isEnabled: false,
-            isBuiltin: false
-        )
-        virtualPresets.append(config)
-        persistVirtualPresets()
-    }
-
-    public func setVirtualDisplayRefreshRate(_ refreshRate: Double, for presetID: UUID) {
-        guard let idx = virtualPresets.firstIndex(where: { $0.id == presetID }) else { return }
-        let clampedHz = max(24.0, min(240.0, refreshRate.isFinite ? refreshRate : 60.0))
-        guard abs(virtualPresets[idx].refreshRate - clampedHz) > 0.5 else { return }
-        virtualPresets[idx].refreshRate = clampedHz
-        persistVirtualPresets()
-        if virtualPresets[idx].isEnabled {
-            let previousID = backend.activeVirtualDisplayID(for: presetID)
-            let previousMirrorSource = virtualPresets[idx].mirrorSourceDisplayID
-            if let activeID = backend.enableVirtualDisplay(virtualPresets[idx]) {
-                if let sourceID = previousMirrorSource {
-                    let alreadyMirrored = (activeID == previousID)
-                        && (displays.first(where: { $0.id == sourceID })?.mirrorMasterID == activeID)
-                    if !alreadyMirrored {
-                        _ = backend.setMirroring(displayID: sourceID, masterID: activeID)
-                    }
-                }
-                refreshDisplays(queryDDC: false)
-                lastStatusMessage = L("Updated “\(virtualPresets[idx].name)” to \(Int(round(clampedHz))) Hz", "已將「\(virtualPresets[idx].name)」更新為 \(Int(round(clampedHz))) Hz")
-            }
-        }
-    }
-
-    public func deleteCustomVirtualDisplay(_ presetID: UUID) {
-        guard let idx = virtualPresets.firstIndex(where: { $0.id == presetID }),
-              !virtualPresets[idx].isBuiltin else { return }
-        if virtualPresets[idx].isEnabled {
-            backend.disableVirtualDisplay(presetID: presetID)
-        }
-        virtualPresets.remove(at: idx)
-        persistVirtualPresets()
-        refreshDisplays(queryDDC: false)
     }
 
     // MARK: - Lifecycle & Sleep Handling
@@ -1842,6 +1311,5 @@ public final class DisplayControlManager {
         }
         backend.disableAllXDRBoosts()
         backend.restoreAllColorTables()
-        backend.disableAllVirtualDisplays()
     }
 }
