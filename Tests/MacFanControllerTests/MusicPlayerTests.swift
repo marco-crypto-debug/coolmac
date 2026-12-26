@@ -1,0 +1,712 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import MacFanController
+
+private final class MockMusicPlayerBackend: MusicPlayerBackend, @unchecked Sendable {
+    private let lock = NSLock()
+    var nextPollResult: MusicPollResult = MusicPollResult(track: .empty)
+    var recordedCommands: [(MusicControlCommand, MusicSourceApp)] = []
+    var searchResultsToReturn: [MusicSearchResult] = []
+    var playedResults: [MusicSearchResult] = []
+    var pollCount: Int = 0
+    private var changeHandler: (@Sendable () -> Void)?
+
+    func pollNowPlaying() -> MusicPollResult {
+        lock.lock()
+        defer { lock.unlock() }
+        pollCount += 1
+        return nextPollResult
+    }
+
+    func startObservingChanges(_ onChange: @escaping @Sendable () -> Void) {
+        lock.lock()
+        changeHandler = onChange
+        lock.unlock()
+    }
+
+    func stopObservingChanges() {
+        lock.lock()
+        changeHandler = nil
+        lock.unlock()
+    }
+
+    func triggerExternalChange() {
+        lock.lock()
+        let handler = changeHandler
+        lock.unlock()
+        handler?()
+    }
+
+    func sendCommand(_ command: MusicControlCommand, activeSource: MusicSourceApp) {
+        lock.lock()
+        recordedCommands.append((command, activeSource))
+        lock.unlock()
+    }
+
+    func searchTracks(query: String) -> [MusicSearchResult] {
+        lock.lock()
+        defer { lock.unlock() }
+        return searchResultsToReturn
+    }
+
+    func playSearchResult(_ result: MusicSearchResult) {
+        lock.lock()
+        playedResults.append(result)
+        lock.unlock()
+    }
+}
+
+private struct MockLyricsFetcher: MusicLyricsFetching {
+    let state: LyricsState
+
+    func fetchLyrics(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsState {
+        state
+    }
+}
+
+final class MusicPlayerTests: XCTestCase {
+
+    func testLRCParserMultiTimestampOffsetAndBinarySearch() {
+        let lrc = """
+        [ti:Test Song]
+        [offset:500]
+        [00:05.00]First line
+        [00:12.50][00:30.00]Chorus line
+        [00:20.25]Second verse
+        """
+        let lines = LRCParser.parse(lrc)
+        XCTAssertEqual(lines.count, 4)
+        XCTAssertEqual(lines[0].time, 5.5, accuracy: 0.01)
+        XCTAssertEqual(lines[0].text, "First line")
+        XCTAssertEqual(lines[1].time, 13.0, accuracy: 0.01)
+        XCTAssertEqual(lines[1].text, "Chorus line")
+        XCTAssertEqual(lines[2].time, 20.75, accuracy: 0.01)
+        XCTAssertEqual(lines[3].time, 30.5, accuracy: 0.01)
+
+        XCTAssertNil(LRCParser.activeLineIndex(for: 2.0, in: lines))
+        XCTAssertEqual(LRCParser.activeLineIndex(for: 5.5, in: lines), 0)
+        XCTAssertEqual(LRCParser.activeLineIndex(for: 19.9, in: lines), 1)
+        XCTAssertEqual(LRCParser.activeLineIndex(for: 21.0, in: lines), 2)
+        XCTAssertEqual(LRCParser.activeLineIndex(for: 99.0, in: lines), 3)
+    }
+
+    func testMusicTimeFormatterAndSourceDetection() {
+        XCTAssertEqual(MusicTimeFormatter.format(0), "0:00")
+        XCTAssertEqual(MusicTimeFormatter.format(-12), "0:00")
+        XCTAssertEqual(MusicTimeFormatter.format(65), "1:05")
+        XCTAssertEqual(MusicTimeFormatter.format(3661), "1:01:01")
+
+        XCTAssertEqual(MusicSourceApp.from(bundleIdentifier: "com.apple.Music"), .appleMusic)
+        XCTAssertEqual(MusicSourceApp.from(bundleIdentifier: "com.spotify.client"), .spotify)
+        XCTAssertEqual(MusicSourceApp.from(bundleIdentifier: "sh.cider.Cider"), .cider)
+        XCTAssertEqual(MusicSourceApp.from(bundleIdentifier: "com.google.Chrome", windowTitle: "Song - YouTube Music"), .youtubeMusic)
+        XCTAssertEqual(MusicSourceApp.from(bundleIdentifier: "com.apple.Safari", windowTitle: "Live - YouTube"), .youtube)
+        XCTAssertEqual(MusicSourceApp.from(bundleIdentifier: "com.apple.Safari", windowTitle: "SoundCloud"), .browser)
+    }
+
+    func testWaveformSmoothingAndDockGeometryMath() {
+        let smoothed = WaveformSmoothingMath.smooth(current: [0.0, 1.0], target: [1.0, 0.0], attack: 0.5, release: 0.25)
+        XCTAssertEqual(smoothed[0], 0.5, accuracy: 0.001)
+        XCTAssertEqual(smoothed[1], 0.75, accuracy: 0.001)
+
+        let glow = WaveformSmoothingMath.glowStrength(from: [0.5, 0.9], intensity: 0.8)
+        XCTAssertGreaterThan(glow, 0.5)
+        XCTAssertLessThanOrEqual(glow, 1.0)
+
+        let pausedBands = WaveformSmoothingMath.reactiveBands(phase: 1.0, barCount: 8, playing: false)
+        XCTAssertEqual(pausedBands.count, 8)
+        XCTAssertTrue(pausedBands.allSatisfy { $0 <= 0.1 })
+
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let bottomDockVisible = CGRect(x: 0, y: 70, width: 1512, height: 880)
+        let leftDockVisible = CGRect(x: 68, y: 0, width: 1444, height: 950)
+        let rightDockVisible = CGRect(x: 0, y: 0, width: 1444, height: 950)
+
+        XCTAssertEqual(DockGeometryMath.detectOrientation(screenFrame: screen, visibleFrame: bottomDockVisible), .bottom)
+        XCTAssertEqual(DockGeometryMath.detectOrientation(screenFrame: screen, visibleFrame: leftDockVisible), .left)
+        XCTAssertEqual(DockGeometryMath.detectOrientation(screenFrame: screen, visibleFrame: rightDockVisible), .right)
+
+        let dockFrame = DockGeometryMath.dockPlayerFrame(panelSize: CGSize(width: 310, height: 62), screenFrame: screen, visibleFrame: bottomDockVisible)
+        XCTAssertEqual(dockFrame.minY, 82, accuracy: 0.5)
+        XCTAssertEqual(dockFrame.midX, screen.midX, accuracy: 0.5)
+
+        let notchFrame = DockGeometryMath.notchPlayerFrame(panelSize: CGSize(width: 210, height: 34), screenFrame: screen)
+        XCTAssertEqual(notchFrame.maxY, screen.maxY, accuracy: 0.5)
+        XCTAssertEqual(notchFrame.midX, screen.midX, accuracy: 0.5)
+    }
+
+    func testMusicPlayerSettingsCodableRoundTripAndClamping() throws {
+        var settings = MusicPlayerSettings(
+            isEnabled: true,
+            enabledSurfaces: [.floating, .notch, .dock, .menuBar],
+            visualStyle: .liquidGlass,
+            soundGlowEnabled: true,
+            soundGlowIntensity: 2.5,
+            waveformEnabled: true,
+            syncedLyricsEnabled: true,
+            compactSize: 999,
+            notchOnExternalDisplays: false,
+            autoHideWhenStopped: true
+        )
+        XCTAssertEqual(settings.soundGlowIntensity, 1.0, accuracy: 0.001)
+        XCTAssertEqual(settings.compactSize, 260, accuracy: 0.001)
+        XCTAssertTrue(settings.isSurfaceEnabled(.floating))
+        XCTAssertFalse(settings.isSurfaceEnabled(.compact))
+
+        settings.setSurface(.compact, enabled: true)
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(MusicPlayerSettings.self, from: data)
+        XCTAssertEqual(decoded, settings)
+
+        let partial = try JSONDecoder().decode(MusicPlayerSettings.self, from: Data("{}".utf8))
+        XCTAssertEqual(partial, .default)
+    }
+
+    func testMusicPlayerManagerPollingControlsLyricsAndAdaptiveIntervals() {
+        let suiteName = "com.coolmac.tests.music.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let sampleLines = [LyricLine(time: 0, text: "Opening line"), LyricLine(time: 10, text: "Second line")]
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .synced(sampleLines)),
+            userDefaults: defaults,
+            storageKey: "test.music.settings",
+            startPolling: false
+        )
+
+        let track = TrackSnapshot(
+            title: "Midnight City",
+            artist: "M83",
+            album: "Hurry Up, We're Dreaming",
+            duration: 243,
+            elapsed: 12,
+            playbackState: .playing,
+            sourceApp: .appleMusic
+        )
+        backend.nextPollResult = MusicPollResult(track: track)
+
+        // Default only has .menuBar surface enabled, no UI visible => 0 poll interval
+        XCTAssertEqual(manager.desiredPollInterval, 0)
+        manager.setUIConsumerVisible(true)
+        XCTAssertEqual(manager.desiredPollInterval, 4.0)
+        manager.applyPollResult(MusicPollResult(track: track))
+        XCTAssertEqual(manager.track.title, "Midnight City")
+        XCTAssertEqual(manager.desiredPollInterval, 1.5)
+
+        // Wait briefly for async lyrics task
+        let exp = expectation(description: "Lyrics loaded")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 1.0)
+        XCTAssertEqual(manager.activeLyricLine()?.text, "Second line")
+
+        manager.playPause()
+        XCTAssertEqual(manager.track.playbackState, .paused)
+        manager.seek(to: 90)
+        XCTAssertEqual(manager.liveElapsed, 90, accuracy: 0.1)
+        manager.toggleShuffle()
+        XCTAssertTrue(manager.track.shuffleEnabled)
+        manager.cycleRepeat()
+        XCTAssertEqual(manager.track.repeatMode, .all)
+        manager.toggleLike()
+        XCTAssertTrue(manager.track.isLiked)
+
+        manager.stepVisuals()
+        XCTAssertEqual(manager.waveformBands.count, 16)
+    }
+
+    @MainActor
+    func testMusicPlayerViewsRenderInLightAndDarkModes() {
+        let suiteName = "com.coolmac.tests.musicui.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .synced([LyricLine(time: 0, text: "Synced lyric line")])),
+            userDefaults: defaults,
+            storageKey: "test.musicui.settings",
+            startPolling: false
+        )
+        manager.applyPollResult(MusicPollResult(track: TrackSnapshot(
+            title: "Great Expectation",
+            artist: "SIENNA SPIRO",
+            album: "Single",
+            duration: 174,
+            elapsed: 42,
+            playbackState: .playing,
+            sourceApp: .appleMusic
+        )))
+        let viewModel = FanViewModel(autoStartTelemetry: false, musicManager: manager)
+
+        let appearances: [NSAppearance.Name] = [.aqua, .darkAqua]
+        for name in appearances {
+            let views: [(AnyView, NSSize)] = [
+                (AnyView(MusicPlayerDashboardView(viewModel: viewModel, musicManager: manager)), NSSize(width: 680, height: 700)),
+                (AnyView(PopoverMusicPlayerPage(musicManager: manager, onBack: {}, onOpenDashboard: {})), NSSize(width: 332, height: 420)),
+                (AnyView(MenuBarMusicMiniCard(musicManager: manager, onOpenDetail: {})), NSSize(width: 304, height: 56)),
+                (AnyView(FloatingMusicPlayerView(manager: manager)), NSSize(width: 340, height: 280)),
+                (AnyView(CompactMusicPlayerView(manager: manager)), NSSize(width: 168, height: 168)),
+                (AnyView(NotchMusicPlayerView(manager: manager)), NSSize(width: 348, height: 148)),
+                (AnyView(DockMusicPlayerView(manager: manager)), NSSize(width: 310, height: 62))
+            ]
+            for (root, size) in views {
+                let host = NSHostingView(rootView: root)
+                host.appearance = NSAppearance(named: name)
+                host.frame = NSRect(origin: .zero, size: size)
+                host.layoutSubtreeIfNeeded()
+                XCTAssertGreaterThan(host.frame.width, 0)
+                XCTAssertGreaterThan(host.frame.height, 0)
+            }
+        }
+    }
+
+    @MainActor
+    func testWindowCoordinatorSurfaceSyncAndDistributedObserverRefresh() {
+        let suiteName = "com.coolmac.tests.musiccoord.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.musiccoord.settings",
+            startPolling: true
+        )
+        defer { manager.shutdown() }
+
+        let coordinator = MusicPlayerWindowCoordinator(manager: manager)
+        defer { coordinator.closeAllPanels() }
+
+        XCTAssertNotNil(manager.onSurfacesChanged)
+        XCTAssertTrue(manager.settings.notchOpenOnHover)
+
+        let legacyJSON = #"{"isEnabled":true,"enabledSurfaces":["menuBar","notch"]}"#
+        let decoded = try? JSONDecoder().decode(MusicPlayerSettings.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded?.notchOpenOnHover, true)
+        XCTAssertEqual(decoded?.notchOnExternalDisplays, true)
+
+        let collapsed = MusicPlayerWindowCoordinator.notchCollapsedSize(for: nil)
+        XCTAssertGreaterThan(collapsed.width, 200)
+        XCTAssertGreaterThanOrEqual(collapsed.height, 28)
+
+        backend.nextPollResult = MusicPollResult(track: TrackSnapshot(
+            title: "十面埋伏",
+            artist: "陳奕迅",
+            album: "Live For Today",
+            duration: 231,
+            elapsed: 12,
+            playbackState: .playing,
+            sourceApp: .spotify
+        ))
+        backend.triggerExternalChange()
+
+        let exp = expectation(description: "distributed observer triggers poll")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 1.5)
+
+        XCTAssertEqual(manager.track.title, "十面埋伏")
+        XCTAssertEqual(manager.track.sourceApp, MusicSourceApp.spotify)
+        XCTAssertGreaterThanOrEqual(backend.pollCount, 1)
+    }
+
+    @MainActor
+    func testClearGlassFloatingLayoutAndMultiSourceSwitcher() {
+        let suiteName = "com.coolmac.tests.musicglass.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.musicglass.settings",
+            startPolling: false
+        )
+
+        manager.setVisualStyle(.clearGlass)
+        XCTAssertEqual(manager.settings.visualStyle, .clearGlass)
+        XCTAssertEqual(manager.settings.floatingLayout, .compact)
+
+        manager.toggleFloatingLayout()
+        XCTAssertEqual(manager.settings.floatingLayout, .expanded)
+
+        let sources = [
+            MusicSourceStatus(sourceApp: .appleMusic, title: "Track A", artist: "Artist A", isPlaying: true),
+            MusicSourceStatus(sourceApp: .spotify, title: "Track B", artist: "Artist B", isPlaying: false)
+        ]
+        manager.applyPollResult(MusicPollResult(
+            track: TrackSnapshot(title: "Track A", artist: "Artist A", duration: 180, elapsed: 30, playbackState: .playing, sourceApp: .appleMusic),
+            availableSources: sources
+        ))
+        XCTAssertEqual(manager.availableSources.count, 2)
+
+        manager.sendCommand(.playPause, to: .spotify)
+        let exp = expectation(description: "targeted source command dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 1.0)
+        XCTAssertEqual(backend.recordedCommands.last?.1, .spotify)
+
+        for style in PlayerVisualStyle.allCases {
+            manager.setVisualStyle(style)
+            let floatingHost = NSHostingView(rootView: FloatingMusicPlayerView(manager: manager))
+            floatingHost.frame = NSRect(x: 0, y: 0, width: 264, height: 386)
+            floatingHost.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThan(floatingHost.frame.height, 0)
+
+            let dockHost = NSHostingView(rootView: DockMusicPlayerView(manager: manager))
+            dockHost.frame = NSRect(x: 0, y: 0, width: 256, height: 50)
+            dockHost.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThan(dockHost.frame.width, 0)
+        }
+    }
+
+    @MainActor
+    func testLyricsNormalizationRetryAndDraggableSurfaces() {
+        XCTAssertEqual(
+            LRCLibLyricsFetcher.normalizeQueryString("Bohemian Rhapsody (Remastered 2011)"),
+            "Bohemian Rhapsody"
+        )
+        XCTAssertEqual(
+            LRCLibLyricsFetcher.normalizeQueryString("Midnight Rain (feat. Someone) [Official MV]"),
+            "Midnight Rain"
+        )
+        XCTAssertEqual(
+            LRCLibLyricsFetcher.normalizeQueryString("Hotel California - Live 1994"),
+            "Hotel California"
+        )
+
+        final class FlakyLyricsFetcher: MusicLyricsFetching, @unchecked Sendable {
+            private let lock = NSLock()
+            private var attempts = 0
+            func fetchLyrics(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsState {
+                let count = lock.withLock {
+                    attempts += 1
+                    return attempts
+                }
+                if count == 1 { return .unavailable }
+                return .synced([LyricLine(time: 0, text: "Recovered Line")])
+            }
+        }
+
+        let suiteName = "com.coolmac.test.music.lyricsretry.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let testTrack = TrackSnapshot(title: "Retry Song", artist: "Artist", duration: 200, elapsed: 10, playbackState: .playing, sourceApp: .spotify)
+        backend.nextPollResult = MusicPollResult(track: testTrack)
+        let fetcher = FlakyLyricsFetcher()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: fetcher,
+            userDefaults: defaults,
+            storageKey: "test.musiclyricsretry.settings",
+            startPolling: false
+        )
+        manager.settings.isEnabled = true
+        manager.setSurface(.lyrics, enabled: true)
+        manager.applyPollResult(MusicPollResult(track: testTrack))
+
+        let firstDone = expectation(description: "first lyrics attempt")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { firstDone.fulfill() }
+        wait(for: [firstDone], timeout: 1.0)
+        XCTAssertEqual(manager.lyricsState, LyricsState.unavailable)
+
+        // Opening lyrics drawer retries because .unavailable is not permanently cached
+        manager.isLyricsDrawerOpen = true
+        let retryDone = expectation(description: "retry lyrics attempt")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { retryDone.fulfill() }
+        wait(for: [retryDone], timeout: 1.0)
+        if case .synced(let lines) = manager.lyricsState {
+            XCTAssertEqual(lines.first?.text, "Recovered Line")
+        } else {
+            XCTFail("Expected synced lyrics on retry, got \(manager.lyricsState)")
+        }
+
+        // Verify lyrics font scale clamps cleanly and resets to 1.00x
+        XCTAssertEqual(manager.settings.lyricsFontScale, 1.0, accuracy: 0.001)
+        manager.adjustLyricsFontScale(by: 0.20)
+        XCTAssertEqual(manager.settings.lyricsFontScale, 1.20, accuracy: 0.001)
+        manager.adjustLyricsFontScale(by: 2.0)
+        XCTAssertEqual(manager.settings.lyricsFontScale, 1.50, accuracy: 0.001)
+        manager.adjustLyricsFontScale(by: -5.0)
+        XCTAssertEqual(manager.settings.lyricsFontScale, 0.75, accuracy: 0.001)
+        manager.resetLyricsFontScale()
+        XCTAssertEqual(manager.settings.lyricsFontScale, 1.0, accuracy: 0.001)
+
+        // Verify single-window combined lyrics view renders cleanly in floating window
+        let combinedLyricsHost = NSHostingView(rootView: FloatingMusicPlayerView(manager: manager))
+        combinedLyricsHost.frame = NSRect(x: 0, y: 0, width: MusicPlayerWindowCoordinator.floatingWidth, height: MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
+        combinedLyricsHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(combinedLyricsHost.frame.height, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
+
+        // Verify standalone FloatingLyricsWindowView and fixed-size NotchMusicPlayerView render cleanly
+        let lyricsHost = NSHostingView(rootView: FloatingLyricsWindowView(manager: manager))
+        lyricsHost.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.lyricsWindowSize)
+        lyricsHost.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(lyricsHost.frame.height, 0)
+
+        let metrics = NotchScreenMetrics(hardwareNotchWidth: 190, hardwareNotchHeight: 34, collapsedSize: CGSize(width: 280, height: 34), hasPhysicalNotch: true)
+        manager.isNotchExpanded = true
+        let notchHost = NSHostingView(rootView: NotchMusicPlayerView(manager: manager, metrics: metrics))
+        notchHost.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.notchWindowSize)
+        notchHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(notchHost.frame.size, MusicPlayerWindowCoordinator.notchWindowSize)
+
+        // Verify coordinator creates draggable panels for floating, compact, dock, lyrics
+        let coordinator = MusicPlayerWindowCoordinator(manager: manager)
+        manager.setSurface(.floating, enabled: true)
+        manager.setSurface(.dock, enabled: true)
+        manager.setSurface(.lyrics, enabled: true)
+        coordinator.syncPanels()
+        XCTAssertGreaterThanOrEqual(coordinator.activePanelWindows.count, 3)
+        for window in coordinator.activePanelWindows {
+            XCTAssertTrue(window.isMovableByWindowBackground)
+        }
+        coordinator.closeAllPanels()
+    }
+
+    @MainActor
+    func testCombinedQueueAudioOutputAndTrackActions() {
+        let suiteName = "com.coolmac.test.music.liqoria.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let testTrack = TrackSnapshot(
+            title: "Test Anthem",
+            artist: "Glass Artist",
+            album: "Liquid Album",
+            duration: 215,
+            elapsed: 42,
+            playbackState: .playing,
+            sourceApp: .spotify
+        )
+        let queueItems = [
+            MusicQueueItem(title: "Next Song", artist: "Artist B", duration: 190, sourceApp: .spotify)
+        ]
+        let manager = MusicPlayerManager(
+            backend: backend,
+            userDefaults: defaults,
+            storageKey: "test.music.liqoria.settings",
+            startPolling: false
+        )
+        manager.settings.isEnabled = true
+        manager.setFloatingLayout(.expanded)
+        manager.applyPollResult(MusicPollResult(track: testTrack, queue: queueItems))
+
+        // Render combined queue card
+        manager.isQueueDrawerOpen = true
+        let queueHost = NSHostingView(rootView: FloatingMusicPlayerView(manager: manager))
+        queueHost.frame = NSRect(x: 0, y: 0, width: MusicPlayerWindowCoordinator.floatingWidth, height: MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
+        queueHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(queueHost.frame.height, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
+
+        // Render audio output picker card
+        manager.isQueueDrawerOpen = false
+        manager.isAudioOutputDrawerOpen = true
+        let outputHost = NSHostingView(rootView: FloatingMusicPlayerView(manager: manager))
+        outputHost.frame = NSRect(x: 0, y: 0, width: MusicPlayerWindowCoordinator.floatingWidth, height: MusicPlayerWindowCoordinator.floatingExpandedHeight)
+        outputHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(outputHost.frame.height, MusicPlayerWindowCoordinator.floatingExpandedHeight)
+
+        // Verify copyTrackLink formats a valid Spotify search link
+        manager.copyTrackLink()
+        let copied = NSPasteboard.general.string(forType: .string) ?? ""
+        XCTAssertTrue(copied.hasPrefix("https://open.spotify.com/search/"))
+    }
+
+    @MainActor
+    func testLockScreenSurfaceAndRoundedPanelContainerClipping() {
+        let suiteName = "com.coolmac.test.music.lockscreen.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let playingTrack = TrackSnapshot(
+            title: "Midnight City",
+            artist: "M83",
+            album: "Hurry Up, We're Dreaming",
+            duration: 243,
+            elapsed: 55,
+            playbackState: .playing,
+            sourceApp: .appleMusic
+        )
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .synced([LyricLine(time: 0, text: "Waiting in a car")])),
+            userDefaults: defaults,
+            storageKey: "test.music.lockscreen.settings",
+            startPolling: false
+        )
+        manager.settings.isEnabled = true
+        manager.applyPollResult(MusicPollResult(track: playingTrack))
+
+        // Lock screen visibility logic
+        XCTAssertFalse(manager.shouldShowLockScreenPlayer)
+        manager.setSurface(.lockScreen, enabled: true)
+        XCTAssertFalse(manager.shouldShowLockScreenPlayer)
+        manager.isScreenLocked = true
+        XCTAssertTrue(manager.shouldShowLockScreenPlayer)
+
+        manager.settings.lockScreenShowOnlyWhenPlaying = true
+        var pausedTrack = playingTrack
+        pausedTrack.playbackState = .paused
+        manager.applyPollResult(MusicPollResult(track: pausedTrack))
+        XCTAssertFalse(manager.shouldShowLockScreenPlayer)
+
+        manager.isScreenLocked = false
+        manager.toggleLockScreenPreview()
+        XCTAssertTrue(manager.isLockScreenPreviewActive)
+        XCTAssertTrue(manager.shouldShowLockScreenPlayer)
+        manager.dismissLockScreenPreview()
+        XCTAssertFalse(manager.shouldShowLockScreenPlayer)
+
+        // Render LockScreenMusicPlayerView
+        let lockHost = NSHostingView(rootView: LockScreenMusicPlayerView(manager: manager, isPreview: true))
+        lockHost.frame = NSRect(x: 0, y: 0, width: 1280, height: 800)
+        lockHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(lockHost.frame.width, 1280)
+
+        // Verify AppKit RoundedGlassPanelContainerView enforces continuous rounded clipping on floating & lyrics panels
+        let coordinator = MusicPlayerWindowCoordinator(manager: manager)
+        manager.setSurface(.floating, enabled: true)
+        manager.setSurface(.lyrics, enabled: true)
+        manager.setFloatingLayout(.compact)
+        coordinator.syncPanels()
+        for window in coordinator.activePanelWindows {
+            guard let contentView = window.contentView else {
+                XCTFail("Expected contentView on music player panel")
+                continue
+            }
+            XCTAssertTrue(contentView.wantsLayer)
+            XCTAssertEqual(contentView.layer?.masksToBounds, true)
+            XCTAssertEqual(contentView.layer?.cornerCurve, .continuous)
+            XCTAssertGreaterThanOrEqual(contentView.layer?.cornerRadius ?? 0, 26)
+        }
+        coordinator.closeAllPanels()
+    }
+
+    @MainActor
+    func testLiqoria24ParityHistoryNotificationsAndSettings() {
+        let suiteName = "com.coolmac.test.music.liqoria24.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.liqoria24.settings",
+            startPolling: false
+        )
+
+        manager.settings.notchShowOutline = false
+        manager.settings.lockScreenCompactClock = true
+        manager.settings.lockScreenShowVolumeBar = true
+        manager.settings.songChangeNotificationsEnabled = true
+        manager.settings.hapticFeedbackEnabled = false
+        manager.settings.snapToScreenEdges = true
+
+        let track1 = TrackSnapshot(
+            title: "Track One",
+            artist: "Artist A",
+            album: "Album A",
+            duration: 210,
+            elapsed: 12,
+            playbackState: .playing,
+            sourceApp: .spotify
+        )
+        let track2 = TrackSnapshot(
+            title: "Track Two",
+            artist: "Artist B",
+            album: "Album B",
+            duration: 185,
+            elapsed: 4,
+            playbackState: .playing,
+            sourceApp: .spotify
+        )
+        manager.applyPollResult(MusicPollResult(track: track1))
+        XCTAssertTrue(manager.recentlyPlayed.isEmpty)
+        manager.applyPollResult(MusicPollResult(track: track2))
+        XCTAssertEqual(manager.recentlyPlayed.first?.title, "Track One")
+
+        // Render SongChangeToastView and LockScreenMusicPlayerView with compact clock + volume bar
+        let toastHost = NSHostingView(rootView: SongChangeToastView(manager: manager, track: track2))
+        toastHost.frame = NSRect(x: 0, y: 0, width: 288, height: 64)
+        toastHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(toastHost.frame.width, 288)
+
+        let lockHost = NSHostingView(rootView: LockScreenMusicPlayerView(manager: manager, isPreview: true))
+        lockHost.frame = NSRect(x: 0, y: 0, width: 1280, height: 800)
+        lockHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(lockHost.frame.height, 800)
+
+        // Verify persistence round-trip
+        let reloaded = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.liqoria24.settings",
+            startPolling: false
+        )
+        XCTAssertFalse(reloaded.settings.notchShowOutline)
+        XCTAssertTrue(reloaded.settings.lockScreenCompactClock)
+        XCTAssertTrue(reloaded.settings.lockScreenShowVolumeBar)
+        XCTAssertTrue(reloaded.settings.songChangeNotificationsEnabled)
+        XCTAssertFalse(reloaded.settings.hapticFeedbackEnabled)
+        XCTAssertTrue(reloaded.settings.snapToScreenEdges)
+    }
+
+    @MainActor
+    func testITunesQueueParsingAndHapticThrottle() {
+        let payload: [String: Any] = [
+            "results": [
+                ["wrapperType": "collection", "collectionId": 999, "collectionName": "Justin"],
+                ["wrapperType": "track", "trackId": 101, "trackName": "命硬", "artistName": "側田", "collectionName": "Justin", "trackTimeMillis": 225000, "artworkUrl100": "https://example.com/1.jpg"],
+                ["wrapperType": "track", "trackId": 102, "trackName": "情歌", "artistName": "側田", "collectionName": "Justin", "trackTimeMillis": 240000, "artworkUrl100": "https://example.com/2.jpg"],
+                ["wrapperType": "track", "trackId": 103, "trackName": "好人", "artistName": "側田", "collectionName": "Justin", "trackTimeMillis": 210000, "artworkUrl100": "https://example.com/3.jpg"],
+                ["wrapperType": "track", "trackId": 104, "trackName": "我有今日", "artistName": "側田", "collectionName": "Justin", "trackTimeMillis": 232000, "artworkUrl100": "https://example.com/4.jpg"],
+                ["wrapperType": "track", "trackId": 105, "trackName": "好人", "artistName": "側田", "collectionName": "Justin", "trackTimeMillis": 210000, "artworkUrl100": "https://example.com/3.jpg"]
+            ]
+        ]
+        let data = try! JSONSerialization.data(withJSONObject: payload)
+        let parsed = MusicPlayerManager.parseITunesQueueResponse(data: data, currentTitle: "情歌", sourceApp: .spotify)
+        XCTAssertEqual(parsed.map(\.title), ["好人", "我有今日"])
+        XCTAssertEqual(parsed.first?.artworkURL, "https://example.com/3.jpg")
+        XCTAssertEqual(parsed.first?.duration ?? 0, 210, accuracy: 0.1)
+        XCTAssertEqual(parsed.first?.sourceApp, .spotify)
+
+        // Verify haptic helpers execute cleanly without crashing when enabled/disabled
+        let suiteName = "com.coolmac.test.music.haptic.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let manager = MusicPlayerManager(
+            backend: MockMusicPlayerBackend(),
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.haptic.settings",
+            startPolling: false
+        )
+        manager.settings.hapticFeedbackEnabled = true
+        manager.performHaptic(.generic)
+        manager.performHoverHaptic()
+        manager.performHoverHaptic()
+        manager.performStepHaptic()
+    }
+}

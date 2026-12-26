@@ -424,9 +424,12 @@ public final class LiveAwakeSystemBackend: AwakeSystemBackend, @unchecked Sendab
     }
 
     public func restoreAudioOutput(_ entry: SavedAudioMuteEntry) -> Bool {
-        guard let device = audioDevice(withUID: entry.deviceUID),
-              audioPropertyIsSettable(device, address: Self.audioMuteAddress) else {
-            return false
+        // Disconnected Bluetooth/USB devices (e.g. earbuds) are no longer in CoreAudio and reset on disconnect.
+        guard let device = audioDevice(withUID: entry.deviceUID) else {
+            return true
+        }
+        guard audioPropertyIsSettable(device, address: Self.audioMuteAddress) else {
+            return true
         }
         var muteValue: UInt32 = entry.wasMuted ? 1 : 0
         let size = UInt32(MemoryLayout<UInt32>.size)

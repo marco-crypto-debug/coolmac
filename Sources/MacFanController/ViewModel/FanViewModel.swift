@@ -8,6 +8,8 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
     case keepAwake
     case displays
     case trackpad
+    case music
+    case cinemaSound
     case sensors
     case menuBar
 
@@ -25,6 +27,10 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
             return L("Displays & HiDPI", "顯示器與 HiDPI")
         case .trackpad:
             return L("Trackpad Edges", "觸控板邊緣")
+        case .music:
+            return L("Music Player", "音樂播放器")
+        case .cinemaSound:
+            return L("Cinema Sound", "劇院音效")
         case .sensors:
             return L("Thermal Matrix", "溫度感測器")
         case .menuBar:
@@ -44,6 +50,10 @@ public enum DashboardSection: String, CaseIterable, Identifiable, Sendable {
             return "display.2"
         case .trackpad:
             return "hand.draw.fill"
+        case .music:
+            return "music.note.list"
+        case .cinemaSound:
+            return "hifispeaker.2.fill"
         case .sensors:
             return "thermometer.medium"
         case .menuBar:
@@ -143,6 +153,7 @@ public final class FanViewModel: @unchecked Sendable {
     public let trackpadManager: TrackpadGestureManager
     public let awakeManager: AwakeSessionManager
     public let cinemaSoundManager: CinemaSoundManager
+    public let musicManager: MusicPlayerManager
 
     public init(
         autoStartTelemetry: Bool = true,
@@ -150,7 +161,8 @@ public final class FanViewModel: @unchecked Sendable {
         displayManager: DisplayControlManager? = nil,
         trackpadManager: TrackpadGestureManager? = nil,
         awakeManager: AwakeSessionManager? = nil,
-        cinemaSoundManager: CinemaSoundManager? = nil
+        cinemaSoundManager: CinemaSoundManager? = nil,
+        musicManager: MusicPlayerManager? = nil
     ) {
         self.presetManager = presetManager
         if let dm = displayManager {
@@ -180,6 +192,13 @@ public final class FanViewModel: @unchecked Sendable {
             self.cinemaSoundManager = MainActor.assumeIsolated { CinemaSoundManager.shared }
         } else {
             self.cinemaSoundManager = DispatchQueue.main.sync { CinemaSoundManager.shared }
+        }
+        if let mm = musicManager {
+            self.musicManager = mm
+        } else if Thread.isMainThread {
+            self.musicManager = MainActor.assumeIsolated { MusicPlayerManager.shared }
+        } else {
+            self.musicManager = DispatchQueue.main.sync { MusicPlayerManager.shared }
         }
         self.enablePowerHistoryPersistence = autoStartTelemetry
         checkHardware()
@@ -804,6 +823,7 @@ public final class FanViewModel: @unchecked Sendable {
                 trackpadManager.stop()
                 awakeManager.cleanupOnTermination()
                 cinemaSoundManager.cleanupOnTermination()
+                musicManager.shutdown()
             }
         }
 

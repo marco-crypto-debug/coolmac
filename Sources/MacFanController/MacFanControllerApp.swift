@@ -5,6 +5,7 @@ import AppKit
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     public private(set) var dashboardWindowController: DashboardWindowController?
     public private(set) var statusBarController: StatusBarController?
+    public private(set) var musicWindowCoordinator: MusicPlayerWindowCoordinator?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         ProcessInfo.processInfo.processName = "CoolMac"
@@ -21,18 +22,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusBarController = StatusBarController(viewModel: viewModel) { [weak dashboardController] section in
             dashboardController?.show(section: section)
         }
+        let musicCoordinator = MusicPlayerWindowCoordinator(manager: viewModel.musicManager)
+        self.musicWindowCoordinator = musicCoordinator
+        musicCoordinator.syncPanels()
         PrivilegedSMCWriter.shared.upgradeHelperSilentlyInBackground()
         AutoUpdateService.shared.startAutomaticUpdateScheduler()
         LaunchAtLoginService.shared.refreshOnLaunch()
 
         // Ensure no ghost SwiftUI settings or restoration windows remain onscreen at launch,
-        // without disturbing the active NSStatusItem status bar window or popover.
+        // without disturbing the active NSStatusItem status bar window, popover, or music overlays.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            let musicWindows = Set(self.musicWindowCoordinator?.activePanelWindows.map { ObjectIdentifier($0) } ?? [])
             for win in NSApplication.shared.windows {
                 let typeName = String(describing: type(of: win))
                 guard !typeName.contains("StatusBar"),
                       !typeName.contains("Popover"),
+                      !typeName.contains("MusicPlayerOverlayPanel"),
+                      !musicWindows.contains(ObjectIdentifier(win)),
                       win !== self.dashboardWindowController?.window,
                       win !== self.statusBarController?.statusItemButton?.window else {
                     continue
@@ -58,6 +65,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        musicWindowCoordinator?.closeAllPanels()
         statusBarController?.invalidate()
         FanViewModel.shared.handleTermination()
     }

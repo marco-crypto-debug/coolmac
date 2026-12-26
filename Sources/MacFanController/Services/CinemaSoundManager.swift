@@ -19,6 +19,17 @@ public protocol CinemaAudioTapControlling: AnyObject, Sendable {
     func start(dsp: CinemaAudioDSP, onDeviceChanged: @escaping @Sendable () -> Void) throws -> String
     func stop()
     func currentDefaultOutputDeviceName() -> String
+    func currentDefaultOutputDeviceInfo() -> CinemaAudioOutputDeviceInfo
+}
+
+public extension CinemaAudioTapControlling {
+    func currentDefaultOutputDeviceInfo() -> CinemaAudioOutputDeviceInfo {
+        let name = currentDefaultOutputDeviceName()
+        return CinemaAudioOutputDeviceInfo(
+            name: name,
+            category: CinemaAcousticMath.classifyOutputDevice(name: name, transportType: nil, dataSource: nil)
+        )
+    }
 }
 
 public enum CinemaAudioTapError: LocalizedError, Equatable {
@@ -59,10 +70,12 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
 
     private var tapID: AudioObjectID = kAudioObjectUnknown
     private var aggregateDeviceID: AudioObjectID = kAudioObjectUnknown
+    private var observedOutputDeviceID: AudioObjectID = kAudioObjectUnknown
     private var ioProcID: AudioDeviceIOProcID?
     private var isDeviceListenerInstalled = false
     private var deviceChangeHandler: (@Sendable () -> Void)?
     private var defaultDeviceListenerBlock: AudioObjectPropertyListenerBlock?
+    private var dataSourceListenerBlock: AudioObjectPropertyListenerBlock?
 
     public init() {}
 
@@ -71,10 +84,18 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
     }
 
     public func currentDefaultOutputDeviceName() -> String {
+        currentDefaultOutputDeviceInfo().name
+    }
+
+    public func currentDefaultOutputDeviceInfo() -> CinemaAudioOutputDeviceInfo {
         guard let deviceID = readDefaultOutputDeviceID() else {
-            return L("System Output", "系統輸出")
+            return CinemaAudioOutputDeviceInfo(name: L("System Output", "系統輸出"), category: .builtInSpeakers)
         }
-        return readStringProperty(objectID: deviceID, selector: kAudioObjectPropertyName) ?? L("System Output", "系統輸出")
+        let name = readStringProperty(objectID: deviceID, selector: kAudioObjectPropertyName) ?? L("System Output", "系統輸出")
+        let transport = readUInt32Property(objectID: deviceID, selector: kAudioDevicePropertyTransportType, scope: kAudioObjectPropertyScopeGlobal)
+        let dataSource = readUInt32Property(objectID: deviceID, selector: kAudioDevicePropertyDataSource, scope: kAudioDevicePropertyScopeOutput)
+        let category = CinemaAcousticMath.classifyOutputDevice(name: name, transportType: transport, dataSource: dataSource)
+        return CinemaAudioOutputDeviceInfo(name: name, category: category)
     }
 
     public func start(dsp: CinemaAudioDSP, onDeviceChanged: @escaping @Sendable () -> Void) throws -> String {
@@ -162,11 +183,12 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
         lock.lock()
         self.tapID = createdTapID
         self.aggregateDeviceID = createdAggID
+        self.observedOutputDeviceID = outputDeviceID
         self.ioProcID = validIOProcID
         self.deviceChangeHandler = onDeviceChanged
         lock.unlock()
 
-        installDefaultOutputDeviceListener()
+        installDefaultOutputDeviceListener(outputDeviceID: outputDeviceID)
         return deviceName
     }
 
@@ -178,6 +200,7 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
         let activeProc = ioProcID
         let activeTap = tapID
         aggregateDeviceID = kAudioObjectUnknown
+        observedOutputDeviceID = kAudioObjectUnknown
         ioProcID = nil
         tapID = kAudioObjectUnknown
         deviceChangeHandler = nil
@@ -222,7 +245,7 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
             return
         }
 
-        // Case 2: Interleaved stereo (or multi-channel where first 2 channels are L/R)
+        // Case 2: Interleaved stereo
         let inChannels = Int(inBuffers[0].mNumberChannels)
         let outChannels = Int(outBuffers[0].mNumberChannels)
         if inChannels == 2, outChannels == 2,
@@ -246,13 +269,13 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
         }
     }
 
-    private func installDefaultOutputDeviceListener() {
+    private func installDefaultOutputDeviceListener(outputDeviceID: AudioObjectID) {
         lock.lock()
         if isDeviceListenerInstalled {
             lock.unlock()
             return
         }
-        var address = AudioObjectPropertyAddress(
+        var defaultAddr = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
@@ -266,7 +289,7 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
         }
         let status = AudioObjectAddPropertyListenerBlock(
             AudioObjectID(kAudioObjectSystemObject),
-            &address,
+            &defaultAddr,
             callbackQueue,
             block
         )
@@ -274,30 +297,61 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
             defaultDeviceListenerBlock = block
             isDeviceListenerInstalled = true
         }
+
+        // Also observe output data source so 3.5mm headphone jack plug/unplug triggers XTC auto-bypass
+        if outputDeviceID != kAudioObjectUnknown {
+            var dsAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDataSource,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            let dsBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                guard let self else { return }
+                self.lock.lock()
+                let handler = self.deviceChangeHandler
+                self.lock.unlock()
+                handler?()
+            }
+            if AudioObjectAddPropertyListenerBlock(outputDeviceID, &dsAddr, callbackQueue, dsBlock) == noErr {
+                dataSourceListenerBlock = dsBlock
+            }
+        }
         lock.unlock()
     }
 
     private func removeDefaultOutputDeviceListener() {
         lock.lock()
-        guard isDeviceListenerInstalled, let block = defaultDeviceListenerBlock else {
-            lock.unlock()
-            return
-        }
+        let hadDefault = isDeviceListenerInstalled
+        let defaultBlock = defaultDeviceListenerBlock
+        let dsBlock = dataSourceListenerBlock
+        let observedID = observedOutputDeviceID
         isDeviceListenerInstalled = false
         defaultDeviceListenerBlock = nil
+        dataSourceListenerBlock = nil
         lock.unlock()
 
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        AudioObjectRemovePropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address,
-            callbackQueue,
-            block
-        )
+        if hadDefault, let defaultBlock {
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            AudioObjectRemovePropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject),
+                &address,
+                callbackQueue,
+                defaultBlock
+            )
+        }
+
+        if observedID != kAudioObjectUnknown, let dsBlock {
+            var dsAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDataSource,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            AudioObjectRemovePropertyListenerBlock(observedID, &dsAddr, callbackQueue, dsBlock)
+        }
     }
 
     private func readDefaultOutputDeviceID() -> AudioObjectID? {
@@ -354,6 +408,24 @@ public final class CoreAudioCinemaTapEngine: CinemaAudioTapControlling, @uncheck
         return value as String
     }
 
+    private func readUInt32Property(
+        objectID: AudioObjectID,
+        selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope
+    ) -> UInt32? {
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: scope,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectHasProperty(objectID, &address) else { return nil }
+        let status = AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, &value)
+        guard status == noErr else { return nil }
+        return value
+    }
+
     private func readNominalSampleRate(deviceID: AudioObjectID) -> Double? {
         var rate: Float64 = 0
         var size = UInt32(MemoryLayout<Float64>.size)
@@ -374,15 +446,55 @@ public final class CinemaSoundManager {
     public static let shared = CinemaSoundManager(restoreSavedState: false)
     private static let enabledKey = "com.coolmac.cinemaModeEnabled.v1"
     private static let intensityKey = "com.coolmac.cinemaModeIntensity.v1"
+    private static let modeKey = "com.coolmac.cinemaModePreset.v1"
+    private static let speakerProfileKey = "com.coolmac.cinemaSpeakerProfile.v1"
+    private static let listeningDistanceKey = "com.coolmac.cinemaListeningDistanceCm.v1"
+    private static let autoBypassHeadphonesKey = "com.coolmac.cinemaAutoBypassHeadphones.v1"
 
     public private(set) var isEnabled: Bool = false
     public private(set) var intensity: Double = 1.0
+    public private(set) var mode: CinemaSoundMode = .cinema
+    public private(set) var speakerProfile: MacBookSpeakerProfile = .mbp14
+    public private(set) var listeningDistanceCm: Double = CinemaAcousticMath.defaultListeningDistanceCm
+    public private(set) var autoBypassXTCOnHeadphones: Bool = true
+    public private(set) var outputCategory: AudioOutputCategory = .builtInSpeakers
+    public private(set) var calibrationTone: CinemaCalibrationTone = .off
     public private(set) var phase: CinemaSoundPhase = .off
     public private(set) var activeDeviceName: String = ""
     public private(set) var lastErrorMessage: String? = nil
 
     public var intensityPercent: Int {
         Int((intensity * 100.0).rounded())
+    }
+
+    public var isXTCAutoBypassed: Bool {
+        autoBypassXTCOnHeadphones && !outputCategory.supportsSpeakerXTC
+    }
+
+    public var isXTCActive: Bool {
+        isEnabled && !isXTCAutoBypassed
+    }
+
+    public var computedXTCDelayMicroseconds: Int {
+        let seconds = CinemaAcousticMath.raceDelaySeconds(
+            profile: speakerProfile,
+            listeningDistanceCm: listeningDistanceCm
+        )
+        return Int((seconds * 1_000_000.0).rounded())
+    }
+
+    public var statusSummaryLabel: String {
+        if let lastErrorMessage {
+            return lastErrorMessage
+        }
+        if isEnabled {
+            let device = activeDeviceName.isEmpty ? L("System Output", "系統輸出") : activeDeviceName
+            if isXTCAutoBypassed {
+                return L("Headphone Safe (XTC Off) · \(device)", "耳機安全模式（已關 XTC）· \(device)")
+            }
+            return L("\(mode.compactTitle) · RACE \(computedXTCDelayMicroseconds)µs · \(device)", "\(mode.compactTitle) · RACE \(computedXTCDelayMicroseconds)µs · \(device)")
+        }
+        return L("RACE crosstalk cancellation & spatial audio", "RACE 串音消除與空間環繞音效")
     }
 
     private final class LifecycleTokens: @unchecked Sendable {
@@ -406,7 +518,10 @@ public final class CinemaSoundManager {
         self.engine = engine
         self.dsp = dsp
         self.defaults = userDefaults
-        self.activeDeviceName = engine.currentDefaultOutputDeviceName()
+
+        let deviceInfo = engine.currentDefaultOutputDeviceInfo()
+        self.activeDeviceName = deviceInfo.name
+        self.outputCategory = deviceInfo.category
 
         if let stored = defaults.object(forKey: Self.intensityKey) as? NSNumber,
            stored.doubleValue.isFinite {
@@ -414,8 +529,36 @@ public final class CinemaSoundManager {
         } else {
             self.intensity = 1.0
         }
-        self.dsp.intensity = Float(self.intensity)
 
+        if let rawMode = defaults.string(forKey: Self.modeKey),
+           let parsedMode = CinemaSoundMode(rawValue: rawMode) {
+            self.mode = parsedMode
+        } else {
+            self.mode = .cinema
+        }
+
+        if let rawProfile = defaults.string(forKey: Self.speakerProfileKey),
+           let parsedProfile = MacBookSpeakerProfile(rawValue: rawProfile) {
+            self.speakerProfile = parsedProfile
+        } else {
+            let screenWidth = Double(NSScreen.main?.frame.width ?? 1512)
+            self.speakerProfile = CinemaAcousticMath.defaultSpeakerProfile(screenWidthPoints: screenWidth)
+        }
+
+        if let storedDist = defaults.object(forKey: Self.listeningDistanceKey) as? NSNumber,
+           storedDist.doubleValue.isFinite {
+            self.listeningDistanceCm = CinemaAcousticMath.clampDistanceCm(storedDist.doubleValue)
+        } else {
+            self.listeningDistanceCm = CinemaAcousticMath.defaultListeningDistanceCm
+        }
+
+        if defaults.object(forKey: Self.autoBypassHeadphonesKey) != nil {
+            self.autoBypassXTCOnHeadphones = defaults.bool(forKey: Self.autoBypassHeadphonesKey)
+        } else {
+            self.autoBypassXTCOnHeadphones = true
+        }
+
+        syncDSPParameters()
         setupSleepWakeObservers()
 
         if restoreSavedState, defaults.bool(forKey: Self.enabledKey) {
@@ -451,19 +594,67 @@ public final class CinemaSoundManager {
         defaults.set(clamped, forKey: Self.intensityKey)
     }
 
+    public func setMode(_ newMode: CinemaSoundMode) {
+        mode = newMode
+        dsp.mode = newMode
+        defaults.set(newMode.rawValue, forKey: Self.modeKey)
+    }
+
+    public func setSpeakerProfile(_ newProfile: MacBookSpeakerProfile) {
+        speakerProfile = newProfile
+        defaults.set(newProfile.rawValue, forKey: Self.speakerProfileKey)
+        syncRACEGeometryToDSP()
+    }
+
+    public func setListeningDistanceCm(_ newDistanceCm: Double) {
+        guard newDistanceCm.isFinite else { return }
+        let clamped = CinemaAcousticMath.clampDistanceCm(newDistanceCm)
+        listeningDistanceCm = clamped
+        defaults.set(clamped, forKey: Self.listeningDistanceKey)
+        syncRACEGeometryToDSP()
+    }
+
+    public func setAutoBypassXTCOnHeadphones(_ enabled: Bool) {
+        autoBypassXTCOnHeadphones = enabled
+        defaults.set(enabled, forKey: Self.autoBypassHeadphonesKey)
+        dsp.xtcEnabled = !isXTCAutoBypassed
+    }
+
+    public func setCalibrationTone(_ tone: CinemaCalibrationTone) {
+        if tone != .off && !isEnabled {
+            setEnabled(true)
+            guard isEnabled else {
+                calibrationTone = .off
+                dsp.calibrationTone = .off
+                return
+            }
+        }
+        calibrationTone = tone
+        dsp.calibrationTone = tone
+    }
+
+    public func stopCalibrationTone() {
+        calibrationTone = .off
+        dsp.calibrationTone = .off
+    }
+
     public func setEnabled(_ enabled: Bool) {
         tokens.deviceSwitchWorkItem?.cancel()
         tokens.deviceSwitchWorkItem = nil
 
         if !enabled {
+            stopCalibrationTone()
             engine.stop()
             isEnabled = false
             phase = .off
             lastErrorMessage = nil
             defaults.set(false, forKey: Self.enabledKey)
-            activeDeviceName = engine.currentDefaultOutputDeviceName()
+            refreshOutputDeviceInfo()
             return
         }
+
+        refreshOutputDeviceInfo()
+        syncDSPParameters()
 
         do {
             let deviceName = try engine.start(dsp: dsp) { [weak self] in
@@ -471,12 +662,16 @@ public final class CinemaSoundManager {
                     self?.scheduleDeviceSwitchRestart()
                 }
             }
+            let latestInfo = engine.currentDefaultOutputDeviceInfo()
             isEnabled = true
             activeDeviceName = deviceName
+            outputCategory = latestInfo.category
+            dsp.xtcEnabled = !isXTCAutoBypassed
             phase = .active(deviceName: deviceName)
             lastErrorMessage = nil
             defaults.set(true, forKey: Self.enabledKey)
         } catch {
+            stopCalibrationTone()
             engine.stop()
             isEnabled = false
             let message = error.localizedDescription
@@ -487,9 +682,32 @@ public final class CinemaSoundManager {
     }
 
     public func cleanupOnTermination() {
+        stopCalibrationTone()
         tokens.deviceSwitchWorkItem?.cancel()
         tokens.deviceSwitchWorkItem = nil
         engine.stop()
+    }
+
+    private func refreshOutputDeviceInfo() {
+        let info = engine.currentDefaultOutputDeviceInfo()
+        activeDeviceName = info.name
+        outputCategory = info.category
+        dsp.xtcEnabled = !isXTCAutoBypassed
+    }
+
+    private func syncDSPParameters() {
+        dsp.intensity = Float(intensity)
+        dsp.mode = mode
+        dsp.xtcEnabled = !isXTCAutoBypassed
+        dsp.calibrationTone = calibrationTone
+        syncRACEGeometryToDSP()
+    }
+
+    private func syncRACEGeometryToDSP() {
+        dsp.xtcDelaySeconds = CinemaAcousticMath.raceDelaySeconds(
+            profile: speakerProfile,
+            listeningDistanceCm: listeningDistanceCm
+        )
     }
 
     private func scheduleDeviceSwitchRestart() {
@@ -513,6 +731,7 @@ public final class CinemaSoundManager {
                 guard let self else { return }
                 self.wasEnabledBeforeSleep = self.isEnabled
                 if self.isEnabled {
+                    self.stopCalibrationTone()
                     self.engine.stop()
                 }
             }

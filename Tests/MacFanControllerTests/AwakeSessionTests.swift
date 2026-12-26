@@ -629,4 +629,14 @@ final class AwakeSessionTests: XCTestCase {
         XCTAssertEqual(manager.lastEndReason, .timerExpired)
         XCTAssertEqual(backend.setClosedLidCalls, [true, false])
     }
+
+    func testLiveBackendRestoreAudioOutputTreatsDisconnectedDeviceAsResolved() {
+        let backend = LiveAwakeSystemBackend()
+        let ghostDevice = SavedAudioMuteEntry(
+            deviceUID: "nonexistent-bluetooth-earbuds-uid-\(UUID().uuidString)",
+            name: "Redmi Buds 5 Pro",
+            wasMuted: false
+        )
+        XCTAssertTrue(backend.restoreAudioOutput(ghostDevice))
+    }
 }

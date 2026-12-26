@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import Foundation
 import SwiftUI
 import XCTest
@@ -8,6 +9,7 @@ private final class MockCinemaTapEngine: CinemaAudioTapControlling, @unchecked S
     var startCount = 0
     var stopCount = 0
     var deviceName = "MacBook Pro Speakers"
+    var deviceCategory: AudioOutputCategory = .builtInSpeakers
     var errorToThrow: Error?
     var lastDeviceChangeHandler: (@Sendable () -> Void)?
 
@@ -27,6 +29,10 @@ private final class MockCinemaTapEngine: CinemaAudioTapControlling, @unchecked S
 
     func currentDefaultOutputDeviceName() -> String {
         deviceName
+    }
+
+    func currentDefaultOutputDeviceInfo() -> CinemaAudioOutputDeviceInfo {
+        CinemaAudioOutputDeviceInfo(name: deviceName, category: deviceCategory)
     }
 }
 
@@ -476,5 +482,334 @@ final class CinemaSoundTests: XCTestCase {
             XCTAssertGreaterThan(hosting.fittingSize.width, 0)
             XCTAssertGreaterThan(hosting.fittingSize.height, 0)
         }
+    }
+
+    func testRACEDelayGeometryAndDeviceClassification() {
+        let d14Near = CinemaAcousticMath.raceDelaySeconds(profile: .mbp14, listeningDistanceCm: 45)
+        let d14Mid = CinemaAcousticMath.raceDelaySeconds(profile: .mbp14, listeningDistanceCm: 55)
+        let d14Far = CinemaAcousticMath.raceDelaySeconds(profile: .mbp14, listeningDistanceCm: 80)
+        let d16Mid = CinemaAcousticMath.raceDelaySeconds(profile: .mbp16, listeningDistanceCm: 55)
+
+        XCTAssertGreaterThan(d14Mid, 0.000130)
+        XCTAssertLessThan(d14Mid, 0.000210)
+        XCTAssertGreaterThan(d16Mid, d14Mid, "16-inch wider speaker spacing should yield longer RACE delay")
+        XCTAssertGreaterThan(d14Near, d14Mid, "Closer listening position increases interaural path difference")
+        XCTAssertGreaterThan(d14Mid, d14Far, "Farther listening position narrows speaker angle and delay")
+
+        // CoreAudio device classifier
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "MacBook Pro Speakers", transportType: kAudioDeviceTransportTypeBuiltIn, dataSource: 0x6973706B),
+            .builtInSpeakers
+        )
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "External Headphones", transportType: kAudioDeviceTransportTypeBuiltIn, dataSource: 0x6864706E),
+            .headphones
+        )
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "Marco's AirPods Pro", transportType: kAudioDeviceTransportTypeBluetooth, dataSource: nil),
+            .headphones
+        )
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "HomePod mini", transportType: kAudioDeviceTransportTypeBluetooth, dataSource: nil),
+            .externalSpeakers
+        )
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "Studio Display Speakers", transportType: kAudioDeviceTransportTypeUSB, dataSource: nil),
+            .externalSpeakers
+        )
+    }
+
+    func testRACERecursionStabilityHeadphoneBypassAndDelaySweep() {
+        let sr = 48_000.0
+        let frames = 4096
+        let tail = 2048..<frames
+        var inL = [Float](repeating: 0, count: frames)
+        let inR = [Float](repeating: 0, count: frames)
+        for i in 0..<frames {
+            inL[i] = sinf(Float(2.0 * Double.pi * 1000.0 * Double(i) / sr)) * 0.35
+        }
+
+        func run(xtc: Bool) -> ([Float], [Float]) {
+            let dsp = CinemaAudioDSP(sampleRate: sr)
+            dsp.mode = .naturalWide
+            dsp.xtcEnabled = xtc
+            dsp.xtcDelaySeconds = 0.000165
+            dsp.reset(sampleRate: sr)
+            var outL = [Float](repeating: 0, count: frames)
+            var outR = [Float](repeating: 0, count: frames)
+            inL.withUnsafeBufferPointer { lIn in
+                inR.withUnsafeBufferPointer { rIn in
+                    outL.withUnsafeMutableBufferPointer { lOut in
+                        outR.withUnsafeMutableBufferPointer { rOut in
+                            dsp.processPlanar(inLeft: lIn.baseAddress!, inRight: rIn.baseAddress!, outLeft: lOut.baseAddress!, outRight: rOut.baseAddress!, frameCount: frames)
+                        }
+                    }
+                }
+            }
+            return (outL, outR)
+        }
+
+        let (xtcL, xtcR) = run(xtc: true)
+        let (_, noXtcR) = run(xtc: false)
+
+        let xtcRightRMS = sqrt(tail.reduce(0.0) { $0 + Double(xtcR[$1] * xtcR[$1]) } / Double(tail.count))
+        let noXtcRightRMS = sqrt(tail.reduce(0.0) { $0 + Double(noXtcR[$1] * noXtcR[$1]) } / Double(tail.count))
+        let xtcDeltaRMS = sqrt(tail.reduce(0.0) { acc, i in
+            let d = Double(xtcR[i] - noXtcR[i])
+            return acc + d * d
+        } / Double(tail.count))
+        XCTAssertGreaterThan(xtcRightRMS, noXtcRightRMS * 1.2, "Active RACE XTC should inject delayed inverse cross-feed into opposite channel")
+        XCTAssertGreaterThan(xtcDeltaRMS, 0.08, "Toggling RACE XTC for headphone bypass should substantially change opposite-channel cross-feed")
+
+        for s in xtcL + xtcR {
+            XCTAssertTrue(s.isFinite)
+            XCTAssertLessThanOrEqual(abs(s), 0.95)
+        }
+
+        // Sweeping XTC delay live must remain click-free
+        let sweepDSP = CinemaAudioDSP(sampleRate: sr)
+        sweepDSP.mode = .naturalWide
+        sweepDSP.reset(sampleRate: sr)
+        var sweepOutL = [Float](repeating: 0, count: frames)
+        var sweepOutR = [Float](repeating: 0, count: frames)
+        let chunk = 512
+        inL.withUnsafeBufferPointer { lIn in
+            inR.withUnsafeBufferPointer { rIn in
+                sweepOutL.withUnsafeMutableBufferPointer { lOut in
+                    sweepOutR.withUnsafeMutableBufferPointer { rOut in
+                        for step in 0..<(frames / chunk) {
+                            sweepDSP.xtcDelaySeconds = 0.000120 + Double(step) * 0.000015
+                            let off = step * chunk
+                            sweepDSP.processPlanar(inLeft: lIn.baseAddress! + off, inRight: rIn.baseAddress! + off, outLeft: lOut.baseAddress! + off, outRight: rOut.baseAddress! + off, frameCount: chunk)
+                        }
+                    }
+                }
+            }
+        }
+        var maxDelta: Float = 0
+        for i in 1..<frames {
+            maxDelta = max(maxDelta, abs(sweepOutL[i] - sweepOutL[i - 1]), abs(sweepOutR[i] - sweepOutR[i - 1]))
+        }
+        XCTAssertLessThan(maxDelta, 0.12, "Fractional-delay RACE sweep should remain smooth without click artifacts")
+    }
+
+    func testModesHaveDistinctProfilesAndCalibrationTonesAreBounded() {
+        let sr = 48_000.0
+        let frames = 4096
+        let tail = 2048..<frames
+        var bass = [Float](repeating: 0, count: frames)
+        for i in 0..<frames {
+            bass[i] = sinf(Float(2.0 * Double.pi * 70.0 * Double(i) / sr)) * 0.25
+        }
+
+        func measureBass(mode: CinemaSoundMode) -> Double {
+            let dsp = CinemaAudioDSP(sampleRate: sr)
+            dsp.mode = mode
+            dsp.reset(sampleRate: sr)
+            var outL = [Float](repeating: 0, count: frames)
+            var outR = [Float](repeating: 0, count: frames)
+            bass.withUnsafeBufferPointer { bIn in
+                outL.withUnsafeMutableBufferPointer { lOut in
+                    outR.withUnsafeMutableBufferPointer { rOut in
+                        dsp.processPlanar(inLeft: bIn.baseAddress!, inRight: bIn.baseAddress!, outLeft: lOut.baseAddress!, outRight: rOut.baseAddress!, frameCount: frames)
+                    }
+                }
+            }
+            return sqrt(tail.reduce(0.0) { $0 + Double(outL[$1] * outL[$1]) } / Double(tail.count))
+        }
+
+        let cinemaBass = measureBass(mode: .cinema)
+        let wideBass = measureBass(mode: .naturalWide)
+        let vocalBass = measureBass(mode: .vocal)
+        XCTAssertGreaterThan(cinemaBass, wideBass * 1.25, "Cinema mode should deliver stronger sub-bass than Natural Wide")
+        XCTAssertGreaterThan(cinemaBass, vocalBass * 1.35, "Cinema mode should deliver stronger sub-bass than Vocal")
+
+        // Calibration tones generate safe bounded noise from silent input
+        let zeros = [Float](repeating: 0, count: frames)
+        for tone in [CinemaCalibrationTone.pinkNoise, .centerCheck] {
+            let dsp = CinemaAudioDSP(sampleRate: sr)
+            dsp.calibrationTone = tone
+            dsp.reset(sampleRate: sr)
+            var outL = [Float](repeating: 0, count: frames)
+            var outR = [Float](repeating: 0, count: frames)
+            zeros.withUnsafeBufferPointer { zIn in
+                outL.withUnsafeMutableBufferPointer { lOut in
+                    outR.withUnsafeMutableBufferPointer { rOut in
+                        dsp.processPlanar(inLeft: zIn.baseAddress!, inRight: zIn.baseAddress!, outLeft: lOut.baseAddress!, outRight: rOut.baseAddress!, frameCount: frames)
+                    }
+                }
+            }
+            let rms = sqrt(tail.reduce(0.0) { $0 + Double(outL[$1] * outL[$1]) } / Double(tail.count))
+            XCTAssertGreaterThan(rms, 0.003, "Calibration tone \(tone.rawValue) should emit audible test noise")
+            XCTAssertLessThan(rms, 0.35, "Calibration tone \(tone.rawValue) must stay at a safe listening level")
+            for s in outL + outR {
+                XCTAssertTrue(s.isFinite)
+                XCTAssertLessThanOrEqual(abs(s), 0.95)
+            }
+        }
+    }
+
+    @MainActor
+    func testManagerModesGeometryPersistenceAndHeadphoneAutoBypass() {
+        let suiteName = "com.coolmac.tests.cinema.race.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let engine = MockCinemaTapEngine()
+        let dsp = CinemaAudioDSP(sampleRate: 48_000.0)
+        let manager = CinemaSoundManager(engine: engine, dsp: dsp, userDefaults: defaults, restoreSavedState: false)
+
+        manager.setEnabled(true)
+        XCTAssertEqual(engine.startCount, 1)
+        XCTAssertTrue(manager.isXTCActive)
+        XCTAssertFalse(manager.isXTCAutoBypassed)
+        XCTAssertTrue(dsp.xtcEnabled)
+
+        // Live mode & geometry updates do not restart CoreAudio tap
+        manager.setMode(.naturalWide)
+        manager.setSpeakerProfile(.mbp16)
+        manager.setListeningDistanceCm(65)
+        XCTAssertEqual(engine.startCount, 1)
+        XCTAssertEqual(dsp.mode, .naturalWide)
+        XCTAssertEqual(dsp.xtcDelaySeconds, CinemaAcousticMath.raceDelaySeconds(profile: .mbp16, listeningDistanceCm: 65), accuracy: 1e-9)
+
+        // Headphone auto-bypass turns off XTC cleanly
+        engine.deviceName = "AirPods Pro"
+        engine.deviceCategory = .headphones
+        manager.setEnabled(true)
+        XCTAssertTrue(manager.isXTCAutoBypassed)
+        XCTAssertFalse(manager.isXTCActive)
+        XCTAssertFalse(dsp.xtcEnabled)
+
+        // Disabling auto-bypass forces XTC back on
+        manager.setAutoBypassXTCOnHeadphones(false)
+        XCTAssertFalse(manager.isXTCAutoBypassed)
+        XCTAssertTrue(dsp.xtcEnabled)
+        manager.setAutoBypassXTCOnHeadphones(true)
+        XCTAssertFalse(dsp.xtcEnabled)
+
+        // Calibration tone stops automatically when Cinema Mode turns off
+        manager.setCalibrationTone(.pinkNoise)
+        XCTAssertEqual(manager.calibrationTone, .pinkNoise)
+        XCTAssertEqual(dsp.calibrationTone, .pinkNoise)
+        manager.setEnabled(false)
+        XCTAssertEqual(manager.calibrationTone, .off)
+        XCTAssertEqual(dsp.calibrationTone, .off)
+
+        // Persistence check
+        let restoredDSP = CinemaAudioDSP(sampleRate: 48_000.0)
+        let restored = CinemaSoundManager(engine: MockCinemaTapEngine(), dsp: restoredDSP, userDefaults: defaults, restoreSavedState: false)
+        XCTAssertEqual(restored.mode, .naturalWide)
+        XCTAssertEqual(restored.speakerProfile, .mbp16)
+        XCTAssertEqual(restored.listeningDistanceCm, 65, accuracy: 1e-6)
+        XCTAssertEqual(restoredDSP.mode, .naturalWide)
+    }
+
+    @MainActor
+    func testCinemaSoundDashboardViewRendersInLightAndDarkModes() {
+        let suiteName = "com.coolmac.tests.cinema.dash.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let engine = MockCinemaTapEngine()
+        let manager = CinemaSoundManager(engine: engine, dsp: CinemaAudioDSP(), userDefaults: defaults, restoreSavedState: false)
+        manager.setEnabled(true)
+        manager.setMode(.naturalWide)
+
+        for dark in [false, true] {
+            let view = CinemaSoundDashboardView(manager: manager)
+                .preferredColorScheme(dark ? .dark : .light)
+            let hosting = NSHostingView(rootView: view)
+            hosting.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            hosting.frame = NSRect(x: 0, y: 0, width: 720, height: 760)
+            hosting.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThan(hosting.fittingSize.width, 0)
+            XCTAssertGreaterThan(hosting.fittingSize.height, 0)
+        }
+    }
+
+    func testAllThreeModesShareUnifiedMaximumSpatialStage() {
+        XCTAssertEqual(CinemaSoundMode.allCases, [.naturalWide, .cinema, .vocal])
+
+        let sr = 48_000.0
+        let frames = 4096
+        let tail = 2048..<frames
+
+        func measureSideAndBass(mode: CinemaSoundMode, intensity: Float) -> (sideGain: Double, bassRMS: Double) {
+            // 1 kHz stereo side signal (L = +x, R = -x)
+            let dspSide = CinemaAudioDSP(sampleRate: sr)
+            dspSide.mode = mode
+            dspSide.intensity = intensity
+            dspSide.xtcEnabled = true
+            dspSide.reset(sampleRate: sr)
+            var inL = [Float](repeating: 0, count: frames)
+            var inR = [Float](repeating: 0, count: frames)
+            for i in 0..<frames {
+                let s = sinf(Float(2.0 * Double.pi * 1000.0 * Double(i) / sr)) * 0.2
+                inL[i] = s
+                inR[i] = -s
+            }
+            var outL = [Float](repeating: 0, count: frames)
+            var outR = [Float](repeating: 0, count: frames)
+            inL.withUnsafeBufferPointer { lIn in
+                inR.withUnsafeBufferPointer { rIn in
+                    outL.withUnsafeMutableBufferPointer { lOut in
+                        outR.withUnsafeMutableBufferPointer { rOut in
+                            dspSide.processPlanar(inLeft: lIn.baseAddress!, inRight: rIn.baseAddress!, outLeft: lOut.baseAddress!, outRight: rOut.baseAddress!, frameCount: frames)
+                        }
+                    }
+                }
+            }
+            for s in outL + outR {
+                XCTAssertTrue(s.isFinite)
+                XCTAssertLessThanOrEqual(abs(s), 0.95)
+            }
+            let inSideRMS = sqrt(tail.reduce(0.0) { acc, i in
+                let d = Double(inL[i] - inR[i]) * 0.5
+                return acc + d * d
+            } / Double(tail.count))
+            let outSideRMS = sqrt(tail.reduce(0.0) { acc, i in
+                let d = Double(outL[i] - outR[i]) * 0.5
+                return acc + d * d
+            } / Double(tail.count))
+
+            // 70 Hz centered sub-bass
+            let dspBass = CinemaAudioDSP(sampleRate: sr)
+            dspBass.mode = mode
+            dspBass.intensity = intensity
+            dspBass.xtcEnabled = true
+            dspBass.reset(sampleRate: sr)
+            var bIn = [Float](repeating: 0, count: frames)
+            for i in 0..<frames {
+                bIn[i] = sinf(Float(2.0 * Double.pi * 70.0 * Double(i) / sr)) * 0.2
+            }
+            var bOutL = [Float](repeating: 0, count: frames)
+            var bOutR = [Float](repeating: 0, count: frames)
+            bIn.withUnsafeBufferPointer { sIn in
+                bOutL.withUnsafeMutableBufferPointer { lOut in
+                    bOutR.withUnsafeMutableBufferPointer { rOut in
+                        dspBass.processPlanar(inLeft: sIn.baseAddress!, inRight: sIn.baseAddress!, outLeft: lOut.baseAddress!, outRight: rOut.baseAddress!, frameCount: frames)
+                    }
+                }
+            }
+            let bassRMS = sqrt(tail.reduce(0.0) { $0 + Double(bOutL[$1] * bOutL[$1]) } / Double(tail.count))
+            return (outSideRMS / inSideRMS, bassRMS)
+        }
+
+        let nat100 = measureSideAndBass(mode: .naturalWide, intensity: 1.0)
+        let cin100 = measureSideAndBass(mode: .cinema, intensity: 1.0)
+        let voc100 = measureSideAndBass(mode: .vocal, intensity: 1.0)
+        let nat0 = measureSideAndBass(mode: .naturalWide, intensity: 0.0)
+
+        // All three modes deliver strong unified spatial widening at 100%
+        XCTAssertGreaterThan(nat100.sideGain, 1.8, "Natural mode should deliver strong 3D spatial widening")
+        XCTAssertGreaterThan(cin100.sideGain, 1.8, "Cinema mode should deliver strong 3D spatial widening")
+        XCTAssertGreaterThan(voc100.sideGain, 1.8, "Vocal mode should deliver strong 3D spatial widening")
+        // Intensity bar scales spatial depth cleanly from transparent dry at 0% to maximum at 100%
+        XCTAssertEqual(nat0.sideGain, 1.0, accuracy: 0.05)
+        XCTAssertGreaterThan(nat100.sideGain, nat0.sideGain * 1.8)
+        // Distinct tonal EQ preserved across modes
+        XCTAssertGreaterThan(cin100.bassRMS, nat100.bassRMS * 1.15, "Cinema should retain stronger sub-bass than Natural")
+        XCTAssertGreaterThan(cin100.bassRMS, voc100.bassRMS * 1.25, "Cinema should retain stronger sub-bass than Vocal")
     }
 }

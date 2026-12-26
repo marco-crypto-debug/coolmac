@@ -104,6 +104,8 @@ public struct DashboardView: View {
         case .keepAwake: return .cyan
         case .displays: return .purple
         case .trackpad: return .teal
+        case .music: return .pink
+        case .cinemaSound: return .purple
         case .sensors: return .orange
         case .menuBar: return .indigo
         }
@@ -160,6 +162,17 @@ public struct DashboardView: View {
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.teal)
                         .fixedSize()
+                } else if section == .music && viewModel.musicManager.settings.isEnabled {
+                    if viewModel.musicManager.track.playbackState == .playing {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.pink)
+                    } else {
+                        Text(L("On", "開啟"))
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.pink)
+                            .fixedSize()
+                    }
                 } else if section == .sensors && !viewModel.sensors.isEmpty {
                     Text("\(viewModel.sensors.count)")
                         .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -289,6 +302,10 @@ public struct DashboardView: View {
             DisplaysDetailView(viewModel: viewModel, displayManager: viewModel.displayManager)
         case .trackpad:
             TrackpadDashboardView(viewModel: viewModel, trackpadManager: viewModel.trackpadManager)
+        case .music:
+            MusicPlayerDashboardView(viewModel: viewModel, musicManager: viewModel.musicManager)
+        case .cinemaSound:
+            CinemaSoundDashboardView(manager: viewModel.cinemaSoundManager)
         case .sensors:
             sensorsDetailPage
         case .menuBar:
