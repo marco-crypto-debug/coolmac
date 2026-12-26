@@ -145,19 +145,23 @@ final class MusicPlayerTests: XCTestCase {
             soundGlowIntensity: 2.5,
             waveformEnabled: true,
             syncedLyricsEnabled: true,
-            compactSize: 999,
             notchOnExternalDisplays: false,
             autoHideWhenStopped: true
         )
         XCTAssertEqual(settings.soundGlowIntensity, 1.0, accuracy: 0.001)
-        XCTAssertEqual(settings.compactSize, 260, accuracy: 0.001)
         XCTAssertTrue(settings.isSurfaceEnabled(.floating))
-        XCTAssertFalse(settings.isSurfaceEnabled(.compact))
+        XCTAssertFalse(settings.isSurfaceEnabled(.lockScreen))
+        XCTAssertEqual(MusicPlayerSurface.allCases.count, 5)
 
-        settings.setSurface(.compact, enabled: true)
+        settings.setSurface(.lockScreen, enabled: true)
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(MusicPlayerSettings.self, from: data)
         XCTAssertEqual(decoded, settings)
+
+        // Legacy settings containing removed compact/lyrics surfaces decode cleanly
+        let legacyWithRemoved = #"{"isEnabled":true,"enabledSurfaces":["floating","compact","lyrics","dock"]}"#
+        let migrated = try JSONDecoder().decode(MusicPlayerSettings.self, from: Data(legacyWithRemoved.utf8))
+        XCTAssertEqual(migrated.enabledSurfaces, [.floating, .dock])
 
         let partial = try JSONDecoder().decode(MusicPlayerSettings.self, from: Data("{}".utf8))
         XCTAssertEqual(partial, .default)
@@ -252,7 +256,6 @@ final class MusicPlayerTests: XCTestCase {
                 (AnyView(PopoverMusicPlayerPage(musicManager: manager, onBack: {}, onOpenDashboard: {})), NSSize(width: 332, height: 420)),
                 (AnyView(MenuBarMusicMiniCard(musicManager: manager, onOpenDetail: {})), NSSize(width: 304, height: 56)),
                 (AnyView(FloatingMusicPlayerView(manager: manager)), NSSize(width: 340, height: 280)),
-                (AnyView(CompactMusicPlayerView(manager: manager)), NSSize(width: 168, height: 168)),
                 (AnyView(NotchMusicPlayerView(manager: manager)), NSSize(width: 348, height: 148)),
                 (AnyView(DockMusicPlayerView(manager: manager)), NSSize(width: 310, height: 62))
             ]
@@ -418,7 +421,7 @@ final class MusicPlayerTests: XCTestCase {
             startPolling: false
         )
         manager.settings.isEnabled = true
-        manager.setSurface(.lyrics, enabled: true)
+        manager.settings.syncedLyricsEnabled = true
         manager.applyPollResult(MusicPollResult(track: testTrack))
 
         let firstDone = expectation(description: "first lyrics attempt")
@@ -454,12 +457,7 @@ final class MusicPlayerTests: XCTestCase {
         combinedLyricsHost.layoutSubtreeIfNeeded()
         XCTAssertEqual(combinedLyricsHost.frame.height, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
 
-        // Verify standalone FloatingLyricsWindowView and fixed-size NotchMusicPlayerView render cleanly
-        let lyricsHost = NSHostingView(rootView: FloatingLyricsWindowView(manager: manager))
-        lyricsHost.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.lyricsWindowSize)
-        lyricsHost.layoutSubtreeIfNeeded()
-        XCTAssertGreaterThan(lyricsHost.frame.height, 0)
-
+        // Verify fixed-size NotchMusicPlayerView renders cleanly
         let metrics = NotchScreenMetrics(hardwareNotchWidth: 190, hardwareNotchHeight: 34, collapsedSize: CGSize(width: 280, height: 34), hasPhysicalNotch: true)
         manager.isNotchExpanded = true
         let notchHost = NSHostingView(rootView: NotchMusicPlayerView(manager: manager, metrics: metrics))
@@ -467,13 +465,12 @@ final class MusicPlayerTests: XCTestCase {
         notchHost.layoutSubtreeIfNeeded()
         XCTAssertEqual(notchHost.frame.size, MusicPlayerWindowCoordinator.notchWindowSize)
 
-        // Verify coordinator creates draggable panels for floating, compact, dock, lyrics
+        // Verify coordinator creates draggable panels for floating and dock
         let coordinator = MusicPlayerWindowCoordinator(manager: manager)
         manager.setSurface(.floating, enabled: true)
         manager.setSurface(.dock, enabled: true)
-        manager.setSurface(.lyrics, enabled: true)
         coordinator.syncPanels()
-        XCTAssertGreaterThanOrEqual(coordinator.activePanelWindows.count, 3)
+        XCTAssertGreaterThanOrEqual(coordinator.activePanelWindows.count, 2)
         for window in coordinator.activePanelWindows {
             XCTAssertTrue(window.isMovableByWindowBackground)
         }
@@ -582,10 +579,10 @@ final class MusicPlayerTests: XCTestCase {
         lockHost.layoutSubtreeIfNeeded()
         XCTAssertEqual(lockHost.frame.width, 1280)
 
-        // Verify AppKit RoundedGlassPanelContainerView enforces continuous rounded clipping on floating & lyrics panels
+        // Verify AppKit RoundedGlassPanelContainerView enforces continuous rounded clipping on floating & dock panels
         let coordinator = MusicPlayerWindowCoordinator(manager: manager)
         manager.setSurface(.floating, enabled: true)
-        manager.setSurface(.lyrics, enabled: true)
+        manager.setSurface(.dock, enabled: true)
         manager.setFloatingLayout(.compact)
         coordinator.syncPanels()
         for window in coordinator.activePanelWindows {
@@ -596,7 +593,7 @@ final class MusicPlayerTests: XCTestCase {
             XCTAssertTrue(contentView.wantsLayer)
             XCTAssertEqual(contentView.layer?.masksToBounds, true)
             XCTAssertEqual(contentView.layer?.cornerCurve, .continuous)
-            XCTAssertGreaterThanOrEqual(contentView.layer?.cornerRadius ?? 0, 26)
+            XCTAssertGreaterThanOrEqual(contentView.layer?.cornerRadius ?? 0, 16)
         }
         coordinator.closeAllPanels()
     }

@@ -203,7 +203,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
             DispatchQueue.main.async { [weak self] in
                 self?.onSurfacesChanged?()
             }
-            if (settings.syncedLyricsEnabled || settings.enabledSurfaces.contains(.lyrics)) && track.hasTrack && (lyricsState == .idle || lyricsState == .unavailable) {
+            if settings.syncedLyricsEnabled && track.hasTrack && (lyricsState == .idle || lyricsState == .unavailable) {
                 refreshLyrics()
             }
         }
@@ -243,13 +243,6 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public var isSourcesDrawerOpen: Bool = false
     public var isSearchDrawerOpen: Bool = false
     public private(set) var audioOutputDevices: [AudioOutputDeviceInfo] = []
-    public var isCompactLyricsVisible: Bool = false {
-        didSet {
-            if isCompactLyricsVisible {
-                refreshLyrics()
-            }
-        }
-    }
     public var isScreenLocked: Bool = false {
         didSet {
             guard oldValue != isScreenLocked else { return }
@@ -850,9 +843,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
         if trackChanged {
             let wantsLyrics = settings.syncedLyricsEnabled
-                || settings.enabledSurfaces.contains(.lyrics)
                 || isLyricsDrawerOpen
-                || isCompactLyricsVisible
             if result.track.hasTrack && wantsLyrics {
                 triggerLyricsFetchIfNeeded(for: result.track)
             } else {
@@ -924,10 +915,8 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public var hasActiveDesktopSurface: Bool {
         guard settings.isEnabled else { return false }
         return settings.enabledSurfaces.contains(.floating)
-            || settings.enabledSurfaces.contains(.compact)
             || settings.enabledSurfaces.contains(.notch)
             || settings.enabledSurfaces.contains(.dock)
-            || settings.enabledSurfaces.contains(.lyrics)
             || shouldShowLockScreenPlayer
     }
 
@@ -960,7 +949,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
         visualTimer?.invalidate()
         visualTimer = nil
 
-        let needsVisuals = shouldPoll && track.playbackState == .playing && (settings.waveformEnabled || settings.soundGlowEnabled || settings.syncedLyricsEnabled || settings.enabledSurfaces.contains(.lyrics))
+        let needsVisuals = shouldPoll && track.playbackState == .playing && (settings.waveformEnabled || settings.soundGlowEnabled || settings.syncedLyricsEnabled)
         if needsVisuals {
             let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
                 self?.stepVisuals()

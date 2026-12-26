@@ -336,29 +336,6 @@ public struct MusicPlayerDashboardView: View {
 
             TrioSettingsDivider()
 
-            HStack(spacing: 12) {
-                TrioSettingsIcon(symbol: "arrow.up.left.and.arrow.down.right", tint: .teal)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("Compact Cover Size", "精簡封面尺寸"))
-                        .font(.system(size: 13, weight: .medium))
-                    Text(L("Resize the square floating album cover", "調整方形懸浮專輯封面的尺寸"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Slider(value: $musicManager.settings.compactSize, in: 120...260, step: 4)
-                    .frame(width: 120)
-                    .tint(accentColor)
-                Text("\(Int(musicManager.settings.compactSize))pt")
-                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .trailing)
-            }
-            .padding(.horizontal, TrioMetrics.rowPaddingH)
-            .padding(.vertical, TrioMetrics.rowPaddingV)
-
-            TrioSettingsDivider()
-
             toggleRow(
                 icon: "cursorarrow.motionlines",
                 tint: .indigo,
@@ -654,10 +631,8 @@ public struct MusicPlayerDashboardView: View {
     private func surfaceTint(_ surface: MusicPlayerSurface) -> Color {
         switch surface {
         case .floating: return .pink
-        case .compact: return .purple
         case .notch: return .indigo
         case .dock: return .cyan
-        case .lyrics: return .orange
         case .lockScreen: return .mint
         case .menuBar: return .blue
         }
@@ -925,7 +900,7 @@ public struct PopoverMusicPlayerPage: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                    ForEach([MusicPlayerSurface.floating, .compact, .notch, .dock, .lyrics, .lockScreen]) { surface in
+                    ForEach([MusicPlayerSurface.floating, .notch, .dock, .lockScreen]) { surface in
                         let active = musicManager.settings.isSurfaceEnabled(surface)
                         Button(action: { musicManager.toggleSurface(surface) }) {
                             HStack(spacing: 6) {

@@ -192,10 +192,8 @@ public struct MusicSourceStatus: Equatable, Sendable, Identifiable {
 
 public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case floating
-    case compact
     case notch
     case dock
-    case lyrics
     case lockScreen
     case menuBar
 
@@ -204,10 +202,8 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var title: String {
         switch self {
         case .floating: return L("Floating Player", "懸浮播放器")
-        case .compact: return L("Compact Cover", "精簡封面")
         case .notch: return L("Dynamic Island", "動態島瀏海")
         case .dock: return L("Dock Player", "Dock 播放器")
-        case .lyrics: return L("Floating Lyrics", "懸浮歌詞視窗")
         case .lockScreen: return L("Lock Screen Player", "鎖定畫面播放器")
         case .menuBar: return L("Menu Bar Player", "選單列播放器")
         }
@@ -216,11 +212,9 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var subtitle: String {
         switch self {
         case .floating: return L("Full Liquid Glass desktop player with lyrics & queue", "完整液態玻璃桌面播放器，含歌詞與待播清單")
-        case .compact: return L("Resizable square album cover with hover controls & lyrics", "可調尺寸方形專輯封面，滑鼠移上顯示控制與歌詞")
         case .notch: return L("Notch pill with live waveform, expands on hover", "瀏海膠囊即時波形，懸停展開完整控制")
         case .dock: return L("Draggable Liquid Glass pill anchored near macOS Dock", "可自由拖移的 Dock 液態玻璃播放膠囊")
-        case .lyrics: return L("Standalone draggable Liquid Glass synced lyrics window", "獨立可拖移的液態玻璃同步歌詞視窗")
-        case .lockScreen: return L("Full-screen album artwork, synced lyrics & controls on Lock Screen", "鎖定畫面顯示全螢幕專輯封面、同步歌詞與播放控制")
+        case .lockScreen: return L("Notification-style bar, click-to-expand artwork, lyrics & queue on Lock Screen", "鎖定畫面顯示通知播放列，可點擊展開全螢幕封面、同步歌詞與待播清單")
         case .menuBar: return L("Now Playing card inside the CoolMac menu bar popover", "顯示於 CoolMac 選單列彈出視窗內的現正播放卡片")
         }
     }
@@ -228,10 +222,8 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var symbolName: String {
         switch self {
         case .floating: return "macwindow"
-        case .compact: return "square.fill"
         case .notch: return "capsule.portrait.tophalf.filled"
         case .dock: return "dock.rectangle"
-        case .lyrics: return "quote.bubble.fill"
         case .lockScreen: return "lock.rectangle.on.rectangle.fill"
         case .menuBar: return "menubar.rectangle"
         }
@@ -425,7 +417,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
     public var waveformEnabled: Bool
     public var syncedLyricsEnabled: Bool
     public var lyricsFontScale: Double
-    public var compactSize: Double
     public var notchOnExternalDisplays: Bool
     public var notchOpenOnHover: Bool
     public var notchShowOutline: Bool
@@ -450,7 +441,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
         waveformEnabled: true,
         syncedLyricsEnabled: true,
         lyricsFontScale: 1.0,
-        compactSize: 168,
         notchOnExternalDisplays: true,
         notchOpenOnHover: true,
         notchShowOutline: true,
@@ -476,7 +466,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
         waveformEnabled: Bool = true,
         syncedLyricsEnabled: Bool = true,
         lyricsFontScale: Double = 1.0,
-        compactSize: Double = 168,
         notchOnExternalDisplays: Bool = true,
         notchOpenOnHover: Bool = true,
         notchShowOutline: Bool = true,
@@ -500,7 +489,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
         self.waveformEnabled = waveformEnabled
         self.syncedLyricsEnabled = syncedLyricsEnabled
         self.lyricsFontScale = min(max(lyricsFontScale.isFinite ? lyricsFontScale : 1.0, 0.75), 1.50)
-        self.compactSize = min(max(compactSize.isFinite ? compactSize : 168, 120), 260)
         self.notchOnExternalDisplays = notchOnExternalDisplays
         self.notchOpenOnHover = notchOpenOnHover
         self.notchShowOutline = notchShowOutline
@@ -530,7 +518,7 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case isEnabled, enabledSurfaces, visualStyle, floatingLayout, soundGlowEnabled, soundGlowIntensity
-        case waveformEnabled, syncedLyricsEnabled, lyricsFontScale, compactSize, notchOnExternalDisplays, notchOpenOnHover, notchShowOutline
+        case waveformEnabled, syncedLyricsEnabled, lyricsFontScale, notchOnExternalDisplays, notchOpenOnHover, notchShowOutline
         case autoHideWhenStopped, liveAudioTapEnabled
         case lockScreenShowLyrics, lockScreenShowClock, lockScreenCompactClock, lockScreenShowVolumeBar, lockScreenShowOnlyWhenPlaying
         case songChangeNotificationsEnabled, hapticFeedbackEnabled, snapToScreenEdges
@@ -539,9 +527,15 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = MusicPlayerSettings.default
+        let decodedSurfaces: Set<MusicPlayerSurface>
+        if let rawSurfaces = try? c.decode([String].self, forKey: .enabledSurfaces) {
+            decodedSurfaces = Set(rawSurfaces.compactMap(MusicPlayerSurface.init(rawValue:)))
+        } else {
+            decodedSurfaces = defaults.enabledSurfaces
+        }
         self.init(
             isEnabled: (try? c.decode(Bool.self, forKey: .isEnabled)) ?? defaults.isEnabled,
-            enabledSurfaces: (try? c.decode(Set<MusicPlayerSurface>.self, forKey: .enabledSurfaces)) ?? defaults.enabledSurfaces,
+            enabledSurfaces: decodedSurfaces,
             visualStyle: (try? c.decode(PlayerVisualStyle.self, forKey: .visualStyle)) ?? defaults.visualStyle,
             floatingLayout: (try? c.decode(FloatingPlayerLayout.self, forKey: .floatingLayout)) ?? defaults.floatingLayout,
             soundGlowEnabled: (try? c.decode(Bool.self, forKey: .soundGlowEnabled)) ?? defaults.soundGlowEnabled,
@@ -549,7 +543,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
             waveformEnabled: (try? c.decode(Bool.self, forKey: .waveformEnabled)) ?? defaults.waveformEnabled,
             syncedLyricsEnabled: (try? c.decode(Bool.self, forKey: .syncedLyricsEnabled)) ?? defaults.syncedLyricsEnabled,
             lyricsFontScale: (try? c.decode(Double.self, forKey: .lyricsFontScale)) ?? defaults.lyricsFontScale,
-            compactSize: (try? c.decode(Double.self, forKey: .compactSize)) ?? defaults.compactSize,
             notchOnExternalDisplays: (try? c.decode(Bool.self, forKey: .notchOnExternalDisplays)) ?? defaults.notchOnExternalDisplays,
             notchOpenOnHover: (try? c.decode(Bool.self, forKey: .notchOpenOnHover)) ?? defaults.notchOpenOnHover,
             notchShowOutline: (try? c.decode(Bool.self, forKey: .notchShowOutline)) ?? defaults.notchShowOutline,
