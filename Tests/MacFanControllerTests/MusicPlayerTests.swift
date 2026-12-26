@@ -706,4 +706,76 @@ final class MusicPlayerTests: XCTestCase {
         manager.performHoverHaptic()
         manager.performStepHaptic()
     }
+
+    @MainActor
+    func testArtworkIdentityStabilityAndLockScreenExpansionReset() {
+        let suiteName = "com.coolmac.test.music.artworkstable.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let manager = MusicPlayerManager(
+            backend: MockMusicPlayerBackend(),
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.artworkstable.settings",
+            startPolling: false
+        )
+
+        func makePNGData(color: NSColor) -> Data {
+            let image = NSImage(size: NSSize(width: 16, height: 16))
+            image.lockFocus()
+            color.setFill()
+            NSRect(x: 0, y: 0, width: 16, height: 16).fill()
+            image.unlockFocus()
+            let tiff = image.tiffRepresentation!
+            let rep = NSBitmapImageRep(data: tiff)!
+            return rep.representation(using: .png, properties: [:])!
+        }
+
+        let pngA = makePNGData(color: .systemPink)
+        let pngB = makePNGData(color: .systemTeal)
+        let track = TrackSnapshot(
+            title: "Stable Cover",
+            artist: "Artist",
+            album: "Album",
+            duration: 200,
+            elapsed: 10,
+            playbackState: .playing,
+            sourceApp: .appleMusic
+        )
+
+        manager.applyPollResult(MusicPollResult(track: track, artworkData: pngA))
+        guard let firstImage = manager.artworkImage else {
+            XCTFail("Expected decoded artworkImage")
+            return
+        }
+
+        // Second poll with identical artworkData must preserve the exact same NSImage instance
+        manager.applyPollResult(MusicPollResult(track: track, artworkData: pngA))
+        guard let secondImage = manager.artworkImage else {
+            XCTFail("Expected artworkImage after identical poll")
+            return
+        }
+        XCTAssertEqual(ObjectIdentifier(firstImage), ObjectIdentifier(secondImage))
+
+        // Poll with new artworkData updates artworkImage
+        manager.applyPollResult(MusicPollResult(track: track, artworkData: pngB))
+        guard let thirdImage = manager.artworkImage else {
+            XCTFail("Expected updated artworkImage")
+            return
+        }
+        XCTAssertNotEqual(ObjectIdentifier(firstImage), ObjectIdentifier(thirdImage))
+
+        // Lock screen expansion resets on unlock and preview dismiss
+        XCTAssertFalse(manager.isLockScreenExpanded)
+        manager.isScreenLocked = true
+        manager.isLockScreenExpanded = true
+        manager.isScreenLocked = false
+        XCTAssertFalse(manager.isLockScreenExpanded)
+
+        manager.isLockScreenPreviewActive = true
+        manager.isLockScreenExpanded = true
+        manager.dismissLockScreenPreview()
+        XCTAssertFalse(manager.isLockScreenExpanded)
+    }
 }

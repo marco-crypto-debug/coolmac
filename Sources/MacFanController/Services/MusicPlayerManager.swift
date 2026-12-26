@@ -246,6 +246,9 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public var isScreenLocked: Bool = false {
         didSet {
             guard oldValue != isScreenLocked else { return }
+            if !isScreenLocked {
+                isLockScreenExpanded = false
+            }
             if isScreenLocked && settings.isSurfaceEnabled(.lockScreen) && settings.lockScreenShowLyrics {
                 refreshLyrics()
             }
@@ -258,6 +261,9 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public var isLockScreenPreviewActive: Bool = false {
         didSet {
             guard oldValue != isLockScreenPreviewActive else { return }
+            if !isLockScreenPreviewActive {
+                isLockScreenExpanded = false
+            }
             if isLockScreenPreviewActive && settings.lockScreenShowLyrics {
                 refreshLyrics()
             }
@@ -267,8 +273,17 @@ public final class MusicPlayerManager: @unchecked Sendable {
             }
         }
     }
+    public var isLockScreenExpanded: Bool = false {
+        didSet {
+            guard oldValue != isLockScreenExpanded else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.onLockScreenExpansionChanged?()
+            }
+        }
+    }
 
     public var onSurfacesChanged: (() -> Void)?
+    public var onLockScreenExpansionChanged: (() -> Void)?
     public var onTrackChangedNotification: ((TrackSnapshot) -> Void)?
 
     private let backend: MusicPlayerBackend
@@ -285,6 +300,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
     private var isUIConsumerVisible = false
     private var isDisplayAsleep = false
     private var lastArtworkURL: String?
+    private var lastArtworkDataSignature: (count: Int, hash: UInt64)?
     private var lastLyricsTrackID: String?
     private var lastQueueFetchTrackID: String?
     private var lyricsCache: [String: LyricsState] = [:]
@@ -830,14 +846,24 @@ public final class MusicPlayerManager: @unchecked Sendable {
             availableSources = result.availableSources
         }
 
-        if let data = result.artworkData, let img = NSImage(data: data) {
-            artworkImage = img
-            accentColorRGB = Self.extractAccentRGB(from: img) ?? result.track.sourceApp.accentRGB
+        if let data = result.artworkData {
+            let signature = Self.artworkDataSignature(data)
+            let unchanged = artworkImage != nil
+                && lastArtworkDataSignature?.count == signature.count
+                && lastArtworkDataSignature?.hash == signature.hash
+            if !unchanged, let img = NSImage(data: data) {
+                lastArtworkDataSignature = signature
+                lastArtworkURL = nil
+                artworkImage = img
+                accentColorRGB = Self.extractAccentRGB(from: img) ?? result.track.sourceApp.accentRGB
+            }
         } else if let urlStr = result.track.artworkURL, !urlStr.isEmpty {
+            lastArtworkDataSignature = nil
             loadArtworkFromURLIfNeeded(urlStr, fallbackRGB: result.track.sourceApp.accentRGB)
         } else if trackChanged || !result.track.hasTrack {
             artworkImage = nil
             lastArtworkURL = nil
+            lastArtworkDataSignature = nil
             accentColorRGB = result.track.sourceApp.accentRGB
         }
 
@@ -1052,6 +1078,26 @@ public final class MusicPlayerManager: @unchecked Sendable {
                 }
             }
         }
+    }
+
+    private static func artworkDataSignature(_ data: Data) -> (count: Int, hash: UInt64) {
+        var hash: UInt64 = 14695981039346656037
+        let prime: UInt64 = 1099511628211
+        let count = data.count
+        guard count > 0 else { return (0, hash) }
+        data.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            let step = max(1, count / 192)
+            var index = 0
+            while index < count {
+                hash ^= UInt64(bytes[index])
+                hash = hash &* prime
+                index += step
+            }
+            hash ^= UInt64(bytes[count - 1])
+            hash = hash &* prime
+        }
+        return (count, hash)
     }
 
     private func loadArtworkFromURLIfNeeded(_ urlString: String, fallbackRGB: (Double, Double, Double)) {
