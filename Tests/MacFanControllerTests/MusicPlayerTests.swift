@@ -911,4 +911,168 @@ final class MusicPlayerTests: XCTestCase {
         manager.lockScreenDisplayMode = .collapsed
         XCTAssertFalse(manager.isLockScreenExpanded)
     }
+
+    @MainActor
+    func testDynamicIslandTabsPassThroughAndNonNotchMetrics() {
+        let suiteName = "com.coolmac.tests.music.notchdrawer.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let manager = MusicPlayerManager(
+            backend: MockMusicPlayerBackend(),
+            lyricsFetcher: MockLyricsFetcher(state: .synced([LyricLine(time: 0, text: "Notch lyric line")])),
+            userDefaults: defaults,
+            storageKey: "test.music.notchdrawer.settings",
+            startPolling: false
+        )
+        manager.applyPollResult(MusicPollResult(
+            track: TrackSnapshot(
+                title: "Dynamic Anthem",
+                artist: "Island Artist",
+                duration: 210,
+                elapsed: 15,
+                playbackState: .playing,
+                sourceApp: .appleMusic
+            ),
+            queue: [MusicQueueItem(title: "Up Next Track", artist: "Next Artist", duration: 180, sourceApp: .appleMusic)],
+            availableSources: [
+                MusicSourceStatus(sourceApp: .appleMusic, title: "Dynamic Anthem", artist: "Island Artist", isPlaying: true),
+                MusicSourceStatus(sourceApp: .spotify, title: "Paused Track", artist: "Other", isPlaying: false)
+            ]
+        ))
+
+        // Verify collapsing notch resets activeNotchTab to .none
+        manager.isNotchExpanded = true
+        manager.activeNotchTab = .queue
+        XCTAssertEqual(manager.activeNotchTab, .queue)
+        manager.isNotchExpanded = false
+        XCTAssertEqual(manager.activeNotchTab, .none)
+
+        let metricsList = [
+            NotchScreenMetrics(hardwareNotchWidth: 190, hardwareNotchHeight: 34, collapsedSize: CGSize(width: 280, height: 34), hasPhysicalNotch: true),
+            NotchScreenMetrics(hardwareNotchWidth: 185, hardwareNotchHeight: 28, collapsedSize: CGSize(width: 260, height: 28), hasPhysicalNotch: false)
+        ]
+        let tabs: [NotchDrawerTab] = [.none, .queue, .audioOutput, .sources, .lyrics]
+        for metrics in metricsList {
+            manager.isNotchExpanded = false
+            let collapsedHost = NSHostingView(rootView: NotchMusicPlayerView(manager: manager, metrics: metrics))
+            collapsedHost.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.notchWindowSize)
+            collapsedHost.layoutSubtreeIfNeeded()
+            XCTAssertEqual(collapsedHost.frame.size, MusicPlayerWindowCoordinator.notchWindowSize)
+
+            manager.isNotchExpanded = true
+            for tab in tabs {
+                manager.activeNotchTab = tab
+                let host = NSHostingView(rootView: NotchMusicPlayerView(manager: manager, metrics: metrics))
+                host.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.notchWindowSize)
+                host.layoutSubtreeIfNeeded()
+                XCTAssertEqual(host.frame.size, MusicPlayerWindowCoordinator.notchWindowSize)
+            }
+        }
+
+        // Verify NotchPassThroughHostingView passes clicks outside active top-notch rect through as nil
+        let testWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 448, height: 376),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        testWindow.isReleasedWhenClosed = false
+        defer { testWindow.close() }
+        let passHost = NotchPassThroughHostingView(rootView: Color.black.frame(width: 448, height: 376))
+        passHost.activeInteractiveRectProvider = {
+            let width: CGFloat = 260
+            let height: CGFloat = 32
+            let originX = (passHost.bounds.width - width) * 0.5
+            let originY: CGFloat = passHost.isFlipped ? 0 : (passHost.bounds.height - height)
+            return NSRect(x: originX, y: originY, width: width, height: height)
+        }
+        testWindow.contentView = passHost
+        passHost.layoutSubtreeIfNeeded()
+        // Window coordinates are unflipped (y=360 is near top notch, y=120 is lower empty area)
+        XCTAssertNotNil(passHost.hitTest(NSPoint(x: 224, y: 360)))
+        XCTAssertNil(passHost.hitTest(NSPoint(x: 20, y: 360)))
+        XCTAssertNil(passHost.hitTest(NSPoint(x: 224, y: 120)))
+    }
+
+    @MainActor
+    func testLockScreenModePersistenceCompactClockAndAllModesRender() {
+        let suiteName = "com.coolmac.tests.music.lockmodes.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let manager = MusicPlayerManager(
+            backend: MockMusicPlayerBackend(),
+            lyricsFetcher: MockLyricsFetcher(state: .synced([LyricLine(time: 0, text: "Lock screen lyric")])),
+            userDefaults: defaults,
+            storageKey: "test.music.lockmodes.settings",
+            startPolling: false
+        )
+        manager.settings.isEnabled = true
+        manager.settings.lockScreenShowClock = true
+        manager.settings.lockScreenCompactClock = true
+        manager.applyPollResult(MusicPollResult(
+            track: TrackSnapshot(
+                title: "Lock Screen Song",
+                artist: "Lock Artist",
+                duration: 240,
+                elapsed: 30,
+                playbackState: .playing,
+                sourceApp: .spotify
+            ),
+            queue: [MusicQueueItem(title: "Queue Track", artist: "Artist Q", duration: 195, sourceApp: .spotify)]
+        ))
+
+        // Verify LockScreenMusicPlayerView.onAppear does NOT reset lockScreenDisplayMode
+        manager.isLockScreenPreviewActive = true
+        manager.lockScreenDisplayMode = .lyrics
+        let lockModes: [(LockScreenDisplayMode, NSSize, Bool)] = [
+            (.collapsed, CGSize(width: 416, height: 248), false),
+            (.collapsed, CGSize(width: 1280, height: 800), true),
+            (.fullArtwork, CGSize(width: 1280, height: 800), true),
+            (.lyrics, CGSize(width: 1280, height: 800), true),
+            (.queue, CGSize(width: 1280, height: 800), true),
+            (.lyrics, CGSize(width: 720, height: 640), true)
+        ]
+        for (mode, size, isPreview) in lockModes {
+            manager.lockScreenDisplayMode = mode
+            let host = NSHostingView(rootView: LockScreenMusicPlayerView(manager: manager, isPreview: isPreview))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(manager.lockScreenDisplayMode, mode)
+            XCTAssertEqual(host.frame.size, size)
+        }
+
+        // Exiting preview cleanly resets lockScreenDisplayMode to .collapsed
+        manager.lockScreenDisplayMode = .queue
+        manager.dismissLockScreenPreview()
+        XCTAssertEqual(manager.lockScreenDisplayMode, .collapsed)
+        XCTAssertFalse(manager.isLockScreenExpanded)
+
+        // Exiting lock screen cleanly resets lockScreenDisplayMode to .collapsed
+        manager.isScreenLocked = true
+        manager.lockScreenDisplayMode = .fullArtwork
+        manager.isScreenLocked = false
+        XCTAssertEqual(manager.lockScreenDisplayMode, .collapsed)
+        XCTAssertFalse(manager.isLockScreenExpanded)
+
+        // Floating island states render cleanly
+        let floatingSizes: [(FloatingPlayerLayout, Bool, Bool, Bool, CGFloat)] = [
+            (.compact, false, false, false, MusicPlayerWindowCoordinator.floatingCompactHeight),
+            (.expanded, false, false, false, MusicPlayerWindowCoordinator.floatingExpandedHeight),
+            (.expanded, true, false, false, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight),
+            (.expanded, false, true, false, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight),
+            (.expanded, false, false, true, MusicPlayerWindowCoordinator.floatingExpandedHeight)
+        ]
+        for (layout, lyricsOpen, queueOpen, audioOpen, expectedHeight) in floatingSizes {
+            manager.setFloatingLayout(layout)
+            manager.isLyricsDrawerOpen = lyricsOpen
+            manager.isQueueDrawerOpen = queueOpen
+            manager.isAudioOutputDrawerOpen = audioOpen
+            let host = NSHostingView(rootView: FloatingMusicPlayerView(manager: manager))
+            host.frame = NSRect(x: 0, y: 0, width: MusicPlayerWindowCoordinator.floatingWidth, height: expectedHeight)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(host.frame.height, expectedHeight)
+        }
+    }
 }

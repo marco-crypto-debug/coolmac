@@ -1,7 +1,7 @@
 # 🧠 Project Agent Memory: coolmac
 
 > **專案名稱 Project**: `coolmac`
-> **最後更新時間 Last Updated**: `2026-12-26 17:30:00 +0800`
+> **最後更新時間 Last Updated**: `2026-12-26 18:16:00 +0800`
 > **適用 Agents**: OpenCode, Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, OmO
 
 ---
@@ -25,6 +25,13 @@
 
 ## 🕒 1. Episodic Action Timeline (以前的 Agent 做了些什麼)
 <!-- EPISODIC_LOG_START -->
+### 🔹 [2026-12-26T18:16:00+08:00] @OmO
+- **Summary**: Fixed Dynamic Island (small & large), Floating Island Liquid Glass animations, and Lock Screen Music Player layout/interaction bugs aligned with Liqoria public specs (zero Connect-to-Spotify OAuth); verified `17/17` `MusicPlayerTests` (including offscreen `NSHostingView` rendering + hit-test coordinate verification), `12/12` `AwakeSessionTests`, `14/14` `CinemaSoundTests`, `14/14` `TrackpadGestureTests`, and `swift run MacFanController --verify` green.
+- **Root Causes & Fixes**:
+  1. **Dynamic Island (Small & Large) (`Model/MusicPlayerModel.swift`, `Services/MusicPlayerManager.swift`, `Views/Components/MusicPlayerPanels.swift`)**: Added `NotchDrawerTab` (`none`, `queue`, `audioOutput`, `sources`, `lyrics`) with auto-reset on collapse and automatic audio-output/lyrics refresh; introduced `NotchPassThroughHostingView` overriding `hitTest(_:)` with `isFlipped`-aware Y-axis conversion so clicks outside the live notch rect pass through; enlarged `notchExpandedSize` (`396×208`), `notchExpandedDrawerSize` (`396×348`), and `notchWindowSize` (`448×376`) to eliminate vertical clipping; moved blurred artwork & Sound Glow above `shape.fill(Color.black)` clipped to `CoolMacNotchShape`; fixed non-notch `topClearance`, removed double horizontal padding and fighting `withAnimation` wrappers, added inline Queue/Output/Sources/Lyrics drawer tabs, Shuffle/Repeat/Like/Open-App controls, and swipe-up-to-minimize.
+  2. **Floating Island Liquid Glass Motion (`Views/Components/MusicPlayerPanels.swift`)**: Prevented `RoundedGlassPanelContainerView.layout()` from stomping in-flight `coolmacCornerRadius` animations; synchronized `0.32s` `(0.16, 1.0, 0.30, 1.0)` window resize with `.spring(response: 0.36, dampingFraction: 0.86)` and `.compositingGroup()`, removed 22 redundant `withAnimation` blocks, and added horizontal swipe (prev/next track) + vertical swipe (compact/expanded toggle) gestures.
+  3. **Lock Screen Music Player (`Services/MusicPlayerManager.swift`, `Views/Components/MusicPlayerPanels.swift`)**: Removed unconditional `.onAppear` mode reset (now resets only when leaving `isScreenLocked` or `isLockScreenPreviewActive`); resized `lockScreenCompactSize` to `416×248` with centered layout; wired `lockScreenCompactClock`; animated `updateLockScreenPanelFrames()` (`0.28s`) with `orderFrontRegardless()` and `skyLightBridge.attachToLockScreen(windowNumbers:)` re-attachment; unified `lockScreenBackdrop` onto a single persistent image layer for smooth blur/scale transitions; added tap-artwork return to `.fullArtwork` and explicit collapse button in `lockScreenDoubleButtons`.
+- **Files Touched**: `Sources/MacFanController/Model/MusicPlayerModel.swift`, `Sources/MacFanController/Services/MusicPlayerManager.swift`, `Sources/MacFanController/Views/Components/MusicPlayerPanels.swift`, `Tests/MacFanControllerTests/MusicPlayerTests.swift`, `AGENT_MEMORY.md`.
 ### 🔹 [2026-12-26T17:40:00+08:00] @OpenCode
 - **Summary**: Fixed Liqoria-parity playback/repeat/queue/source behavior, Lock Screen expanded/queue row UI, and the Dashboard bottom-right telemetry graph glitch; verified `105/105` XCTests green, lock-screen/dashboard offscreen snapshots clean, and no login-avatar overlap.
 - **Root Causes & Fixes**:

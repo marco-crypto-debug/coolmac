@@ -224,7 +224,24 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public private(set) var searchResults: [MusicSearchResult] = []
     public private(set) var isSearching: Bool = false
 
-    public var isNotchExpanded: Bool = false
+    public var isNotchExpanded: Bool = false {
+        didSet {
+            guard oldValue != isNotchExpanded else { return }
+            if !isNotchExpanded && activeNotchTab != .none {
+                activeNotchTab = .none
+            }
+        }
+    }
+    public var activeNotchTab: NotchDrawerTab = .none {
+        didSet {
+            guard oldValue != activeNotchTab else { return }
+            if activeNotchTab == .audioOutput {
+                refreshAudioOutputDevices()
+            } else if activeNotchTab == .lyrics {
+                refreshLyrics()
+            }
+        }
+    }
     public var isLyricsDrawerOpen: Bool = false {
         didSet {
             if isLyricsDrawerOpen {
@@ -247,6 +264,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
         didSet {
             guard oldValue != isScreenLocked else { return }
             if !isScreenLocked {
+                lockScreenDisplayMode = .collapsed
                 isLockScreenExpanded = false
             }
             if isScreenLocked && settings.isSurfaceEnabled(.lockScreen) && settings.lockScreenShowLyrics {
@@ -262,6 +280,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
         didSet {
             guard oldValue != isLockScreenPreviewActive else { return }
             if !isLockScreenPreviewActive {
+                lockScreenDisplayMode = .collapsed
                 isLockScreenExpanded = false
             }
             if isLockScreenPreviewActive && settings.lockScreenShowLyrics {
@@ -1000,6 +1019,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
         if trackChanged {
             let wantsLyrics = settings.syncedLyricsEnabled
                 || isLyricsDrawerOpen
+                || activeNotchTab == .lyrics
             if result.track.hasTrack && wantsLyrics {
                 triggerLyricsFetchIfNeeded(for: result.track)
             } else {

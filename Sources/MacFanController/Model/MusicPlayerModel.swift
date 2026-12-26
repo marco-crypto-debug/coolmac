@@ -241,6 +241,14 @@ public enum LockScreenDisplayMode: String, Equatable, Sendable {
     }
 }
 
+public enum NotchDrawerTab: String, Equatable, Sendable {
+    case none
+    case queue
+    case audioOutput
+    case sources
+    case lyrics
+}
+
 public enum DockOrientation: String, Codable, Equatable, Sendable {
     case bottom
     case left
