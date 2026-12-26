@@ -4824,7 +4824,7 @@ public struct LockScreenMusicPlayerView: View {
             let splitPanelMaxWidth: CGFloat = isNarrowSplit
                 ? max(220, geo.size.width - splitArtSize - splitSpacing - splitHorizontalPadding * 2)
                 : 520
-            let isCompactWindow = (manager.lockScreenDisplayMode == .collapsed && !isPreview)
+            let isCompactWindow = (manager.lockScreenDisplayMode == .collapsed && !isPreview && geo.size.height <= MusicPlayerWindowCoordinator.lockScreenCompactSize.height + 24)
             let topSafeInset = max(geo.safeAreaInsets.top, Self.topSafeAreaInset(for: geo.size))
             let compactClockTopPadding = max(48, topSafeInset + 14)
 
@@ -4857,11 +4857,11 @@ public struct LockScreenMusicPlayerView: View {
                             HStack(alignment: .center, spacing: splitSpacing) {
                                 leftSplitPlayerColumn(artSize: splitArtSize)
                                     .frame(width: splitArtSize)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .center)))
+                                    .transition(.opacity)
 
                                 rightSplitPanel(height: min(560, geo.size.height * 0.64))
                                     .frame(maxWidth: splitPanelMaxWidth)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .center)))
+                                    .transition(.opacity)
                             }
                             .padding(.horizontal, splitHorizontalPadding)
                             Spacer(minLength: 42)
@@ -4893,10 +4893,7 @@ public struct LockScreenMusicPlayerView: View {
                                 showInlineModeButtons: false
                             )
                             .padding(.bottom, manager.lockScreenDisplayMode == .collapsed ? max(248, geo.size.height * 0.26) : max(62, geo.size.height * 0.08))
-                            .transition(.asymmetric(
-                                insertion: .move(edge: .bottom).combined(with: .scale(scale: 0.96)).combined(with: .opacity),
-                                removal: .scale(scale: 0.96).combined(with: .opacity)
-                            ))
+                            .transition(.opacity)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -5766,7 +5763,7 @@ public struct LockScreenDoubleButtonsView: View {
                     .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.28), lineWidth: 0.85))
             }
         }
-        .shadow(color: Color.black.opacity(0.28), radius: 14, y: 6)
+        .clipShape(Capsule(style: .continuous))
         .preferredColorScheme(.dark)
     }
 }
