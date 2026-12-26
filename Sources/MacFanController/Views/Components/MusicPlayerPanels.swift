@@ -85,14 +85,14 @@ private final class RoundedGlassPanelContainerView: NSView {
         layer?.cornerCurve = .continuous
         layer?.cornerRadius = cornerRadius
         layer?.masksToBounds = true
-        layer?.contentsGravity = .topLeft
+        layer?.contentsGravity = .resizeAspect
 
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         hostingView.layer?.cornerCurve = .continuous
         hostingView.layer?.cornerRadius = cornerRadius
         hostingView.layer?.masksToBounds = true
-        hostingView.layer?.contentsGravity = .topLeft
+        hostingView.layer?.contentsGravity = .resizeAspect
         hostingView.autoresizingMask = [.width, .height]
 
         applyConfiguration(cornerRadius: cornerRadius, style: style, tintColor: tintColor)
@@ -188,15 +188,15 @@ private final class RoundedGlassPanelContainerView: NSView {
                 glass = NSGlassEffectView(frame: bounds)
                 glass.autoresizingMask = [.width, .height]
                 glass.wantsLayer = true
-                glass.layer?.contentsGravity = .topLeft
+                glass.layer?.contentsGravity = .resizeAspect
                 addSubview(glass)
                 glassViewStorage = glass
             }
             glass.style = (style == .clearGlass) ? .clear : .regular
             if shouldAnimateCorner {
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.24
-                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
+                    ctx.duration = 0.28
+                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
                     glass.animator().cornerRadius = cornerRadius
                 }
             } else {
@@ -2216,6 +2216,7 @@ public struct FloatingMusicPlayerView: View {
         .frame(width: MusicPlayerWindowCoordinator.floatingWidth)
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
+        .animation(cardAnimation, value: bottomDrawerState)
         .liquidGlassSurface(
             style: manager.settings.visualStyle,
             accentRGB: manager.accentColorRGB,
@@ -2665,7 +2666,7 @@ public struct FloatingMusicPlayerView: View {
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Up Next Queue", "待播清單"))
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 12)
         }
         .padding(16)
     }
@@ -2966,7 +2967,7 @@ public struct FloatingMusicPlayerView: View {
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Close Queue", "關閉待播清單"))
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
         }
         .padding(16)
     }
@@ -3274,7 +3275,7 @@ public struct FloatingMusicPlayerView: View {
                     Image(systemName: manager.isLyricsDrawerOpen ? "quote.bubble.fill" : "quote.bubble")
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(iconTint)
-                        .frame(width: 30, height: 28)
+                        .frame(width: 32, height: 28)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Synced Lyrics", "同步歌詞"))
@@ -3287,7 +3288,7 @@ public struct FloatingMusicPlayerView: View {
                     Image(systemName: "laptopcomputer")
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(iconTint)
-                        .frame(width: 30, height: 28)
+                        .frame(width: 32, height: 28)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Audio Output", "音訊輸出"))
@@ -3300,12 +3301,12 @@ public struct FloatingMusicPlayerView: View {
                     Image(systemName: "list.bullet")
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(iconTint)
-                        .frame(width: 30, height: 28)
+                        .frame(width: 32, height: 28)
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Up Next Queue", "待播清單"))
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
         }
         .padding(16)
     }
