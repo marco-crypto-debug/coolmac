@@ -6,7 +6,7 @@ import SwiftUI
 // MARK: - Custom Overlay NSPanel
 
 public final class MusicPlayerOverlayPanel: NSPanel {
-    private let allowsKeyWindow: Bool
+    public var allowsKeyWindow: Bool
 
     public init(
         contentRect: NSRect,
@@ -114,11 +114,6 @@ private final class RoundedGlassPanelContainerView: NSView {
 
         if let glass = glassViewStorage {
             glass.frame = bounds
-            glass.layer?.cornerCurve = .continuous
-            if glass.layer?.animation(forKey: "coolmacCornerRadius") == nil {
-                glass.layer?.cornerRadius = currentCornerRadius
-            }
-            glass.layer?.masksToBounds = true
         } else {
             hostingView.frame = bounds
         }
@@ -145,8 +140,8 @@ private final class RoundedGlassPanelContainerView: NSView {
                 let anim = CABasicAnimation(keyPath: "cornerRadius")
                 anim.fromValue = previousRadius
                 anim.toValue = cornerRadius
-                anim.duration = 0.34
-                anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                anim.duration = 0.28
+                anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
                 targetLayer.add(anim, forKey: "coolmacCornerRadius")
             }
             targetLayer.cornerRadius = cornerRadius
@@ -172,8 +167,8 @@ private final class RoundedGlassPanelContainerView: NSView {
             glass.style = (style == .clearGlass) ? .clear : .regular
             if radiusChanged && !reduceMotion {
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.34
-                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                    ctx.duration = 0.28
+                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
                     glass.animator().cornerRadius = cornerRadius
                 }
             } else {
@@ -183,7 +178,6 @@ private final class RoundedGlassPanelContainerView: NSView {
             if #available(macOS 27.0, *) {
                 glass.effectIsInteractive = true
             }
-            animateCorner(glass.layer)
             if glass.contentView !== hostingView {
                 glass.contentView = hostingView
             }
@@ -300,6 +294,9 @@ private final class SkyLightLockScreenBridge {
               let mainConnection, let spaceCreate, let spaceSetLevel, let showSpaces else {
             return
         }
+        if activeSpaceID != 0 && attachedWindowNumbers == windowNumbers {
+            return
+        }
         let cid = mainConnection()
         if activeSpaceID == 0 {
             let sid = spaceCreate(cid, 1, 0)
@@ -378,9 +375,9 @@ public final class MusicPlayerWindowCoordinator {
     public static let floatingBaseHeight: CGFloat = 138
     public static let floatingDrawerHeight: CGFloat = 164
     public static let lockScreenCompactSize = CGSize(width: 416, height: 248)
-    public static let notchExpandedSize = CGSize(width: 396, height: 208)
-    public static let notchExpandedDrawerSize = CGSize(width: 396, height: 348)
-    public static let notchWindowSize = CGSize(width: 448, height: 376)
+    public static let notchExpandedSize = CGSize(width: 396, height: 228)
+    public static let notchExpandedDrawerSize = CGSize(width: 396, height: 368)
+    public static let notchWindowSize = CGSize(width: 448, height: 396)
     public static let dockSize = CGSize(width: 256, height: 50)
 
     public static func hardwareNotchSize(for screen: NSScreen?) -> CGSize {
@@ -414,6 +411,7 @@ public final class MusicPlayerWindowCoordinator {
     private var panels: [MusicPlayerSurface: MusicPlayerOverlayPanel] = [:]
     private var panelContainers: [MusicPlayerSurface: RoundedGlassPanelContainerView] = [:]
     private var lockScreenPanels: [MusicPlayerOverlayPanel] = []
+    private var lockScreenCollapseTask: Task<Void, Never>?
     private let skyLightBridge = SkyLightLockScreenBridge()
     private var lockPreviewKeyMonitor: Any?
     private var songNotificationPanel: MusicPlayerOverlayPanel?
@@ -546,31 +544,43 @@ public final class MusicPlayerWindowCoordinator {
 
     private func updateLockScreenPanelFrames() {
         guard !lockScreenPanels.isEmpty else { return }
+        lockScreenCollapseTask?.cancel()
+        lockScreenCollapseTask = nil
+
         let isPreview = manager.isLockScreenPreviewActive && !manager.isScreenLocked
+        let isExpanded = isPreview || manager.isLockScreenExpanded
         let screens: [NSScreen] = isPreview
             ? [NSScreen.main ?? NSScreen.screens.first].compactMap { $0 }
             : NSScreen.screens
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        for (panel, screen) in zip(lockScreenPanels, screens) {
-            let target = lockScreenPanelFrame(for: screen, isPreview: isPreview)
-            if panel.frame != target {
-                if reduceMotion {
+
+        let applyFrames = { [weak self] in
+            guard let self else { return }
+            for (panel, screen) in zip(self.lockScreenPanels, screens) {
+                let target = self.lockScreenPanelFrame(for: screen, isPreview: isPreview)
+                panel.allowsKeyWindow = isPreview || self.manager.isLockScreenExpanded
+                if panel.frame != target {
                     panel.setFrame(target, display: true)
-                } else {
-                    NSAnimationContext.runAnimationGroup { ctx in
-                        ctx.duration = 0.28
-                        ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
-                        panel.animator().setFrame(target, display: true)
-                    }
+                }
+                if self.manager.isScreenLocked {
+                    panel.orderFrontRegardless()
                 }
             }
-            if manager.isScreenLocked {
-                panel.orderFrontRegardless()
-            }
         }
-        if manager.isScreenLocked {
-            let numbers = lockScreenPanels.map { $0.windowNumber }.filter { $0 > 0 }
-            skyLightBridge.attachToLockScreen(windowNumbers: numbers)
+
+        if isExpanded || reduceMotion {
+            // Snap panel to full screen immediately BEFORE SwiftUI animates so GeometryReader never races AppKit frame interpolation.
+            applyFrames()
+        } else {
+            // Keep full-screen frame during collapse spring, then shrink back above the macOS login safe zone.
+            for panel in lockScreenPanels {
+                panel.allowsKeyWindow = false
+            }
+            lockScreenCollapseTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled, let self, !self.manager.isLockScreenExpanded else { return }
+                applyFrames()
+            }
         }
     }
 
@@ -599,7 +609,7 @@ public final class MusicPlayerWindowCoordinator {
                     contentRect: targetFrame,
                     movableByBackground: false,
                     panelLevel: level,
-                    allowsKeyWindow: isPreview,
+                    allowsKeyWindow: isPreview || manager.isLockScreenExpanded,
                     extraStyleMask: []
                 )
                 panel.hasShadow = false
@@ -643,6 +653,8 @@ public final class MusicPlayerWindowCoordinator {
     }
 
     private func closeLockScreenPanels() {
+        lockScreenCollapseTask?.cancel()
+        lockScreenCollapseTask = nil
         removeLockPreviewKeyMonitor()
         skyLightBridge.detachLockScreenSpace()
         for panel in lockScreenPanels {
@@ -1020,8 +1032,9 @@ public final class MusicPlayerWindowCoordinator {
                 } else {
                     liveSize = self.notchMetrics.collapsedSize
                 }
+                let collapsedHoverChin: CGFloat = self.manager.isNotchExpanded ? 0 : 8
                 let width = min(hosting.bounds.width, liveSize.width)
-                let height = min(hosting.bounds.height, liveSize.height)
+                let height = min(hosting.bounds.height, liveSize.height + collapsedHoverChin)
                 let originX = (hosting.bounds.width - width) * 0.5
                 let originY: CGFloat = hosting.isFlipped ? 0 : (hosting.bounds.height - height)
                 return NSRect(x: originX, y: originY, width: width, height: height)
@@ -1150,8 +1163,8 @@ public final class MusicPlayerWindowCoordinator {
         }
         NSAnimationContext.runAnimationGroup({
             context in
-            context.duration = 0.32
-            context.allowsImplicitAnimation = true
+            context.duration = 0.28
+            context.allowsImplicitAnimation = false
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
             panel.animator().setFrame(newFrame, display: true)
         }, completionHandler: { [weak self, weak panel] in
@@ -2059,12 +2072,23 @@ public struct FloatingMusicPlayerView: View {
         return .none
     }
 
+    private var topCardHeight: CGFloat {
+        switch cardVisualState {
+        case .lyrics, .queue:
+            return MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight
+        case .audioOutput, .expanded:
+            return MusicPlayerWindowCoordinator.floatingExpandedHeight
+        case .compact:
+            return MusicPlayerWindowCoordinator.floatingCompactHeight
+        }
+    }
+
     private var cardAnimation: Animation? {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.86)
+        reduceMotion ? .easeOut(duration: 0.16) : .easeOut(duration: 0.26)
     }
 
     private var cardTransition: AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985, anchor: .top))
+        .opacity
     }
 
     public var body: some View {
@@ -2088,41 +2112,22 @@ public struct FloatingMusicPlayerView: View {
                         .transition(cardTransition)
                 }
             }
+            .frame(height: topCardHeight, alignment: .top)
+            .clipped()
             .compositingGroup()
+            .animation(cardAnimation, value: cardVisualState)
+
             if bottomDrawerState != .none {
-                activeDrawerSection
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .move(edge: .top)),
-                        removal: .opacity
-                    ))
+                VStack(spacing: 0) {
+                    activeDrawerSection
+                }
+                .clipped()
+                .transition(.opacity)
             }
         }
         .frame(width: MusicPlayerWindowCoordinator.floatingWidth)
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 24)
-                .onEnded { value in
-                    let dx = value.translation.width
-                    let dy = value.translation.height
-                    if abs(dx) > 48 && abs(dx) > abs(dy) * 1.5 {
-                        manager.performHaptic(.alignment)
-                        if dx < 0 {
-                            manager.nextTrack()
-                        } else {
-                            manager.previousTrack()
-                        }
-                    } else if abs(dy) > 44 && abs(dy) > abs(dx) * 1.5 {
-                        if dy > 0 && manager.settings.floatingLayout == .compact {
-                            manager.performHaptic(.alignment)
-                            manager.toggleFloatingLayout()
-                        } else if dy < 0 && manager.settings.floatingLayout == .expanded && !isCombinedLyricsActive && !isCombinedQueueActive && !isAudioOutputActive {
-                            manager.performHaptic(.alignment)
-                            manager.toggleFloatingLayout()
-                        }
-                    }
-                }
-        )
         .liquidGlassSurface(
             style: manager.settings.visualStyle,
             accentRGB: manager.accentColorRGB,
@@ -2161,8 +2166,6 @@ public struct FloatingMusicPlayerView: View {
                 MusicPlayerWindowCoordinator.shared.resetSavedPositions()
             }
         }
-        .animation(cardAnimation, value: cardVisualState)
-        .animation(cardAnimation, value: bottomDrawerState)
         .onChange(of: cardVisualState) { _, _ in onLayoutChange?() }
         .onChange(of: bottomDrawerState) { _, _ in onLayoutChange?() }
     }
@@ -3931,18 +3934,11 @@ public struct NotchMusicPlayerView: View {
             .onHover { hovering in
                 handleHover(hovering)
             }
-            .gesture(
-                DragGesture(minimumDistance: 16)
-                    .onEnded { value in
-                        guard expanded, value.translation.height < -28,
-                              abs(value.translation.height) > abs(value.translation.width) else {
-                            return
-                        }
-                        hoverTask?.cancel()
-                        manager.performHaptic(.alignment)
-                        manager.isNotchExpanded = false
-                    }
-            )
+            .onChange(of: manager.activeNotchTab) { _, newTab in
+                if newTab == .none && !isHoveringNotch && manager.isNotchExpanded {
+                    handleHover(false)
+                }
+            }
             .animation(expanded ? openSpring : closeSpring, value: expanded)
             .animation(drawerSpring, value: manager.activeNotchTab)
         }
@@ -4089,6 +4085,19 @@ public struct NotchMusicPlayerView: View {
                     }
                 }
             }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 16)
+                    .onEnded { value in
+                        guard manager.isNotchExpanded, value.translation.height < -24,
+                              abs(value.translation.height) > abs(value.translation.width) else {
+                            return
+                        }
+                        hoverTask?.cancel()
+                        manager.performHaptic(.alignment)
+                        manager.isNotchExpanded = false
+                    }
+            )
 
             MusicScrubberBar(
                 elapsed: manager.liveElapsed,
@@ -4399,34 +4408,46 @@ public struct NotchMusicPlayerView: View {
             LazyVStack(spacing: 4) {
                 ForEach(sources) { source in
                     let isCurrent = source.sourceApp == manager.activeSourceApp && (manager.track.hasTrack || source.isPlaying)
-                    Button {
-                        manager.selectSource(source)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: source.sourceApp.symbolName)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(Color(red: source.sourceApp.accentRGB.0, green: source.sourceApp.accentRGB.1, blue: source.sourceApp.accentRGB.2))
-                                .frame(width: 18)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(source.hasTrack ? source.title : source.sourceApp.displayName)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                Text(source.hasTrack ? source.sourceApp.displayName : L("Not Playing", "未在播放"))
-                                    .font(.system(size: 9.5, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.60))
-                                    .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Button {
+                            manager.selectSource(source)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: source.sourceApp.symbolName)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(Color(red: source.sourceApp.accentRGB.0, green: source.sourceApp.accentRGB.1, blue: source.sourceApp.accentRGB.2))
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(source.hasTrack ? source.title : source.sourceApp.displayName)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Text(source.hasTrack ? source.sourceApp.displayName : L("Not Playing", "未在播放"))
+                                        .font(.system(size: 9.5, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.60))
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            manager.performHaptic()
+                            manager.toggleSourcePlayback(source)
+                        } label: {
                             Image(systemName: source.isPlaying ? "pause.fill" : "play.fill")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.86))
+                                .foregroundStyle(.white.opacity(0.90))
+                                .frame(width: 22, height: 22)
+                                .background(Circle().fill(Color.white.opacity(0.12)))
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(isCurrent ? 0.14 : 0.06)))
+                        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90))
                     }
-                    .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.97, hoverScale: 1.01))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(isCurrent ? 0.14 : 0.06)))
                 }
             }
         }
@@ -4441,6 +4462,7 @@ public struct DockMusicPlayerView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
+    @State private var hoverLeaveTask: Task<Void, Never>?
 
     public init(manager: MusicPlayerManager, hostedInNativeGlassPanel: Bool = false) {
         self.manager = manager
@@ -4541,10 +4563,18 @@ public struct DockMusicPlayerView: View {
 
                         Button {
                             manager.performHaptic()
-                            if !manager.settings.isSurfaceEnabled(.floating) {
-                                manager.setSurface(.floating, enabled: true)
+                            if manager.settings.isSurfaceEnabled(.floating) {
+                                manager.isLyricsDrawerOpen.toggle()
+                            } else if manager.settings.isSurfaceEnabled(.notch) {
+                                if manager.isNotchExpanded && manager.activeNotchTab == .lyrics {
+                                    manager.activeNotchTab = .none
+                                } else {
+                                    manager.isNotchExpanded = true
+                                    manager.activeNotchTab = .lyrics
+                                }
+                            } else {
+                                manager.refreshLyrics(force: true)
                             }
-                            manager.isLyricsDrawerOpen.toggle()
                         } label: {
                             Image(systemName: manager.isLyricsDrawerOpen ? "quote.bubble.fill" : "quote.bubble")
                                 .font(.system(size: 12, weight: .semibold))
@@ -4631,8 +4661,20 @@ public struct DockMusicPlayerView: View {
             }
         }
         .onHover { hovering in
-            withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
-                isHovered = hovering
+            hoverLeaveTask?.cancel()
+            hoverLeaveTask = nil
+            if hovering {
+                withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
+                    isHovered = true
+                }
+            } else {
+                hoverLeaveTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(140))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
+                        isHovered = false
+                    }
+                }
             }
         }
     }
@@ -4679,6 +4721,8 @@ public struct LockScreenMusicPlayerView: View {
                 ? max(220, geo.size.width - splitArtSize - splitSpacing - splitHorizontalPadding * 2)
                 : 520
             let isCompactWindow = (manager.lockScreenDisplayMode == .collapsed && !isPreview)
+            let topSafeInset = max(geo.safeAreaInsets.top, Self.topSafeAreaInset(for: geo.size))
+            let compactClockTopPadding = max(48, topSafeInset + 14)
 
             ZStack {
                 if manager.lockScreenDisplayMode == .collapsed {
@@ -4699,11 +4743,11 @@ public struct LockScreenMusicPlayerView: View {
                     VStack(spacing: 0) {
                         if isSplitMode {
                             if manager.settings.lockScreenShowClock {
-                                lockScreenCompactClockHeader
-                                    .padding(.top, 34)
+                                lockScreenCompactClockHeader(pillBackdrop: false)
+                                    .padding(.top, compactClockTopPadding)
                                     .transition(.opacity)
                             } else {
-                                Spacer().frame(height: 34)
+                                Spacer().frame(height: compactClockTopPadding)
                             }
                             Spacer(minLength: 16)
                             HStack(alignment: .center, spacing: splitSpacing) {
@@ -4728,22 +4772,22 @@ public struct LockScreenMusicPlayerView: View {
                                 ZStack {
                                     if manager.lockScreenDisplayMode == .collapsed && isPreview {
                                         if manager.settings.lockScreenCompactClock {
-                                            lockScreenCompactClockHeader
-                                                .padding(.top, 34)
+                                            lockScreenCompactClockHeader(pillBackdrop: false)
+                                                .padding(.top, compactClockTopPadding)
                                                 .transition(.opacity)
                                         } else {
                                             lockScreenLargeClockHeader
-                                                .padding(.top, max(52, geo.size.height * 0.08))
+                                                .padding(.top, max(52, topSafeInset + 20, geo.size.height * 0.08))
                                                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
                                         }
                                     } else if manager.lockScreenDisplayMode == .fullArtwork {
-                                        lockScreenCompactClockHeader
-                                            .padding(.top, 34)
+                                        lockScreenCompactClockHeader(pillBackdrop: true)
+                                            .padding(.top, compactClockTopPadding)
                                             .transition(.opacity)
                                     }
                                 }
                             } else {
-                                Spacer().frame(height: 34)
+                                Spacer().frame(height: compactClockTopPadding)
                             }
                             Spacer()
                             compactNotificationBar(
@@ -4930,17 +4974,54 @@ public struct LockScreenMusicPlayerView: View {
 
     // MARK: - Clock Headers
 
-    private var lockScreenCompactClockHeader: some View {
+    public static func formattedClockTime(
+        _ date: Date,
+        compact: Bool,
+        locale: Locale = .autoupdatingCurrent,
+        timeZone: TimeZone = .autoupdatingCurrent
+    ) -> String {
+        let template = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale) ?? ""
+        let uses24Hour = template.contains("H") || template.contains("k")
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        if uses24Hour {
+            formatter.dateFormat = "HH:mm"
+        } else {
+            formatter.dateFormat = compact ? "h:mm a" : "h:mm"
+        }
+        return formatter.string(from: date)
+    }
+
+    private static func topSafeAreaInset(for size: CGSize) -> CGFloat {
+        if let matched = NSScreen.screens.first(where: {
+            abs($0.frame.width - size.width) < 2 && abs($0.frame.height - size.height) < 2
+        }) {
+            return matched.safeAreaInsets.top
+        }
+        return NSScreen.main?.safeAreaInsets.top ?? 0
+    }
+
+    private func lockScreenCompactClockHeader(pillBackdrop: Bool) -> some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
             HStack(spacing: 8) {
-                Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
+                Text(Self.formattedClockTime(context.date, compact: true))
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .foregroundStyle(.white.opacity(0.95))
                 Text(context.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                     .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.76))
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+            .padding(.horizontal, pillBackdrop ? 14 : 0)
+            .padding(.vertical, pillBackdrop ? 6 : 0)
+            .background {
+                if pillBackdrop {
+                    Capsule(style: .continuous)
+                        .fill(Color.black.opacity(0.28))
+                        .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
+                }
             }
             .shadow(color: Color.black.opacity(0.35), radius: 6, y: 2)
         }
@@ -4952,7 +5033,7 @@ public struct LockScreenMusicPlayerView: View {
                 Text(context.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.88))
-                Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
+                Text(Self.formattedClockTime(context.date, compact: false))
                     .font(.system(size: 86, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())

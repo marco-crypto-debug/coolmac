@@ -1,7 +1,7 @@
 # 🧠 Project Agent Memory: coolmac
 
 > **專案名稱 Project**: `coolmac`
-> **最後更新時間 Last Updated**: `2026-12-26 18:16:00 +0800`
+> **最後更新時間 Last Updated**: `2026-12-26 19:28:00 +0800`
 > **適用 Agents**: OpenCode, Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, OmO
 
 ---
@@ -25,6 +25,13 @@
 
 ## 🕒 1. Episodic Action Timeline (以前的 Agent 做了些什麼)
 <!-- EPISODIC_LOG_START -->
+### 🔹 [2026-12-26T19:28:00+08:00] @OpenCode
+- **Summary**: Fixed Floating Player title downward-jump animation glitch, Lock Screen clock/time formatting & notch overlap bug in `.lyrics`/`.fullArtwork`, plus remaining Floating/Notch/Dock/Lock Screen interaction defects; verified `108/108` XCTests (`18/18` `MusicPlayerTests`) green.
+- **Root Causes & Fixes**:
+  1. **Floating Player Title Downward-Jump & Glass Clipping (`Views/Components/MusicPlayerPanels.swift`)**: `updateFloatingPanelHeight()` had `context.allowsImplicitAnimation = true` during AppKit bottom-up `panel.animator().setFrame`, and `FloatingMusicPlayerView` placed `.animation(..., value: bottomDrawerState)` on the root `VStack` without pinning `topCardHeight`, causing the top header/song title to get pulled downward whenever a drawer opened. Set `allowsImplicitAnimation = false` (unified `0.28s` curve), pinned the top `ZStack` to `topCardHeight` with `.opacity` card transitions scoped only to `cardVisualState`, wrapped `activeDrawerSection` in a clipped `VStack`, removed the colliding root `.simultaneousGesture(DragGesture)`, and stopped setting `masksToBounds = true` on `NSGlassEffectView.layer`.
+  2. **Lock Screen Clock/Time Bug & Expand/Collapse Race (`Views/Components/MusicPlayerPanels.swift`)**: `.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)` stripped AM/PM while forcing 2-digit hours on 12-hour locales (showing `07:18` at 7:18 PM), and `.padding(.top, 34)` inside `.ignoresSafeArea()` placed `lockScreenCompactClockHeader` directly behind the MacBook camera notch in `.lyrics`/`.fullArtwork`. Added locale-aware `LockScreenMusicPlayerView.formattedClockTime(_:compact:)` (`h:mm a` / `h:mm` for 12h, `HH:mm` for 24h), dynamic notch-safe `topSafeAreaInset(for:)` padding (`max(48, topSafeInset + 14)`), translucent glass pill backdrop over `.fullArtwork`, instant full-screen frame snap on expand / `300ms` delayed shrink on collapse (eliminating the `NSPanel` vs `GeometryReader` race), mutable `MusicPlayerOverlayPanel.allowsKeyWindow` (enabled only when expanded/preview), and idempotent `SkyLightLockScreenBridge.attachToLockScreen`.
+  3. **Notch & Dock Polish (`Views/Components/MusicPlayerPanels.swift`)**: Bumped `notchExpandedSize` (`396×228`), `notchExpandedDrawerSize` (`396×368`), and `notchWindowSize` (`448×396`) so the bottom tab strip never clips on notched MacBooks; added an `8pt` collapsed hover chin in `NotchPassThroughHostingView`; moved swipe-up collapse `DragGesture` off the root onto the top header `HStack` (away from scrubber/scroll areas); wired `notchSourcesDrawer` play/pause button to `manager.toggleSourcePlayback(_:)`; auto-collapsed when `activeNotchTab` resets to `.none` while unhovered; debounced Dock hover-leave by `140ms`; and stopped Dock Lyrics button from auto-enabling `.floating`.
+- **Files Touched**: `Sources/MacFanController/Views/Components/MusicPlayerPanels.swift`, `Tests/MacFanControllerTests/MusicPlayerTests.swift`, `AGENT_MEMORY.md`.
 ### 🔹 [2026-12-26T18:16:00+08:00] @OmO
 - **Summary**: Fixed Dynamic Island (small & large), Floating Island Liquid Glass animations, and Lock Screen Music Player layout/interaction bugs aligned with Liqoria public specs (zero Connect-to-Spotify OAuth); verified `17/17` `MusicPlayerTests` (including offscreen `NSHostingView` rendering + hit-test coordinate verification), `12/12` `AwakeSessionTests`, `14/14` `CinemaSoundTests`, `14/14` `TrackpadGestureTests`, and `swift run MacFanController --verify` green.
 - **Root Causes & Fixes**:

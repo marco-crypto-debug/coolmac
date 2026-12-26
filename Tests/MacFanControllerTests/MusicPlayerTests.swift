@@ -1075,4 +1075,45 @@ final class MusicPlayerTests: XCTestCase {
             XCTAssertEqual(host.frame.height, expectedHeight)
         }
     }
+
+    @MainActor
+    func testLockScreenClockFormattingNotchMetricsAndOverlayKeyWindow() {
+        var comps = DateComponents()
+        comps.year = 2026
+        comps.month = 12
+        comps.day = 26
+        comps.hour = 19
+        comps.minute = 18
+        comps.second = 0
+        let utc = TimeZone(secondsFromGMT: 0)!
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        let eveningDate = calendar.date(from: comps)!
+
+        // 12-hour locale (e.g. en_US) must show AM/PM in compact mode and never leading-zero "07:18"
+        let usLocale = Locale(identifier: "en_US")
+        let compact12h = LockScreenMusicPlayerView.formattedClockTime(eveningDate, compact: true, locale: usLocale, timeZone: utc)
+        let large12h = LockScreenMusicPlayerView.formattedClockTime(eveningDate, compact: false, locale: usLocale, timeZone: utc)
+        XCTAssertTrue(compact12h.contains("7:18") && compact12h.uppercased().contains("PM"), "Expected 7:18 PM, got \(compact12h)")
+        XCTAssertFalse(compact12h.hasPrefix("07:"), "12-hour compact clock must not show ambiguous leading zero: \(compact12h)")
+        XCTAssertEqual(large12h, "7:18")
+
+        // 24-hour locale (e.g. en_GB / de_DE) must show 19:18
+        let deLocale = Locale(identifier: "de_DE")
+        let compact24h = LockScreenMusicPlayerView.formattedClockTime(eveningDate, compact: true, locale: deLocale, timeZone: utc)
+        let large24h = LockScreenMusicPlayerView.formattedClockTime(eveningDate, compact: false, locale: deLocale, timeZone: utc)
+        XCTAssertEqual(compact24h, "19:18")
+        XCTAssertEqual(large24h, "19:18")
+
+        // Notch expanded geometry must have enough height to clear notched MacBook top bar without clipping tab strip
+        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedSize.height, 224)
+        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedDrawerSize.height, 360)
+        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchWindowSize.height, MusicPlayerWindowCoordinator.notchExpandedDrawerSize.height)
+
+        // MusicPlayerOverlayPanel allowsKeyWindow toggles dynamically for Lock Screen collapsed vs expanded
+        let panel = MusicPlayerOverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180), allowsKeyWindow: false)
+        XCTAssertFalse(panel.canBecomeKey)
+        panel.allowsKeyWindow = true
+        XCTAssertTrue(panel.canBecomeKey)
+    }
 }
