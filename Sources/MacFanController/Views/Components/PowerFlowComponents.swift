@@ -533,24 +533,27 @@ public struct PowerHistoryChartView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
                 legendDot(color: .blue, label: L("System Load", "系統負載"))
                 legendDot(color: .teal, label: L("Adapter Input", "充電器輸入"))
+                Spacer(minLength: 0)
+            }
 
-                Spacer()
+            HStack(spacing: 12) {
+                Text(L("Avg \(PowerFormatters.watts(averageSystemWatts))", "平均 \(PowerFormatters.watts(averageSystemWatts))"))
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
 
-                HStack(spacing: 12) {
-                    Text(L("Avg \(PowerFormatters.watts(averageSystemWatts))", "平均 \(PowerFormatters.watts(averageSystemWatts))"))
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                Text(L("Peak \(PowerFormatters.watts(peakSystemWatts))", "峰值 \(PowerFormatters.watts(peakSystemWatts))"))
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
 
-                    Text(L("Peak \(PowerFormatters.watts(peakSystemWatts))", "峰值 \(PowerFormatters.watts(peakSystemWatts))"))
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
+                Spacer(minLength: 0)
             }
 
             GeometryReader { geo in
@@ -1325,7 +1328,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
             }
             .padding(.horizontal, 2)
 
-            PowerHistoryChartView(points: viewModel.powerHistory, chartHeight: 128)
+            PowerHistoryChartView(points: viewModel.powerHistory, chartHeight: 108)
                 .padding(12)
                 .background(chartSurface)
                 .frame(height: 178)

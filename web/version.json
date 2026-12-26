@@ -1,8 +1,8 @@
 {
   "version": "1.5.3",
   "build": 19,
-  "publishedAt": "2026-12-26T09:30:51Z",
+  "publishedAt": "2026-12-26T09:40:30Z",
   "downloadURL": "https://coolmac.pages.dev/CoolMac.dmg",
-  "sha256": "2e4c94e47effbe0fdbc452fd07dea92b5e4ccb7139c93b9324234a408d71eae0",
+  "sha256": "1b422feb6617134836401e536bcf9996f3907ff9227ce2df6936bd726e2d94d7",
   "releaseNotes": "CoolMac v1.5.3 (Build 19): Native macOS fan control, AppleSMC power telemetry, and Force Touch Trackpad Edges."
 }
