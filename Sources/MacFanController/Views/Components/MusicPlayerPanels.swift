@@ -202,6 +202,12 @@ private struct WindowDragHandleView: NSViewRepresentable {
     func updateNSView(_ nsView: DragThroughNSView, context: Context) {}
 }
 
+// MARK: - First-Mouse NSHostingView (Instant Clicks on Lock Screen & Overlay Panels)
+
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 // MARK: - SkyLight Lock Screen Space Bridge
 
 @MainActor
@@ -210,6 +216,8 @@ private final class SkyLightLockScreenBridge {
     private typealias SpaceCreateFn = @convention(c) (Int32, Int32, Int32) -> UInt64
     private typealias SpaceSetAbsoluteLevelFn = @convention(c) (Int32, UInt64, Int32) -> Int32
     private typealias SpaceAddWindowsFn = @convention(c) (Int32, UInt64, CFArray, Int32) -> Void
+    private typealias AddWindowsToSpacesFn = @convention(c) (Int32, CFArray, CFArray) -> Void
+    private typealias RemoveWindowsFromSpacesFn = @convention(c) (Int32, CFArray, CFArray) -> Void
     private typealias ShowSpacesFn = @convention(c) (Int32, CFArray) -> Void
     private typealias HideSpacesFn = @convention(c) (Int32, CFArray) -> Void
     private typealias SpaceDestroyFn = @convention(c) (Int32, UInt64) -> Void
@@ -219,10 +227,14 @@ private final class SkyLightLockScreenBridge {
     private var spaceCreate: SpaceCreateFn?
     private var spaceSetLevel: SpaceSetAbsoluteLevelFn?
     private var spaceAddWindows: SpaceAddWindowsFn?
+    private var addWindowsToSpaces: AddWindowsToSpacesFn?
+    private var removeWindowsFromSpaces: RemoveWindowsFromSpacesFn?
     private var showSpaces: ShowSpacesFn?
     private var hideSpaces: HideSpacesFn?
     private var spaceDestroy: SpaceDestroyFn?
+    private var lockScreenSpaceLevel: Int32 = 400
     private var activeSpaceID: UInt64 = 0
+    private var attachedWindowNumbers: [Int] = []
 
     init() {
         let path = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
@@ -232,36 +244,51 @@ private final class SkyLightLockScreenBridge {
         if let sym = dlsym(h, "SLSSpaceCreate") { spaceCreate = unsafeBitCast(sym, to: SpaceCreateFn.self) }
         if let sym = dlsym(h, "SLSSpaceSetAbsoluteLevel") { spaceSetLevel = unsafeBitCast(sym, to: SpaceSetAbsoluteLevelFn.self) }
         if let sym = dlsym(h, "SLSSpaceAddWindowsAndRemoveFromSpaces") { spaceAddWindows = unsafeBitCast(sym, to: SpaceAddWindowsFn.self) }
+        if let sym = dlsym(h, "SLSAddWindowsToSpaces") { addWindowsToSpaces = unsafeBitCast(sym, to: AddWindowsToSpacesFn.self) }
+        if let sym = dlsym(h, "SLSRemoveWindowsFromSpaces") { removeWindowsFromSpaces = unsafeBitCast(sym, to: RemoveWindowsFromSpacesFn.self) }
         if let sym = dlsym(h, "SLSShowSpaces") { showSpaces = unsafeBitCast(sym, to: ShowSpacesFn.self) }
         if let sym = dlsym(h, "SLSHideSpaces") { hideSpaces = unsafeBitCast(sym, to: HideSpacesFn.self) }
         if let sym = dlsym(h, "SLSSpaceDestroy") { spaceDestroy = unsafeBitCast(sym, to: SpaceDestroyFn.self) }
+        if let sym = dlsym(h, "kSLSSpaceAbsoluteLevelNotificationCenterAtScreenLock") {
+            lockScreenSpaceLevel = sym.assumingMemoryBound(to: Int32.self).pointee
+        }
     }
 
     func attachToLockScreen(windowNumbers: [Int]) {
         guard !windowNumbers.isEmpty,
-              let mainConnection, let spaceCreate, let spaceSetLevel, let spaceAddWindows, let showSpaces else {
+              let mainConnection, let spaceCreate, let spaceSetLevel, let showSpaces else {
             return
         }
         let cid = mainConnection()
         if activeSpaceID == 0 {
             let sid = spaceCreate(cid, 1, 0)
             guard sid != 0 else { return }
-            _ = spaceSetLevel(cid, sid, 400)
+            _ = spaceSetLevel(cid, sid, lockScreenSpaceLevel)
             activeSpaceID = sid
         }
         let winArray = windowNumbers.map { NSNumber(value: $0) } as CFArray
         let spaceArray = [NSNumber(value: activeSpaceID)] as CFArray
-        spaceAddWindows(cid, activeSpaceID, winArray, 7)
+        if let addWindowsToSpaces {
+            addWindowsToSpaces(cid, winArray, spaceArray)
+        } else {
+            spaceAddWindows?(cid, activeSpaceID, winArray, 7)
+        }
         showSpaces(cid, spaceArray)
+        attachedWindowNumbers = windowNumbers
     }
 
     func detachLockScreenSpace() {
         guard activeSpaceID != 0, let mainConnection else { return }
         let cid = mainConnection()
         let spaceArray = [NSNumber(value: activeSpaceID)] as CFArray
+        if !attachedWindowNumbers.isEmpty, let removeWindowsFromSpaces {
+            let winArray = attachedWindowNumbers.map { NSNumber(value: $0) } as CFArray
+            removeWindowsFromSpaces(cid, winArray, spaceArray)
+        }
         hideSpaces?(cid, spaceArray)
         spaceDestroy?(cid, activeSpaceID)
         activeSpaceID = 0
+        attachedWindowNumbers.removeAll()
     }
 }
 
@@ -492,7 +519,7 @@ public final class MusicPlayerWindowCoordinator {
                 panel.appearance = NSAppearance(named: .darkAqua)
                 panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
 
-                let hosting = NSHostingView(
+                let hosting = FirstMouseHostingView(
                     rootView: LockScreenMusicPlayerView(manager: manager, isPreview: isPreview)
                 )
                 hosting.wantsLayer = true
@@ -537,11 +564,26 @@ public final class MusicPlayerWindowCoordinator {
     private func installLockPreviewKeyMonitor() {
         guard lockPreviewKeyMonitor == nil else { return }
         lockPreviewKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53 { // Escape
-                self?.manager.dismissLockScreenPreview()
+            guard let self else { return event }
+            switch event.keyCode {
+            case 53: // Escape
+                self.manager.dismissLockScreenPreview()
                 return nil
+            case 49: // Space
+                self.manager.performHaptic(.generic)
+                self.manager.playPause()
+                return nil
+            case 123: // Left Arrow
+                self.manager.performHaptic(.generic)
+                self.manager.previousTrack()
+                return nil
+            case 124: // Right Arrow
+                self.manager.performHaptic(.generic)
+                self.manager.nextTrack()
+                return nil
+            default:
+                return event
             }
-            return event
         }
     }
 
@@ -1607,7 +1649,7 @@ private struct MusicArtworkThumbnail: View {
                     lineWidth: 0.75
                 )
             }
-            .animation(.easeInOut(duration: 0.32), value: image != nil)
+            .animation(.spring(response: 0.44, dampingFraction: 0.84), value: image.map { ObjectIdentifier($0) })
 
             if showSourceBadge && sourceApp != .other {
                 ZStack {
@@ -1622,10 +1664,10 @@ private struct MusicArtworkThumbnail: View {
                 .padding(max(3, size * 0.04))
             }
         }
-        .scaleEffect(isPlaying ? 1.0 : 0.94)
-        .animation(.spring(response: 0.36, dampingFraction: 0.76), value: isPlaying)
-        .shadow(color: accent.opacity(0.24 * max(0.15, bloomStrength)), radius: size * 0.14, y: size * 0.05)
-        .shadow(color: Color.black.opacity(0.16), radius: size * 0.08, y: 2)
+        .scaleEffect(isPlaying ? 1.0 : (size >= 140 ? 0.88 : 0.94))
+        .animation(.spring(response: 0.48, dampingFraction: 0.78), value: isPlaying)
+        .shadow(color: accent.opacity((isPlaying ? 0.26 : 0.10) * max(0.15, bloomStrength)), radius: isPlaying ? size * 0.14 : size * 0.06, y: isPlaying ? size * 0.05 : size * 0.02)
+        .shadow(color: Color.black.opacity(isPlaying ? 0.24 : 0.14), radius: isPlaying ? size * 0.09 : size * 0.04, y: isPlaying ? 6 : 2)
     }
 }
 
