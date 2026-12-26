@@ -1,4 +1,0 @@
-PONG
-
-.build/arm64-apple-macosx/debug/MacFanController: cannot open `.build/arm64-apple-macosx/debug/MacFanController' (No such file or directory)
-.build/arm64-apple-macosx/debug/MacFanHelper:     cannot open `.build/arm64-apple-macosx/debug/MacFanHelper' (No such file or directory)

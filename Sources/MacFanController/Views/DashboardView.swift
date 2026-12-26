@@ -957,11 +957,6 @@ public struct DashboardView: View {
                         .padding(18)
                 }
 
-                TrioSettingsGroup(L("Power History (Last 60 Seconds)", "功耗歷史（最近 60 秒）")) {
-                    PowerHistoryChartView(points: viewModel.powerHistory)
-                        .padding(16)
-                }
-
                 HStack(alignment: .top, spacing: 16) {
                     TrioSettingsGroup(L("Battery Health", "電池健康度")) {
                         PanelDetailRowsView(rows: batteryHealthRows, showDividers: true)

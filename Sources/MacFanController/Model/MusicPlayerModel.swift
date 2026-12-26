@@ -230,6 +230,17 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     }
 }
 
+public enum LockScreenDisplayMode: String, Equatable, Sendable {
+    case collapsed
+    case fullArtwork
+    case lyrics
+    case queue
+
+    public var isSplitMode: Bool {
+        self == .lyrics || self == .queue
+    }
+}
+
 public enum DockOrientation: String, Codable, Equatable, Sendable {
     case bottom
     case left

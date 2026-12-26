@@ -273,9 +273,21 @@ public final class MusicPlayerManager: @unchecked Sendable {
             }
         }
     }
+    public var lockScreenDisplayMode: LockScreenDisplayMode = .collapsed {
+        didSet {
+            guard oldValue != lockScreenDisplayMode else { return }
+            let expanded = lockScreenDisplayMode != .collapsed
+            if isLockScreenExpanded != expanded {
+                isLockScreenExpanded = expanded
+            }
+        }
+    }
     public var isLockScreenExpanded: Bool = false {
         didSet {
             guard oldValue != isLockScreenExpanded else { return }
+            if !isLockScreenExpanded && lockScreenDisplayMode != .collapsed {
+                lockScreenDisplayMode = .collapsed
+            }
             DispatchQueue.main.async { [weak self] in
                 self?.onLockScreenExpansionChanged?()
             }
@@ -297,6 +309,8 @@ public final class MusicPlayerManager: @unchecked Sendable {
     private var visualTimer: Timer?
     private var visualPhase: Double = 0
     private var isPollingInFlight = false
+    private var needsRescheduledPoll = false
+    private var commandGeneration: UInt64 = 0
     private var isUIConsumerVisible = false
     private var isDisplayAsleep = false
     private var lastArtworkURL: String?
@@ -306,6 +320,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
     private var lyricsCache: [String: LyricsState] = [:]
     private var artworkCache: [String: NSImage] = [:]
     private var queueCache: [String: [MusicQueueItem]] = [:]
+    private var removedQueueItemIDsByContext: [String: Set<String>] = [:]
     private var lyricsTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var queueTask: Task<Void, Never>?
@@ -403,7 +418,42 @@ public final class MusicPlayerManager: @unchecked Sendable {
         settings = updated
     }
 
+    private func beginCommandGeneration() {
+        cacheLock.lock()
+        commandGeneration &+= 1
+        cacheLock.unlock()
+    }
+
+    public var activeSourceApp: MusicSourceApp {
+        resolvedActiveSource()
+    }
+
+    private func resolvedActiveSource() -> MusicSourceApp {
+        if track.hasTrack, track.sourceApp != .other {
+            return track.sourceApp
+        }
+        if let playing = availableSources.first(where: { $0.isPlaying && $0.hasTrack }) {
+            return playing.sourceApp
+        }
+        if let known = availableSources.first(where: { $0.hasTrack }) {
+            return known.sourceApp
+        }
+        if let first = availableSources.first {
+            return first.sourceApp
+        }
+        return track.sourceApp
+    }
+
+    private func queueContextKey(for snapshot: TrackSnapshot) -> String {
+        let album = snapshot.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let artist = snapshot.artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let title = snapshot.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let anchor = album.isEmpty ? title : album
+        return "\(snapshot.sourceApp.rawValue)|\(anchor)|\(artist)"
+    }
+
     public func sendCommand(_ command: MusicControlCommand, to source: MusicSourceApp) {
+        beginCommandGeneration()
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(command, activeSource: source)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -414,6 +464,8 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
     public func playPause() {
         let nextState: PlaybackState = track.playbackState == .playing ? .paused : .playing
+        let source = resolvedActiveSource()
+        beginCommandGeneration()
         if track.hasTrack {
             var optimistic = track
             optimistic.elapsed = track.estimatedElapsed()
@@ -421,7 +473,6 @@ public final class MusicPlayerManager: @unchecked Sendable {
             optimistic.capturedAt = Date()
             track = optimistic
         }
-        let source = track.sourceApp
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.playPause, activeSource: source)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
@@ -432,7 +483,8 @@ public final class MusicPlayerManager: @unchecked Sendable {
     }
 
     public func nextTrack() {
-        let source = track.sourceApp
+        let source = resolvedActiveSource()
+        beginCommandGeneration()
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.nextTrack, activeSource: source)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
@@ -442,7 +494,8 @@ public final class MusicPlayerManager: @unchecked Sendable {
     }
 
     public func previousTrack() {
-        let source = track.sourceApp
+        let source = resolvedActiveSource()
+        beginCommandGeneration()
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.previousTrack, activeSource: source)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
@@ -453,12 +506,13 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
     public func seek(to seconds: TimeInterval) {
         let clamped = track.duration > 0 ? min(max(seconds, 0), track.duration) : max(0, seconds)
+        beginCommandGeneration()
         var optimistic = track
         optimistic.elapsed = clamped
         optimistic.capturedAt = Date()
         track = optimistic
         liveElapsed = clamped
-        let source = track.sourceApp
+        let source = resolvedActiveSource()
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.seek(clamped), activeSource: source)
         }
@@ -466,50 +520,91 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
     public func setVolume(_ volume: Double) {
         let clamped = min(max(volume, 0), 1)
+        let source = resolvedActiveSource()
+        beginCommandGeneration()
         var optimistic = track
         optimistic.volume = clamped
         track = optimistic
-        let source = track.sourceApp
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.setVolume(clamped), activeSource: source)
         }
     }
 
     public func toggleShuffle() {
+        let source = resolvedActiveSource()
+        beginCommandGeneration()
         var optimistic = track
         optimistic.shuffleEnabled.toggle()
         track = optimistic
-        let source = track.sourceApp
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.toggleShuffle, activeSource: source)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.pollNow()
+            }
         }
     }
 
     public func cycleRepeat() {
-        let nextMode = track.repeatMode.next
+        let source = resolvedActiveSource()
+        let nextMode: RepeatMode
+        if source == .spotify {
+            // Spotify AppleScript exposes repeat off/all only (repeat-one requires Web API OAuth).
+            nextMode = track.repeatMode == .off ? .all : .off
+        } else {
+            nextMode = track.repeatMode.next
+        }
+        beginCommandGeneration()
         var optimistic = track
         optimistic.repeatMode = nextMode
         track = optimistic
-        let source = track.sourceApp
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.cycleRepeat(nextMode), activeSource: source)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.pollNow()
+            }
         }
     }
 
     public func toggleLike() {
+        let source = resolvedActiveSource()
+        beginCommandGeneration()
         var optimistic = track
         optimistic.isLiked.toggle()
         track = optimistic
-        let source = track.sourceApp
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.toggleLike, activeSource: source)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.pollNow()
+            }
         }
     }
 
     public func openActiveSourceApp() {
-        let source = track.hasTrack ? track.sourceApp : .appleMusic
+        let source = track.hasTrack && track.sourceApp != .other ? track.sourceApp : resolvedActiveSource()
+        beginCommandGeneration()
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.openSourceApp(source), activeSource: source)
+        }
+    }
+
+    public func selectSource(_ source: MusicSourceStatus) {
+        performHaptic(.alignment)
+        if track.hasTrack, track.sourceApp != source.sourceApp, track.playbackState == .playing {
+            sendCommand(.pause, to: track.sourceApp)
+        }
+        sendCommand(.play, to: source.sourceApp)
+        isSourcesDrawerOpen = false
+    }
+
+    public func toggleSourcePlayback(_ source: MusicSourceStatus) {
+        performHaptic(.generic)
+        if source.isPlaying {
+            sendCommand(.pause, to: source.sourceApp)
+        } else {
+            if track.hasTrack, track.sourceApp != source.sourceApp, track.playbackState == .playing {
+                sendCommand(.pause, to: track.sourceApp)
+            }
+            sendCommand(.play, to: source.sourceApp)
         }
     }
 
@@ -724,6 +819,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
     }
 
     public func playSearchResult(_ result: MusicSearchResult) {
+        beginCommandGeneration()
         pollQueue.async { [weak self] in
             self?.backend.playSearchResult(result)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -755,25 +851,45 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
     public func playQueueOrHistoryItem(_ item: MusicQueueItem) {
         performHaptic(.generic)
-        let result = MusicSearchResult(
-            title: item.title,
-            artist: item.artist,
-            album: item.album,
-            duration: item.duration,
-            sourceApp: item.sourceApp,
-            persistentID: item.persistentID
-        )
-        playSearchResult(result)
+        let source = item.sourceApp == .other ? resolvedActiveSource() : item.sourceApp
+        beginCommandGeneration()
+        pollQueue.async { [weak self] in
+            self?.backend.sendCommand(.playQueueItem(item), activeSource: source)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.pollNow()
+            }
+        }
     }
 
     public func enqueue(_ item: MusicQueueItem) {
+        let context = queueContextKey(for: track)
+        if var removed = removedQueueItemIDsByContext[context] {
+            removed.remove(item.id)
+            removedQueueItemIDsByContext[context] = removed
+        }
         if !queue.contains(where: { $0.id == item.id }) {
             queue.append(item)
+        }
+        if var cached = queueCache[track.id], !cached.contains(where: { $0.id == item.id }) {
+            cached.append(item)
+            queueCache[track.id] = cached
         }
     }
 
     public func removeFromQueue(id: String) {
+        guard let item = queue.first(where: { $0.id == id }) else { return }
+        performHaptic(.alignment)
         queue.removeAll { $0.id == id }
+        if var cached = queueCache[track.id] {
+            cached.removeAll { $0.id == id }
+            queueCache[track.id] = cached
+        }
+        let context = queueContextKey(for: track)
+        removedQueueItemIDsByContext[context, default: []].insert(id)
+        let source = item.sourceApp == .other ? resolvedActiveSource() : item.sourceApp
+        pollQueue.async { [weak self] in
+            self?.backend.sendCommand(.removeQueueItem(item), activeSource: source)
+        }
     }
 
     public func activeLyricLine(at date: Date = Date()) -> LyricLine? {
@@ -787,10 +903,12 @@ public final class MusicPlayerManager: @unchecked Sendable {
         guard settings.isEnabled, !isDisplayAsleep else { return }
         cacheLock.lock()
         if isPollingInFlight {
+            needsRescheduledPoll = true
             cacheLock.unlock()
             return
         }
         isPollingInFlight = true
+        let generation = commandGeneration
         cacheLock.unlock()
 
         pollQueue.async { [weak self] in
@@ -800,8 +918,18 @@ public final class MusicPlayerManager: @unchecked Sendable {
                 guard let self else { return }
                 self.cacheLock.lock()
                 self.isPollingInFlight = false
+                let shouldRepoll = self.needsRescheduledPoll
+                self.needsRescheduledPoll = false
+                let isCurrentGeneration = generation == self.commandGeneration
                 self.cacheLock.unlock()
-                self.applyPollResult(result)
+                // Drop stale results from polls started before a user command so optimistic
+                // repeat/shuffle/play state is never reverted by an older readback.
+                if isCurrentGeneration {
+                    self.applyPollResult(result)
+                }
+                if shouldRepoll {
+                    self.pollNow()
+                }
             }
         }
     }
@@ -832,9 +960,11 @@ public final class MusicPlayerManager: @unchecked Sendable {
         track = result.track
         liveElapsed = result.track.estimatedElapsed()
 
+        let removedQueueIDs = removedQueueItemIDsByContext[queueContextKey(for: result.track)] ?? []
+        let filteredQueue = result.queue.filter { !removedQueueIDs.contains($0.id) }
         if !result.queue.isEmpty {
-            queue = result.queue
-            queueCache[result.track.id] = result.queue
+            queue = filteredQueue
+            queueCache[result.track.id] = filteredQueue
             lastQueueFetchTrackID = result.track.id
         } else if !result.track.hasTrack {
             queue = []
@@ -1142,11 +1272,14 @@ public final class MusicPlayerManager: @unchecked Sendable {
     private func triggerFallbackQueueFetchIfNeeded(for snapshot: TrackSnapshot) {
         guard snapshot.hasTrack else { return }
         lastQueueFetchTrackID = snapshot.id
+        let context = queueContextKey(for: snapshot)
+        let removedIDs = removedQueueItemIDsByContext[context] ?? []
 
         cacheLock.lock()
         if let cached = queueCache[snapshot.id], !cached.isEmpty {
+            let filtered = cached.filter { !removedIDs.contains($0.id) }
             cacheLock.unlock()
-            queue = cached
+            queue = filtered
             return
         }
         cacheLock.unlock()
@@ -1154,21 +1287,25 @@ public final class MusicPlayerManager: @unchecked Sendable {
         queueTask?.cancel()
         queueTask = Task { [weak self] in
             let resolved = await Self.fetchITunesUpNextQueue(for: snapshot)
+            let visible = resolved.filter { !removedIDs.contains($0.id) }
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self else { return }
-                if !resolved.isEmpty {
+                let latestRemoved = self.removedQueueItemIDsByContext[context] ?? []
+                let finalItems = resolved.filter { !latestRemoved.contains($0.id) }
+                if !finalItems.isEmpty {
                     self.cacheLock.lock()
                     if self.queueCache.count > 48 {
                         self.queueCache.removeAll()
                     }
-                    self.queueCache[snapshot.id] = resolved
+                    self.queueCache[snapshot.id] = finalItems
                     self.cacheLock.unlock()
                 }
-                if self.track.id == snapshot.id && self.queue.isEmpty {
-                    self.queue = resolved
+                if self.track.id == snapshot.id && (self.queue.isEmpty || self.queue != finalItems) {
+                    self.queue = finalItems
                 }
             }
+            _ = visible
         }
     }
 

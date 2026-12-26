@@ -1,1 +1,0 @@
-Audited 22 Swift files, 1 HTML, 1 CSS, 1 JS file. Found 21 missing i18n keys in web/app.js.

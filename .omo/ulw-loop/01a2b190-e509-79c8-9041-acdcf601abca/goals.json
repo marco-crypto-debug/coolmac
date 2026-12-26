@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "revision": 10,
+  "ledgerResetRevision": 1,
+  "brief": "Remove the entire HiDPI feature from CoolMac while preserving all display brightness features (native brightness, DDC/CI brightness/contrast/volume, XDR headroom boost, software dimming/gamma, and display brightness UI/controls). Update unit tests, verify with swift test and CoolMac --verify, log changes in AGENT_MEMORY.md, repack the app via ./pack.sh, and record commits in the git repository.\n",
+  "evidenceLayoutVersion": 2,
+  "createdAt": "2026-12-26T09:01:36.540Z",
+  "updatedAt": "2026-12-26T09:30:34.905Z",
+  "briefPath": ".omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/brief.md",
+  "goalsPath": ".omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/goals.json",
+  "ledgerPath": ".omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/ledger.jsonl",
+  "codexGoalMode": "aggregate",
+  "goals": [
+    {
+      "id": "G001-remove-the-entire-hidpi-feature-from",
+      "title": "Remove the entire HiDPI feature from CoolMac while preserving all dis...",
+      "objective": "Remove the entire HiDPI feature from CoolMac while preserving all display brightness features (native brightness, DDC/CI brightness/contrast/volume, XDR headroom boost, software dimming/gamma, and display brightness UI/controls). Update unit tests, verify with swift test and CoolMac --verify, log changes in AGENT_MEMORY.md, repack the app via ./pack.sh, and record commits in the git repository.",
+      "status": "in_progress",
+      "successCriteria": [
+        {
+          "id": "C001",
+          "scenario": "happy path for: Remove the entire HiDPI feature from CoolMac while preserving all display bri...",
+          "userModel": "happy",
+          "expectedEvidence": "Replace via agentToolkit.steer({ kind: \"revise_criterion\", source: \"finding\", goalId: \"G001-remove-the-entire-hidpi-feature-from\", criterionId: \"C001\", scenario, expectedEvidence, evidence, rationale }) (or pass successCriteria to addGoal) with observable happy-path proof for goal 1.",
+          "essential": true,
+          "capturedEvidence": "grep -rnE 'HiDPI|hidpi|VirtualDisplay|CGVirtualDisplay' Sources/ Tests/ returned ZERO_MATCHES; swift run MacFanController --verify passed showing Online Displays: 2 | IOAVService DDC Available: true, Built-in Retina Display NativeBright=78% MaxEDR=16.0x, G27M2Pro DDC=true MaxEDR=10.2x without HiDPI/CGVirtualDisplay; swift test passed 105/105 (0 failures).",
+          "status": "pass",
+          "capturedAt": "2026-12-26T09:30:34.898Z",
+          "artifacts": [
+            ".omo/evidence/ulw/01a2b190-e509-79c8-9041-acdcf601abca/G001-remove-the-entire-hidpi-feature-from/a1/grep-check.txt",
+            ".omo/evidence/ulw/01a2b190-e509-79c8-9041-acdcf601abca/G001-remove-the-entire-hidpi-feature-from/a1/cli-verify.txt",
+            ".omo/evidence/ulw/01a2b190-e509-79c8-9041-acdcf601abca/G001-remove-the-entire-hidpi-feature-from/a1/swift-test.txt"
+          ]
+        },
+        {
+          "id": "C002",
+          "scenario": "edge case (boundary/empty/malformed)",
+          "userModel": "edge",
+          "expectedEvidence": "Replace via agentToolkit.steer({ kind: \"revise_criterion\", source: \"finding\", goalId: \"G001-remove-the-entire-hidpi-feature-from\", criterionId: \"C002\", scenario, expectedEvidence, evidence, rationale }) (or pass successCriteria to addGoal) with boundary or malformed-input proof for: Remove the entire HiDPI feature from CoolMac while preserving all display bri....",
+          "essential": true,
+          "capturedEvidence": "All 105 XCTests passed (0 failures) including all display brightness, DDC/CI, software dimmer/warmth, XDR headroom boost, EDR clamping, sleep/lock compensation, and offscreen NSHostingView light/dark rendering tests after restoring stripped string-interpolation backslashes in DisplayModel.swift and DisplayControlManager.swift.",
+          "status": "pass",
+          "capturedAt": "2026-12-26T09:30:34.905Z",
+          "artifacts": [
+            ".omo/evidence/ulw/01a2b190-e509-79c8-9041-acdcf601abca/G001-remove-the-entire-hidpi-feature-from/a1/swift-test.txt"
+          ]
+        },
+        {
+          "id": "C003",
+          "scenario": "regression: adjacent surface still works",
+          "userModel": "regression",
+          "expectedEvidence": "Replace via agentToolkit.steer({ kind: \"revise_criterion\", source: \"finding\", goalId: \"G001-remove-the-entire-hidpi-feature-from\", criterionId: \"C003\", scenario, expectedEvidence, evidence, rationale }) (or pass successCriteria to addGoal) with regression proof for neighboring behavior after: Remove the entire HiDPI feature from CoolMac while preserving all display bri....",
+          "essential": false,
+          "capturedEvidence": null,
+          "status": "pending"
+        }
+      ],
+      "attempt": 1,
+      "createdAt": "2026-12-26T09:01:36.540Z",
+      "updatedAt": "2026-12-26T09:30:34.905Z",
+      "startedAt": "2026-12-26T09:03:36.342Z"
+    }
+  ],
+  "codexObjective": "Complete the durable ulw-loop plan in .omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/goals.json, including later accepted/appended stories, under the original brief constraints; use .omo/ulw-loop/01a2b190-e509-79c8-9041-acdcf601abca/ledger.jsonl as the audit trail.",
+  "activeGoalId": "G001-remove-the-entire-hidpi-feature-from"
+}

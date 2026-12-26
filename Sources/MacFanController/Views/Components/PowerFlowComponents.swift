@@ -509,9 +509,11 @@ public struct BatteryPowerFlowView: View {
 public struct PowerHistoryChartView: View {
     @Environment(\.colorScheme) private var colorScheme
     public let points: [PowerHistoryPoint]
+    public var chartHeight: CGFloat
 
-    public init(points: [PowerHistoryPoint]) {
+    public init(points: [PowerHistoryPoint], chartHeight: CGFloat = 136) {
         self.points = points
+        self.chartHeight = chartHeight
     }
 
     private var maxScaleWatts: Double {
@@ -622,7 +624,7 @@ public struct PowerHistoryChartView: View {
                     }
                 }
             }
-            .frame(height: 136)
+            .frame(height: chartHeight)
         }
     }
 
@@ -732,7 +734,6 @@ public struct BatteryTelemetryQuadGraphsView: View {
     @State private var hoveredLevelIndex: Int? = nil
     @State private var hoveredTempIndex: Int? = nil
     @State private var hoveredPowerIndex: Int? = nil
-    @State private var hoveredCapIndex: Int? = nil
 
     public init(viewModel: FanViewModel) {
         self.viewModel = viewModel
@@ -784,7 +785,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
                 powerConsumptionPanel
                     .frame(maxWidth: .infinity)
 
-                maximumCapacityPanel
+                powerHistoryPanel
                     .frame(maxWidth: .infinity)
             }
         }
@@ -1306,128 +1307,28 @@ public struct BatteryTelemetryQuadGraphsView: View {
         }
     }
 
-    // MARK: 4. Bottom-Right: Maximum Capacity (%)
+    // MARK: 4. Bottom-Right: Power History (Last 60 Seconds)
 
-    private var maximumCapacityPanel: some View {
-        let activeIdx = hoveredCapIndex
-        let activePt = activeIdx.flatMap { points.indices.contains($0) ? points[$0] : nil }
-        let shownCap = activePt.map { Int(round($0.maximumCapacityPercent)) } ?? snapshot.currentMaximumCapacityPercent
-
-        return VStack(alignment: .leading, spacing: 10) {
+    private var powerHistoryPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L("Maximum Capacity", "最大容量"))
+                    Text(L("Power History", "功耗歷史"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
-                    Text("\(shownCap) %")
+                    Text(L("Last 60 Seconds", "最近 60 秒"))
                         .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .monospacedDigit()
                         .foregroundStyle(.primary)
                 }
 
                 Spacer()
-
-                if let pt = activePt {
-                    Text(String(format: "%.1f%% · %@", pt.maximumCapacityPercent, Self.formatClock(pt.timestamp)))
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Self.orangeStroke)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Self.orangeStroke.opacity(0.14), in: Capsule())
-                        .padding(.bottom, 2)
-                }
             }
             .padding(.horizontal, 2)
 
-            GeometryReader { geo in
-                let w = max(1, geo.size.width)
-                let h = max(1, geo.size.height)
-                let topY: CGFloat = 24
-                let botY: CGFloat = h - 22
-                let midY: CGFloat = (topY + botY) * 0.5
-                let vals = points.map(\.maximumCapacityPercent)
-                let minV = (vals.min() ?? 80.0) - 0.6
-                let maxV = max(minV + 2.5, (vals.max() ?? 95.0) + 1.0)
-
-                ZStack(alignment: .topLeading) {
-                    chartSurface
-
-                    Path { p in
-                        for y in [topY, midY, botY] {
-                            p.move(to: CGPoint(x: 0, y: y))
-                            p.addLine(to: CGPoint(x: w, y: y))
-                        }
-                    }
-                    .stroke(gridLineStroke, lineWidth: 1)
-
-                    if points.count >= 2 {
-                        timeSeriesAreaPath(
-                            points: points,
-                            value: \.maximumCapacityPercent,
-                            minVal: minV,
-                            maxVal: maxV,
-                            leftX: 8,
-                            rightX: w - 8,
-                            topY: topY,
-                            bottomY: botY,
-                            areaBottomY: h
-                        )
-                        .fill(
-                            LinearGradient(
-                                colors: [Self.orangeStroke.opacity(0.35), Self.orangeStroke.opacity(0.02)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-
-                        timeSeriesLinePath(
-                            points: points,
-                            value: \.maximumCapacityPercent,
-                            minVal: minV,
-                            maxVal: maxV,
-                            leftX: 8,
-                            rightX: w - 8,
-                            topY: topY,
-                            bottomY: botY
-                        )
-                        .stroke(Self.orangeStroke, style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
-                    } else {
-                        collectingBadge
-                            .position(x: w * 0.5, y: midY)
-                    }
-
-                    if let pt = activePt ?? points.last {
-                        let ptX = xForTimestamp(pt.timestamp, leftX: 8, rightX: w - 8)
-                        let ratio = (pt.maximumCapacityPercent - minV) / max(0.001, maxV - minV)
-                        let ptY = botY - CGFloat(max(0, min(1, ratio))) * (botY - topY)
-
-                        if hoveredCapIndex != nil {
-                            Path { p in
-                                p.move(to: CGPoint(x: ptX, y: topY))
-                                p.addLine(to: CGPoint(x: ptX, y: botY))
-                            }
-                            .stroke(Self.orangeStroke.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                        }
-
-                        Circle()
-                            .fill(Self.orangeStroke)
-                            .frame(width: 8.5, height: 8.5)
-                            .position(x: ptX, y: ptY)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .contentShape(Rectangle())
-                .onContinuousHover { phase in
-                    switch phase {
-                    case .active(let loc):
-                        hoveredCapIndex = nearestPointIndex(forX: loc.x, leftX: 8, rightX: w - 8)
-                    case .ended:
-                        hoveredCapIndex = nil
-                    }
-                }
-            }
-            .frame(height: 178)
+            PowerHistoryChartView(points: viewModel.powerHistory, chartHeight: 128)
+                .padding(12)
+                .background(chartSurface)
+                .frame(height: 178)
         }
     }
 

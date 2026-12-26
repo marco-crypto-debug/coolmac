@@ -778,4 +778,137 @@ final class MusicPlayerTests: XCTestCase {
         manager.dismissLockScreenPreview()
         XCTAssertFalse(manager.isLockScreenExpanded)
     }
+
+    @MainActor
+    func testQueueItemActionsRepeatModesAndActiveSourceResolution() {
+        let suiteName = "com.coolmac.tests.music.queueactions.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.queueactions.settings",
+            startPolling: false
+        )
+        manager.settings.isEnabled = true
+
+        let track = TrackSnapshot(
+            title: "Current",
+            artist: "Artist A",
+            album: "Album A",
+            duration: 200,
+            elapsed: 10,
+            playbackState: .playing,
+            sourceApp: .appleMusic
+        )
+        let next = MusicQueueItem(
+            id: "am-q-PID1",
+            title: "Next",
+            artist: "Artist A",
+            album: "Album A",
+            duration: 180,
+            sourceApp: .appleMusic,
+            persistentID: "PID1"
+        )
+        manager.applyPollResult(MusicPollResult(track: track, queue: [next]))
+        XCTAssertEqual(manager.queue, [next])
+
+        // Removing queues a backend removal AND locally dismisses the item so the next
+        // poll cannot repopulate it from an unchanged system queue.
+        manager.removeFromQueue(id: next.id)
+        XCTAssertTrue(manager.queue.isEmpty)
+        manager.applyPollResult(MusicPollResult(track: track, queue: [next]))
+        XCTAssertTrue(manager.queue.isEmpty)
+
+        let removeExp = expectation(description: "remove command dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { removeExp.fulfill() }
+        wait(for: [removeExp], timeout: 1.0)
+        XCTAssertTrue(backend.recordedCommands.contains { command, source in
+            if case .removeQueueItem(let item) = command {
+                return item.id == next.id && source == .appleMusic
+            }
+            return false
+        })
+
+        // Re-enqueue clears the local dismissal and playback targets the queue item directly.
+        manager.enqueue(next)
+        XCTAssertEqual(manager.queue, [next])
+        manager.playQueueOrHistoryItem(next)
+        let playExp = expectation(description: "queue play command dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { playExp.fulfill() }
+        wait(for: [playExp], timeout: 1.0)
+        XCTAssertTrue(backend.recordedCommands.contains { command, source in
+            if case .playQueueItem(let item) = command {
+                return item == next && source == .appleMusic
+            }
+            return false
+        })
+
+        // Apple Music cycles through all three repeat modes.
+        manager.applyPollResult(MusicPollResult(track: track))
+        manager.cycleRepeat()
+        XCTAssertEqual(manager.track.repeatMode, .all)
+        manager.cycleRepeat()
+        XCTAssertEqual(manager.track.repeatMode, .one)
+        manager.cycleRepeat()
+        XCTAssertEqual(manager.track.repeatMode, .off)
+        let repeatExp = expectation(description: "repeat command dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { repeatExp.fulfill() }
+        wait(for: [repeatExp], timeout: 1.0)
+        XCTAssertTrue(backend.recordedCommands.contains { command, source in
+            if case .cycleRepeat(.one) = command {
+                return source == .appleMusic
+            }
+            return false
+        })
+
+        // Spotify AppleScript only supports boolean repeat (off <-> all), never repeat-one.
+        let spotifyTrack = TrackSnapshot(
+            title: "Spotify Song",
+            artist: "Artist B",
+            duration: 180,
+            elapsed: 0,
+            playbackState: .playing,
+            sourceApp: .spotify,
+            repeatMode: .off
+        )
+        manager.applyPollResult(MusicPollResult(track: spotifyTrack))
+        manager.cycleRepeat()
+        XCTAssertEqual(manager.track.repeatMode, .all)
+        manager.cycleRepeat()
+        XCTAssertEqual(manager.track.repeatMode, .off)
+
+        // Unknown `.other` now-playing resolves to the playing/known source instead of no-op.
+        let otherTrack = TrackSnapshot(
+            title: "Browser Song",
+            artist: "Artist C",
+            duration: 180,
+            elapsed: 5,
+            playbackState: .playing,
+            sourceApp: .other
+        )
+        manager.applyPollResult(MusicPollResult(
+            track: otherTrack,
+            availableSources: [
+                MusicSourceStatus(sourceApp: .spotify, title: "Spotify Song", artist: "Artist B", isPlaying: true),
+                MusicSourceStatus(sourceApp: .appleMusic)
+            ]
+        ))
+        XCTAssertEqual(manager.activeSourceApp, .spotify)
+        manager.cycleRepeat()
+        let otherExp = expectation(description: "resolved source command dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { otherExp.fulfill() }
+        wait(for: [otherExp], timeout: 1.0)
+        XCTAssertEqual(backend.recordedCommands.last?.1, .spotify)
+
+        // Lock screen display mode drives full-screen expansion and collapses cleanly.
+        XCTAssertFalse(manager.isLockScreenExpanded)
+        manager.lockScreenDisplayMode = .lyrics
+        XCTAssertTrue(manager.isLockScreenExpanded)
+        manager.lockScreenDisplayMode = .collapsed
+        XCTAssertFalse(manager.isLockScreenExpanded)
+    }
 }

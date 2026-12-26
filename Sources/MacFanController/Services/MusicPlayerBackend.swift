@@ -21,6 +21,8 @@ public struct MusicPollResult: Sendable {
 }
 
 public enum MusicControlCommand: Sendable {
+    case play
+    case pause
     case playPause
     case nextTrack
     case previousTrack
@@ -29,6 +31,8 @@ public enum MusicControlCommand: Sendable {
     case toggleShuffle
     case cycleRepeat(RepeatMode)
     case toggleLike
+    case playQueueItem(MusicQueueItem)
+    case removeQueueItem(MusicQueueItem)
     case openSourceApp(MusicSourceApp)
 }
 
@@ -52,6 +56,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     private var cachedAppleMusicQueueTrackID: String? = nil
     private var cachedAppleMusicQueueAt: Date = .distantPast
     private var cachedAppleMusicQueue: [MusicQueueItem] = []
+    private var pendingAppleMusicRepeatMode: RepeatMode? = nil
 
     private typealias MRMediaRemoteSendCommandFn = @convention(c) (Int, AnyObject?) -> Void
     private typealias MRMediaRemoteSetElapsedTimeFn = @convention(c) (Double) -> Void
@@ -203,6 +208,22 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         switch command {
         case .openSourceApp(let source):
             openApp(source)
+        case .play:
+            if activeSource == .appleMusic {
+                _ = executeAppleScript("tell application \"Music\" to play")
+            } else if activeSource == .spotify {
+                _ = executeAppleScript("tell application \"Spotify\" to play")
+            } else if let mrSendCommand {
+                mrSendCommand(0, nil)
+            }
+        case .pause:
+            if activeSource == .appleMusic {
+                _ = executeAppleScript("tell application \"Music\" to pause")
+            } else if activeSource == .spotify {
+                _ = executeAppleScript("tell application \"Spotify\" to pause")
+            } else if let mrSendCommand {
+                mrSendCommand(1, nil)
+            }
         case .playPause:
             if activeSource == .appleMusic {
                 _ = executeAppleScript("tell application \"Music\" to playpause")
@@ -257,16 +278,14 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             }
         case .cycleRepeat(let nextMode):
             if activeSource == .appleMusic {
-                let token: String
-                switch nextMode {
-                case .off: token = "off"
-                case .all: token = "all"
-                case .one: token = "one"
-                }
-                _ = executeAppleScript("tell application \"Music\" to set song repeat to \(token)")
+                applyAppleMusicRepeatMode(nextMode)
             } else if activeSource == .spotify {
+                // Spotify AppleScript exposes only boolean context repeat (off / all).
                 let flag = nextMode == .off ? "false" : "true"
                 _ = executeAppleScript("tell application \"Spotify\" to set repeating to \(flag)")
+            } else if let mrSendCommand {
+                // MediaRemote command 7 cycles repeat for players that honor system now-playing commands.
+                mrSendCommand(7, nil)
             }
         case .toggleLike:
             if activeSource == .appleMusic {
@@ -280,7 +299,189 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
                 end tell
                 """)
             }
+        case .playQueueItem(let item):
+            playQueueItem(item, activeSource: activeSource)
+        case .removeQueueItem(let item):
+            removeQueueItem(item, activeSource: activeSource)
         }
+    }
+
+    // MARK: - Queue Actions
+
+    private func playQueueItem(_ item: MusicQueueItem, activeSource: MusicSourceApp) {
+        let source = item.sourceApp == .other ? activeSource : item.sourceApp
+        switch source {
+        case .appleMusic:
+            playAppleMusicQueueItem(item)
+        case .spotify:
+            // Without Spotify Web API OAuth we cannot resolve an arbitrary track URI from iTunes metadata;
+            // open the closest Spotify search when there is no direct track ID.
+            if let pid = item.persistentID,
+               !pid.isEmpty,
+               pid.hasPrefix("spotify:") || pid.count == 22 {
+                let uri = pid.hasPrefix("spotify:") ? pid : "spotify:track:\(pid)"
+                _ = executeAppleScript("tell application \"Spotify\" to play track \"\(Self.escapeAppleScriptString(uri))\"")
+            } else {
+                let query = [item.title, item.artist]
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+                if let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                   let url = URL(string: "spotify:search:\(encoded)") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        case .youtubeMusic:
+            let query = [item.title, item.artist].filter { !$0.isEmpty }.joined(separator: " ")
+            if let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+               let url = URL(string: "https://music.youtube.com/search?q=\(encoded)") {
+                NSWorkspace.shared.open(url)
+            }
+        case .youtube:
+            let query = [item.title, item.artist].filter { !$0.isEmpty }.joined(separator: " ")
+            if let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+               let url = URL(string: "https://www.youtube.com/results?search_query=\(encoded)") {
+                NSWorkspace.shared.open(url)
+            }
+        case .cider, .browser, .other:
+            openApp(source)
+        }
+    }
+
+    private func removeQueueItem(_ item: MusicQueueItem, activeSource: MusicSourceApp) {
+        let source = item.sourceApp == .other ? activeSource : item.sourceApp
+        guard source == .appleMusic else { return }
+        let pid = Self.escapeAppleScriptString(item.persistentID ?? "")
+        let title = Self.escapeAppleScriptString(item.title)
+        let artist = Self.escapeAppleScriptString(item.artist)
+        let nameMatch = artist.isEmpty
+            ? "name is \"\(title)\""
+            : "name is \"\(title)\" and artist is \"\(artist)\""
+
+        var blocks: [String] = []
+        if !pid.isEmpty {
+            blocks.append("""
+            try
+                set t to first track of pl whose persistent ID is "\(pid)"
+                if (persistent ID of t) is not curPID then
+                    delete t
+                    return true
+                end if
+            end try
+            """)
+        }
+        blocks.append("""
+        try
+            set t to first track of pl whose \(nameMatch)
+            if (persistent ID of t) is not curPID then
+                delete t
+                return true
+            end if
+        end try
+        """)
+
+        let script = """
+        tell application "Music"
+            try
+                set pl to current playlist
+                set curPID to ""
+                try
+                    set curPID to persistent ID of current track
+                end try
+                \(blocks.joined(separator: "\n"))
+            end try
+            return false
+        end tell
+        """
+        _ = executeAppleScript(script)
+        lock.lock()
+        cachedAppleMusicQueueAt = .distantPast
+        cachedAppleMusicQueueTrackID = nil
+        cachedAppleMusicQueue = []
+        lock.unlock()
+    }
+
+    private func playAppleMusicQueueItem(_ item: MusicQueueItem) {
+        let title = Self.escapeAppleScriptString(item.title)
+        let artist = Self.escapeAppleScriptString(item.artist)
+        let pid = Self.escapeAppleScriptString(item.persistentID ?? "")
+        let nameMatch = artist.isEmpty
+            ? "name is \"\(title)\""
+            : "name is \"\(title)\" and artist is \"\(artist)\""
+
+        var blocks: [String] = []
+        if !pid.isEmpty {
+            blocks.append("""
+            try
+                set t to first track of current playlist whose persistent ID is "\(pid)"
+                play t
+                return true
+            end try
+            """)
+            blocks.append("""
+            try
+                set t to first track of library playlist 1 whose persistent ID is "\(pid)"
+                play t
+                return true
+            end try
+            """)
+        }
+        blocks.append("""
+        try
+            set t to first track of current playlist whose \(nameMatch)
+            play t
+            return true
+        end try
+        """)
+        blocks.append("""
+        try
+            set t to first track of library playlist 1 whose \(nameMatch)
+            play t
+            return true
+        end try
+        """)
+
+        let script = """
+        tell application "Music"
+            \(blocks.joined(separator: "\n"))
+            return false
+        end tell
+        """
+        _ = executeAppleScript(script)
+        lock.lock()
+        cachedAppleMusicQueueAt = .distantPast
+        cachedAppleMusicQueueTrackID = nil
+        cachedAppleMusicQueue = []
+        lock.unlock()
+    }
+
+    private func applyAppleMusicRepeatMode(_ nextMode: RepeatMode) {
+        let token: String
+        switch nextMode {
+        case .off: token = "off"
+        case .all: token = "all"
+        case .one: token = "one"
+        }
+        let script = """
+        tell application "Music"
+            if player state is stopped then
+                return "stopped"
+            end if
+            try
+                set song repeat to \(token)
+            end try
+            return (song repeat as text)
+        end tell
+        """
+        let readback = executeAppleScript(script)?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        lock.lock()
+        if readback == token {
+            pendingAppleMusicRepeatMode = nil
+        } else {
+            // Music rejects repeat changes while stopped / without an active track; re-apply once active.
+            pendingAppleMusicRepeatMode = nextMode
+        }
+        lock.unlock()
     }
 
     // MARK: - Search Anywhere
@@ -384,12 +585,32 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     // MARK: - Apple Music (NSAppleScript list descriptor, inspired by boring.notch)
 
     private func pollAppleMusic() -> MusicPollResult? {
+        lock.lock()
+        let pendingRepeat = pendingAppleMusicRepeatMode
+        lock.unlock()
+        let pendingRepeatLines: String
+        if let pendingRepeat {
+            let token: String
+            switch pendingRepeat {
+            case .off: token = "off"
+            case .all: token = "all"
+            case .one: token = "one"
+            }
+            pendingRepeatLines = """
+                try
+                    set song repeat to \(token)
+                end try
+            """
+        } else {
+            pendingRepeatLines = ""
+        }
         let script = """
         tell application "Music"
             try
                 if player state is stopped then
                     return {false, "", "", "", 0, 0, false, 0, 50, "", false}
                 end if
+                \(pendingRepeatLines)
                 set isPlayingFlag to (player state is playing)
                 set trackName to name of current track
                 set trackArtist to ""
@@ -446,6 +667,13 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         let shuffle = descriptor.atIndex(7)?.booleanValue ?? false
         let repVal = descriptor.atIndex(8)?.int32Value ?? 0
         let repeatMode: RepeatMode = repVal == 2 ? .one : (repVal == 1 ? .all : .off)
+        if let pendingRepeat, repeatMode == pendingRepeat {
+            lock.lock()
+            if pendingAppleMusicRepeatMode == pendingRepeat {
+                pendingAppleMusicRepeatMode = nil
+            }
+            lock.unlock()
+        }
         let volumePct = Double(descriptor.atIndex(9)?.int32Value ?? 70)
         let artDesc = descriptor.atIndex(10)
         let artworkData: Data? = (artDesc != nil && artDesc?.descriptorType != typeUnicodeText && (artDesc?.data.count ?? 0) > 64) ? artDesc?.data : nil
