@@ -1,7 +1,7 @@
 # 🧠 Project Agent Memory: coolmac
 
 > **專案名稱 Project**: `coolmac`
-> **最後更新時間 Last Updated**: `2026-12-26 12:14:00 +0800`
+> **最後更新時間 Last Updated**: `2026-12-26 14:48:00 +0800`
 > **適用 Agents**: OpenCode, Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, OmO
 
 ---
@@ -25,6 +25,15 @@
 
 ## 🕒 1. Episodic Action Timeline (以前的 Agent 做了些什麼)
 <!-- EPISODIC_LOG_START -->
+### 🔹 [2026-12-26T14:48:00+08:00] @OpenCode
+- **Summary**: Removed Compact Cover (`.compact`) and Floating Lyrics (`.lyrics`) surfaces to match Liqoria's 5-surface architecture (`1092017`), and fixed all remaining artwork flicker, Lock Screen login-avatar overlap, and Floating/Notch animation bugs (`e235164`, `14/14` `MusicPlayerTests` passing).
+- **Root Causes & Fixes**:
+  1. **Album Artwork Constant Flicker / Re-Animation (`Services/MusicPlayerManager.swift`, `Views/Components/MusicPlayerPanels.swift`)**: `applyPollResult` previously instantiated a fresh `NSImage(data:)` on every poll tick whenever `result.artworkData` was non-nil. Because `MusicArtworkThumbnail` and `LockScreenMusicPlayerView` keyed `.id(ObjectIdentifier(image))` on the `NSImage` pointer, every poll triggered an asymmetric scale/opacity transition and caused visible flicker on both thumbnails and expanded Lock Screen artwork. Added sampled FNV-1a `artworkDataSignature(_:)` deduplication so identical bytes reuse the exact `NSImage` instance, locked `MusicArtworkThumbnail` image frame (`frame(width: size, height: size).clipped()`), and removed the breathing `scaleEffect` on `.fullArtwork` so expanded Lock Screen cover art stays crisp and tappable.
+  2. **Lock Screen Overlapping macOS Login Avatar (`Services/MusicPlayerManager.swift`, `Views/Components/MusicPlayerPanels.swift`)**: The collapsed Lock Screen panel previously spanned `screen.frame` with `allowsKeyWindow: true` and placed the card near the bottom (`~62pt` padding), directly covering the macOS user avatar / Touch ID / password field. Added `isLockScreenExpanded` state to `MusicPlayerManager`: when collapsed on a real Lock Screen, `MusicPlayerWindowCoordinator` sizes the panel to a compact `396×224` non-key window centered above the bottom login safe zone (`max(238, screen.frame.height * 0.25)`), with inline Lyrics/Queue buttons directly on the compact bar; expanding to `.fullArtwork`/`.lyrics`/`.queue` resizes the window to `screen.frame` and resets on unlock.
+  3. **Floating & Dynamic Island Animation Glitches (`Views/Components/MusicPlayerPanels.swift`)**:
+     - Disabled `NSHostingView.sizingOptions = []` so SwiftUI no longer fights `NSAnimationContext` window frame resizes, wrapped `RoundedGlassPanelContainerView.layout()` corner updates in `CATransaction.setDisableActions(true)`, clamped Floating vertical resize within `screen.visibleFrame`, and switched `FloatingMusicPlayerView`'s state container from `Group` to `ZStack(alignment: .top)` for smooth crossfades.
+     - Moved `NotchMusicPlayerView` blurred artwork/glow into `.background` on `shape` (preventing unconstrained `Image` from distorting the collapsed pill), replaced the dual hover-zone `VStack` hack with a single unified hover area + bottom padding, and removed duplicate `withAnimation` calls that fought the `.animation(..., value: expanded)` modifier.
+- **Files Touched**: `Sources/MacFanController/Model/MusicPlayerModel.swift`, `Sources/MacFanController/Services/MusicPlayerManager.swift`, `Sources/MacFanController/Views/Components/MusicPlayerViews.swift`, `Sources/MacFanController/Views/Components/MusicPlayerPanels.swift`, `Tests/MacFanControllerTests/MusicPlayerTests.swift`, `AGENT_MEMORY.md`.
 ### 🔹 [2026-12-26T12:14:00+08:00] @OpenCode
 - **Summary**: Fixed Lock Screen oversized blank glass card, empty `Playing Next` queue, missing Force Touch haptic reactions, and elevated Liquid Glass & motion fidelity to Liqoria v2.4 level (`107/107` XCTests passing, `13/13` `MusicPlayerTests`).
 - **Root Causes & Fixes**:
