@@ -53,47 +53,6 @@ public enum CinemaSoundMode: String, CaseIterable, Identifiable, Codable, Sendab
     }
 }
 
-public enum MacBookSpeakerProfile: String, CaseIterable, Identifiable, Codable, Sendable {
-    case mbp14
-    case mbp16
-    case macBookAir13
-    case macBookAir15
-    case desktopNearfield
-
-    public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .mbp14:
-            return L("14\" MacBook Pro", "14 吋 MacBook Pro")
-        case .mbp16:
-            return L("16\" MacBook Pro", "16 吋 MacBook Pro")
-        case .macBookAir13:
-            return L("13\" MacBook Air", "13 吋 MacBook Air")
-        case .macBookAir15:
-            return L("15\" MacBook Air", "15 吋 MacBook Air")
-        case .desktopNearfield:
-            return L("Desktop Speakers", "桌面外接喇叭")
-        }
-    }
-
-    /// Physical center-to-center tweeter/speaker spacing in meters.
-    public var speakerSpacingMeters: Double {
-        switch self {
-        case .mbp14:
-            return 0.28
-        case .mbp16:
-            return 0.32
-        case .macBookAir13:
-            return 0.26
-        case .macBookAir15:
-            return 0.30
-        case .desktopNearfield:
-            return 0.60
-        }
-    }
-}
-
 public enum AudioOutputCategory: String, Equatable, Codable, Sendable {
     case builtInSpeakers
     case headphones
@@ -220,10 +179,29 @@ public enum CinemaAcousticMath {
     public static let defaultListeningDistanceCm: Double = 55.0
     public static let minXTCDelaySeconds: Double = 0.000060
     public static let maxXTCDelaySeconds: Double = 0.000320
+    public static let defaultBuiltInSpeakerSpacingMeters: Double = 0.29
+    public static let minBuiltInSpeakerSpacingMeters: Double = 0.26
+    public static let maxBuiltInSpeakerSpacingMeters: Double = 0.32
+    public static let externalSpeakerSpacingMeters: Double = 0.60
 
     public static func clampDistanceCm(_ cm: Double) -> Double {
         guard cm.isFinite else { return defaultListeningDistanceCm }
         return max(minListeningDistanceCm, min(maxListeningDistanceCm, cm))
+    }
+
+    public static func speakerSpacingMeters(
+        for category: AudioOutputCategory,
+        builtInDisplayWidthMeters: Double? = nil
+    ) -> Double {
+        switch category {
+        case .externalSpeakers:
+            return externalSpeakerSpacingMeters
+        case .builtInSpeakers, .headphones:
+            if let width = builtInDisplayWidthMeters, width.isFinite, width > 0.15, width < 0.60 {
+                return max(minBuiltInSpeakerSpacingMeters, min(maxBuiltInSpeakerSpacingMeters, width * 0.92))
+            }
+            return defaultBuiltInSpeakerSpacingMeters
+        }
     }
 
     public static func raceDelaySeconds(
@@ -243,11 +221,15 @@ public enum CinemaAcousticMath {
     }
 
     public static func raceDelaySeconds(
-        profile: MacBookSpeakerProfile,
+        outputCategory: AudioOutputCategory,
+        builtInDisplayWidthMeters: Double? = nil,
         listeningDistanceCm: Double
     ) -> Double {
         raceDelaySeconds(
-            speakerSpacingMeters: profile.speakerSpacingMeters,
+            speakerSpacingMeters: speakerSpacingMeters(
+                for: outputCategory,
+                builtInDisplayWidthMeters: builtInDisplayWidthMeters
+            ),
             listeningDistanceCm: listeningDistanceCm
         )
     }
@@ -305,15 +287,5 @@ public enum CinemaAcousticMath {
         }
 
         return .externalSpeakers
-    }
-
-    public static func defaultSpeakerProfile(screenWidthPoints: Double) -> MacBookSpeakerProfile {
-        if screenWidthPoints >= 1700 {
-            return .mbp16
-        }
-        if screenWidthPoints >= 1510 {
-            return .mbp14
-        }
-        return .macBookAir13
     }
 }

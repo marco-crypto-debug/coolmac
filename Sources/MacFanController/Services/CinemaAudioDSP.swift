@@ -200,7 +200,7 @@ public final class CinemaAudioDSP: @unchecked Sendable {
     }
 
     private var _xtcDelaySeconds: Double = CinemaAcousticMath.raceDelaySeconds(
-        profile: .mbp14,
+        outputCategory: .builtInSpeakers,
         listeningDistanceCm: CinemaAcousticMath.defaultListeningDistanceCm
     )
     private var smoothedRaceDelaySamples: Float = 8.0

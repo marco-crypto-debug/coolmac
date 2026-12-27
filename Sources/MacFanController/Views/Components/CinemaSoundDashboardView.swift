@@ -23,6 +23,9 @@ public struct CinemaSoundDashboardView: View {
             }
             .padding(24)
         }
+        .onAppear {
+            manager.refreshOutputDeviceInfo()
+        }
         .onDisappear {
             manager.stopCalibrationTone()
         }
@@ -196,36 +199,18 @@ public struct CinemaSoundDashboardView: View {
 
     private var raceCalibrationGroup: some View {
         let deviceLabel = manager.activeDeviceName.isEmpty ? L("System Output", "系統輸出") : manager.activeDeviceName
+        let spacingLabel = manager.isXTCAutoBypassed
+            ? L("XTC Off", "已關 XTC")
+            : L("Auto \(manager.effectiveSpeakerSpacingCm) cm", "自動 \(manager.effectiveSpeakerSpacingCm) cm")
         let deviceSubtitle = L(
-            "Detected: \(deviceLabel) (\(manager.outputCategory.title))",
-            "偵測裝置：\(deviceLabel)（\(manager.outputCategory.title)）"
+            "Detected: \(deviceLabel) (\(manager.outputCategory.title) · \(spacingLabel))",
+            "偵測裝置：\(deviceLabel)（\(manager.outputCategory.title) · \(spacingLabel)）"
         )
 
         return TrioSettingsGroup(
             L("RACE Speaker Calibration", "RACE 揚聲器幾何校準"),
-            footnote: L("RACE sends a microsecond-delayed inverted cross-feed (200 Hz–6.8 kHz) to cancel opposite-ear crosstalk on narrow MacBook speakers.", "RACE 會在 200 Hz–6.8 kHz 頻段發送微秒級反相交叉延遲訊號，抵消 MacBook 窄間距喇叭的跨耳串音。")
+            footnote: L("RACE automatically matches built-in MacBook or external speaker spacing and sends a microsecond-delayed inverted cross-feed (200 Hz–6.8 kHz) to cancel opposite-ear crosstalk.", "RACE 會自動偵測內置 MacBook 或外接揚聲器間距，並在 200 Hz–6.8 kHz 頻段發送微秒級反相交叉延遲訊號，抵消跨耳串音。")
         ) {
-            TrioSettingsRow(
-                title: L("Speaker Profile", "揚聲器尺寸規格"),
-                subtitle: L("Matches physical left/right speaker spacing", "對應左右揚聲器實際物理間距"),
-                leading: { TrioSettingsIcon(symbol: "laptopcomputer", tint: .purple) },
-                trailing: {
-                    Picker("", selection: Binding(
-                        get: { manager.speakerProfile },
-                        set: { manager.setSpeakerProfile($0) }
-                    )) {
-                        ForEach(MacBookSpeakerProfile.allCases) { profile in
-                            Text(profile.title).tag(profile)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .frame(width: 170)
-                }
-            )
-
-            TrioSettingsDivider()
-
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     TrioSettingsIcon(symbol: "ruler", tint: .indigo)
@@ -233,7 +218,7 @@ public struct CinemaSoundDashboardView: View {
                         Text(L("Listening Distance", "聽音距離"))
                             .font(.system(size: 13))
                             .foregroundStyle(.primary)
-                        Text(L("Distance from your head to the MacBook display", "頭部與螢幕之間的距離"))
+                        Text(L("Distance from your head to the speakers", "頭部與揚聲器之間的距離"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }

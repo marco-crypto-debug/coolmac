@@ -447,14 +447,13 @@ public final class CinemaSoundManager {
     private static let enabledKey = "com.coolmac.cinemaModeEnabled.v1"
     private static let intensityKey = "com.coolmac.cinemaModeIntensity.v1"
     private static let modeKey = "com.coolmac.cinemaModePreset.v1"
-    private static let speakerProfileKey = "com.coolmac.cinemaSpeakerProfile.v1"
     private static let listeningDistanceKey = "com.coolmac.cinemaListeningDistanceCm.v1"
     private static let autoBypassHeadphonesKey = "com.coolmac.cinemaAutoBypassHeadphones.v1"
 
     public private(set) var isEnabled: Bool = false
     public private(set) var intensity: Double = 1.0
     public private(set) var mode: CinemaSoundMode = .cinema
-    public private(set) var speakerProfile: MacBookSpeakerProfile = .mbp14
+    public let builtInDisplayWidthMeters: Double?
     public private(set) var listeningDistanceCm: Double = CinemaAcousticMath.defaultListeningDistanceCm
     public private(set) var autoBypassXTCOnHeadphones: Bool = true
     public private(set) var outputCategory: AudioOutputCategory = .builtInSpeakers
@@ -475,9 +474,21 @@ public final class CinemaSoundManager {
         isEnabled && !isXTCAutoBypassed
     }
 
+    public var effectiveSpeakerSpacingMeters: Double {
+        CinemaAcousticMath.speakerSpacingMeters(
+            for: outputCategory,
+            builtInDisplayWidthMeters: builtInDisplayWidthMeters
+        )
+    }
+
+    public var effectiveSpeakerSpacingCm: Int {
+        Int((effectiveSpeakerSpacingMeters * 100.0).rounded())
+    }
+
     public var computedXTCDelayMicroseconds: Int {
         let seconds = CinemaAcousticMath.raceDelaySeconds(
-            profile: speakerProfile,
+            outputCategory: outputCategory,
+            builtInDisplayWidthMeters: builtInDisplayWidthMeters,
             listeningDistanceCm: listeningDistanceCm
         )
         return Int((seconds * 1_000_000.0).rounded())
@@ -513,11 +524,13 @@ public final class CinemaSoundManager {
         engine: any CinemaAudioTapControlling = CoreAudioCinemaTapEngine(),
         dsp: CinemaAudioDSP = CinemaAudioDSP(),
         userDefaults: UserDefaults = .standard,
-        restoreSavedState: Bool = false
+        restoreSavedState: Bool = false,
+        builtInDisplayWidthMeters: Double? = CinemaSoundManager.detectBuiltInDisplayWidthMeters()
     ) {
         self.engine = engine
         self.dsp = dsp
         self.defaults = userDefaults
+        self.builtInDisplayWidthMeters = builtInDisplayWidthMeters
 
         let deviceInfo = engine.currentDefaultOutputDeviceInfo()
         self.activeDeviceName = deviceInfo.name
@@ -535,14 +548,6 @@ public final class CinemaSoundManager {
             self.mode = parsedMode
         } else {
             self.mode = .cinema
-        }
-
-        if let rawProfile = defaults.string(forKey: Self.speakerProfileKey),
-           let parsedProfile = MacBookSpeakerProfile(rawValue: rawProfile) {
-            self.speakerProfile = parsedProfile
-        } else {
-            let screenWidth = Double(NSScreen.main?.frame.width ?? 1512)
-            self.speakerProfile = CinemaAcousticMath.defaultSpeakerProfile(screenWidthPoints: screenWidth)
         }
 
         if let storedDist = defaults.object(forKey: Self.listeningDistanceKey) as? NSNumber,
@@ -564,6 +569,24 @@ public final class CinemaSoundManager {
         if restoreSavedState, defaults.bool(forKey: Self.enabledKey) {
             setEnabled(true)
         }
+    }
+
+    public static func detectBuiltInDisplayWidthMeters() -> Double? {
+        var displayCount: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &displayCount) == .success, displayCount > 0 else {
+            return nil
+        }
+        var displays = [CGDirectDisplayID](repeating: 0, count: Int(displayCount))
+        guard CGGetActiveDisplayList(displayCount, &displays, &displayCount) == .success else {
+            return nil
+        }
+        for displayID in displays.prefix(Int(displayCount)) where CGDisplayIsBuiltin(displayID) != 0 {
+            let widthMeters = Double(CGDisplayScreenSize(displayID).width) / 1000.0
+            if widthMeters.isFinite, widthMeters > 0.15, widthMeters < 0.60 {
+                return widthMeters
+            }
+        }
+        return nil
     }
 
     public func startIfNeeded() {
@@ -598,12 +621,6 @@ public final class CinemaSoundManager {
         mode = newMode
         dsp.mode = newMode
         defaults.set(newMode.rawValue, forKey: Self.modeKey)
-    }
-
-    public func setSpeakerProfile(_ newProfile: MacBookSpeakerProfile) {
-        speakerProfile = newProfile
-        defaults.set(newProfile.rawValue, forKey: Self.speakerProfileKey)
-        syncRACEGeometryToDSP()
     }
 
     public func setListeningDistanceCm(_ newDistanceCm: Double) {
@@ -667,6 +684,7 @@ public final class CinemaSoundManager {
             activeDeviceName = deviceName
             outputCategory = latestInfo.category
             dsp.xtcEnabled = !isXTCAutoBypassed
+            syncRACEGeometryToDSP()
             phase = .active(deviceName: deviceName)
             lastErrorMessage = nil
             defaults.set(true, forKey: Self.enabledKey)
@@ -688,11 +706,12 @@ public final class CinemaSoundManager {
         engine.stop()
     }
 
-    private func refreshOutputDeviceInfo() {
+    public func refreshOutputDeviceInfo() {
         let info = engine.currentDefaultOutputDeviceInfo()
         activeDeviceName = info.name
         outputCategory = info.category
         dsp.xtcEnabled = !isXTCAutoBypassed
+        syncRACEGeometryToDSP()
     }
 
     private func syncDSPParameters() {
@@ -705,7 +724,8 @@ public final class CinemaSoundManager {
 
     private func syncRACEGeometryToDSP() {
         dsp.xtcDelaySeconds = CinemaAcousticMath.raceDelaySeconds(
-            profile: speakerProfile,
+            outputCategory: outputCategory,
+            builtInDisplayWidthMeters: builtInDisplayWidthMeters,
             listeningDistanceCm: listeningDistanceCm
         )
     }

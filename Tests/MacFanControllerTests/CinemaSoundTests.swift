@@ -485,14 +485,18 @@ final class CinemaSoundTests: XCTestCase {
     }
 
     func testRACEDelayGeometryAndDeviceClassification() {
-        let d14Near = CinemaAcousticMath.raceDelaySeconds(profile: .mbp14, listeningDistanceCm: 45)
-        let d14Mid = CinemaAcousticMath.raceDelaySeconds(profile: .mbp14, listeningDistanceCm: 55)
-        let d14Far = CinemaAcousticMath.raceDelaySeconds(profile: .mbp14, listeningDistanceCm: 80)
-        let d16Mid = CinemaAcousticMath.raceDelaySeconds(profile: .mbp16, listeningDistanceCm: 55)
+        let d14Near = CinemaAcousticMath.raceDelaySeconds(outputCategory: .builtInSpeakers, builtInDisplayWidthMeters: 0.302, listeningDistanceCm: 45)
+        let d14Mid = CinemaAcousticMath.raceDelaySeconds(outputCategory: .builtInSpeakers, builtInDisplayWidthMeters: 0.302, listeningDistanceCm: 55)
+        let d14Far = CinemaAcousticMath.raceDelaySeconds(outputCategory: .builtInSpeakers, builtInDisplayWidthMeters: 0.302, listeningDistanceCm: 80)
+        let d16Mid = CinemaAcousticMath.raceDelaySeconds(outputCategory: .builtInSpeakers, builtInDisplayWidthMeters: 0.345, listeningDistanceCm: 55)
+        let dExternalMid = CinemaAcousticMath.raceDelaySeconds(outputCategory: .externalSpeakers, builtInDisplayWidthMeters: 0.302, listeningDistanceCm: 55)
+        let dFallbackSpacing = CinemaAcousticMath.speakerSpacingMeters(for: .builtInSpeakers, builtInDisplayWidthMeters: nil)
 
+        XCTAssertEqual(dFallbackSpacing, CinemaAcousticMath.defaultBuiltInSpeakerSpacingMeters, accuracy: 1e-9)
         XCTAssertGreaterThan(d14Mid, 0.000130)
         XCTAssertLessThan(d14Mid, 0.000210)
-        XCTAssertGreaterThan(d16Mid, d14Mid, "16-inch wider speaker spacing should yield longer RACE delay")
+        XCTAssertGreaterThan(d16Mid, d14Mid, "16-inch wider physical display should yield longer RACE delay")
+        XCTAssertGreaterThan(dExternalMid, d16Mid, "External desktop speakers should yield longer RACE delay than built-in speakers")
         XCTAssertGreaterThan(d14Near, d14Mid, "Closer listening position increases interaural path difference")
         XCTAssertGreaterThan(d14Mid, d14Far, "Farther listening position narrows speaker angle and delay")
 
@@ -657,7 +661,13 @@ final class CinemaSoundTests: XCTestCase {
 
         let engine = MockCinemaTapEngine()
         let dsp = CinemaAudioDSP(sampleRate: 48_000.0)
-        let manager = CinemaSoundManager(engine: engine, dsp: dsp, userDefaults: defaults, restoreSavedState: false)
+        let manager = CinemaSoundManager(
+            engine: engine,
+            dsp: dsp,
+            userDefaults: defaults,
+            restoreSavedState: false,
+            builtInDisplayWidthMeters: 0.302
+        )
 
         manager.setEnabled(true)
         XCTAssertEqual(engine.startCount, 1)
@@ -667,11 +677,25 @@ final class CinemaSoundTests: XCTestCase {
 
         // Live mode & geometry updates do not restart CoreAudio tap
         manager.setMode(.naturalWide)
-        manager.setSpeakerProfile(.mbp16)
         manager.setListeningDistanceCm(65)
         XCTAssertEqual(engine.startCount, 1)
         XCTAssertEqual(dsp.mode, .naturalWide)
-        XCTAssertEqual(dsp.xtcDelaySeconds, CinemaAcousticMath.raceDelaySeconds(profile: .mbp16, listeningDistanceCm: 65), accuracy: 1e-9)
+        XCTAssertEqual(
+            dsp.xtcDelaySeconds,
+            CinemaAcousticMath.raceDelaySeconds(outputCategory: .builtInSpeakers, builtInDisplayWidthMeters: 0.302, listeningDistanceCm: 65),
+            accuracy: 1e-9
+        )
+
+        // Switching to external speakers automatically widens RACE spacing
+        engine.deviceName = "Studio Display Speakers"
+        engine.deviceCategory = .externalSpeakers
+        manager.setEnabled(true)
+        XCTAssertEqual(manager.effectiveSpeakerSpacingMeters, CinemaAcousticMath.externalSpeakerSpacingMeters, accuracy: 1e-9)
+        XCTAssertEqual(
+            dsp.xtcDelaySeconds,
+            CinemaAcousticMath.raceDelaySeconds(outputCategory: .externalSpeakers, builtInDisplayWidthMeters: 0.302, listeningDistanceCm: 65),
+            accuracy: 1e-9
+        )
 
         // Headphone auto-bypass turns off XTC cleanly
         engine.deviceName = "AirPods Pro"
@@ -698,9 +722,14 @@ final class CinemaSoundTests: XCTestCase {
 
         // Persistence check
         let restoredDSP = CinemaAudioDSP(sampleRate: 48_000.0)
-        let restored = CinemaSoundManager(engine: MockCinemaTapEngine(), dsp: restoredDSP, userDefaults: defaults, restoreSavedState: false)
+        let restored = CinemaSoundManager(
+            engine: MockCinemaTapEngine(),
+            dsp: restoredDSP,
+            userDefaults: defaults,
+            restoreSavedState: false,
+            builtInDisplayWidthMeters: 0.302
+        )
         XCTAssertEqual(restored.mode, .naturalWide)
-        XCTAssertEqual(restored.speakerProfile, .mbp16)
         XCTAssertEqual(restored.listeningDistanceCm, 65, accuracy: 1e-6)
         XCTAssertEqual(restoredDSP.mode, .naturalWide)
     }
