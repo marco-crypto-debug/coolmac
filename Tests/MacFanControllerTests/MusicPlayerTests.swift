@@ -956,6 +956,45 @@ final class MusicPlayerTests: XCTestCase {
         expandedHost.frame = NSRect(x: 0, y: 0, width: MusicPlayerWindowCoordinator.floatingWidth, height: MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
         expandedHost.layoutSubtreeIfNeeded()
         XCTAssertEqual(expandedHost.frame.height, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
+
+        manager.isQueueDrawerOpen = false
+        manager.isAudioOutputDrawerOpen = true
+        let audioOutputHost = NSHostingView(rootView: FloatingMusicPlayerView(manager: manager))
+        audioOutputHost.frame = NSRect(x: 0, y: 0, width: MusicPlayerWindowCoordinator.floatingWidth, height: MusicPlayerWindowCoordinator.floatingExpandedHeight)
+        audioOutputHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(audioOutputHost.frame.height, MusicPlayerWindowCoordinator.floatingExpandedHeight)
+    }
+
+    func testSpotifyCLIQueueLookupAndHistoryParsing() {
+        let lookupJSON = """
+        {"entities":[{"uri":"spotify:track:0bYg9bo50gSsH3LtXe2SQn","name":"All I Want for Christmas Is You","parent":{"name":"Merry Christmas"},"contributors":[{"name":"Mariah Carey"}],"image_url":"https://i.scdn.co/image/abc123","metadata":[{"field":"duration","value":"241562"}]}]}
+        """
+        let metadata = MacOSMusicPlayerBackend.parseSpotifyCLILookupJSON(Data(lookupJSON.utf8))
+        let meta = metadata["spotify:track:0bYg9bo50gSsH3LtXe2SQn"]
+        XCTAssertEqual(meta?.title, "All I Want for Christmas Is You")
+        XCTAssertEqual(meta?.artist, "Mariah Carey")
+        XCTAssertEqual(meta?.album, "Merry Christmas")
+        XCTAssertEqual(meta?.artworkURL, "https://i.scdn.co/image/abc123")
+        XCTAssertEqual(meta?.duration ?? 0, 241.562, accuracy: 0.01)
+
+        let queueJSON = """
+        {"currently_playing":{"uri":"spotify:track:now","name":"Now"},"next_tracks":[{"uri":"spotify:track:0bYg9bo50gSsH3LtXe2SQn","uid":"uid1","name":"All I Want for Christmas Is You","artist":"Mariah Carey"},{"uri":"spotify:track:second","uid":"uid2","name":"Second Track","artist":"Artist B"}]}
+        """
+        let queue = MacOSMusicPlayerBackend.parseSpotifyCLIQueueJSON(Data(queueJSON.utf8), metadata: metadata)
+        XCTAssertEqual(queue.count, 2)
+        XCTAssertEqual(queue[0].id, "sp:uid1")
+        XCTAssertEqual(queue[0].persistentID, "spotify:track:0bYg9bo50gSsH3LtXe2SQn")
+        XCTAssertEqual(queue[0].album, "Merry Christmas")
+        XCTAssertEqual(queue[0].artworkURL, "https://i.scdn.co/image/abc123")
+        XCTAssertEqual(queue[0].duration, 241.562, accuracy: 0.01)
+        XCTAssertEqual(queue[1].id, "sp:uid2")
+        XCTAssertEqual(queue[1].title, "Second Track")
+
+        let historyJSON = """
+        {"items":[{"uri":"spotify:track:3p4UTiSIIpP4LFn0KEyEOj","name":"raw"},{"uri":"spotify:episode:skipme","name":"ep"},{"uri":"spotify:track:0lGPu3bW9BfqVdLgmsyhS7","name":"raw2"}]}
+        """
+        let historyURIs = MacOSMusicPlayerBackend.parseSpotifyCLIHistoryURIs(Data(historyJSON.utf8))
+        XCTAssertEqual(historyURIs, ["spotify:track:3p4UTiSIIpP4LFn0KEyEOj", "spotify:track:0lGPu3bW9BfqVdLgmsyhS7"])
     }
 
     @MainActor

@@ -1023,6 +1023,10 @@ public final class MusicPlayerManager: @unchecked Sendable {
         let item = queue.remove(at: idx)
         queue.insert(item, at: target)
         queueCache[track.id] = queue
+        let source = item.sourceApp == .other ? resolvedActiveSource() : item.sourceApp
+        pollQueue.async { [weak self] in
+            self?.backend.sendCommand(.moveQueueItem(from: idx, to: target), activeSource: source)
+        }
     }
 
     public static let naturalLyricsLeadSeconds: TimeInterval = 0.18

@@ -2977,7 +2977,7 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private var audioOutputCardBody: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 MusicArtworkThumbnail(
                     image: manager.artworkImage,
@@ -3078,6 +3078,7 @@ public struct FloatingMusicPlayerView: View {
                 )
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.bottom, 12)
 
             HStack {
                 Button {
@@ -3137,97 +3138,98 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private var expandedCardBody: some View {
-        VStack(spacing: 12) {
-            Button {
-                manager.toggleFloatingLayout()
-            } label: {
-                MusicArtworkThumbnail(
-                    image: manager.artworkImage,
-                    sourceApp: manager.track.sourceApp,
-                    accent: accentColor,
-                    size: 262,
-                    cornerRadius: 20,
-                    glowStrength: manager.soundGlowStrength,
-                    showSourceBadge: true,
-                    isPlaying: manager.track.playbackState.isPlaying
-                )
-            }
-            .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.96))
-            .help(L("Switch to Compact Player", "切換回精簡橫條"))
-
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
-                        .font(.system(size: 14.5, weight: .bold))
-                        .foregroundStyle(primaryText)
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                    Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(secondaryText)
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .animation(.easeInOut(duration: 0.22), value: manager.track.id)
-
+        VStack(spacing: 0) {
+            VStack(spacing: 10) {
                 Button {
-                    manager.toggleLike()
+                    manager.toggleFloatingLayout()
                 } label: {
-                    Image(systemName: manager.track.isLiked ? "heart.fill" : "heart")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(manager.track.isLiked ? Color.pink : iconTint)
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 28, height: 28)
-                        .background(Circle().fill(primaryText.opacity(0.09)))
+                    MusicArtworkThumbnail(
+                        image: manager.artworkImage,
+                        sourceApp: manager.track.sourceApp,
+                        accent: accentColor,
+                        size: 262,
+                        cornerRadius: 20,
+                        glowStrength: manager.soundGlowStrength,
+                        showSourceBadge: true,
+                        isPlaying: manager.track.playbackState.isPlaying
+                    )
                 }
-                .buttonStyle(LiqoriaPressButtonStyle())
-                .help(L("Like Track", "喜愛曲目"))
+                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.96))
+                .help(L("Switch to Compact Player", "切換回精簡橫條"))
 
-                cardMoreOptionsMenu(isOnDarkGlass: false)
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
+                            .font(.system(size: 14.5, weight: .bold))
+                            .foregroundStyle(primaryText)
+                            .lineLimit(1)
+                            .contentTransition(.opacity)
+                        Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(secondaryText)
+                            .lineLimit(1)
+                            .contentTransition(.opacity)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .animation(.easeInOut(duration: 0.22), value: manager.track.id)
+
+                    Button {
+                        manager.toggleLike()
+                    } label: {
+                        Image(systemName: manager.track.isLiked ? "heart.fill" : "heart")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(manager.track.isLiked ? Color.pink : iconTint)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(primaryText.opacity(0.09)))
+                    }
+                    .buttonStyle(LiqoriaPressButtonStyle())
+                    .help(L("Like Track", "喜愛曲目"))
+
+                    cardMoreOptionsMenu(isOnDarkGlass: false)
+                }
+
+                MusicScrubberBar(
+                    elapsed: manager.liveElapsed,
+                    duration: manager.track.duration,
+                    accent: isDarkSurface ? .white.opacity(0.90) : Color(white: 0.28),
+                    trackBackground: primaryText.opacity(0.14),
+                    showTimestamps: true,
+                    timestampColor: secondaryText,
+                    showRemainingTime: true
+                ) { seconds in
+                    manager.seek(to: seconds)
+                }
+
+                HStack(spacing: 28) {
+                    Button { manager.previousTrack() } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(iconTint)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(LiqoriaPressButtonStyle())
+
+                    Button { manager.playPause() } label: {
+                        Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(primaryText)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 36, height: 32)
+                    }
+                    .buttonStyle(LiqoriaPressButtonStyle())
+
+                    Button { manager.nextTrack() } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(iconTint)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(LiqoriaPressButtonStyle())
+                }
+                .padding(.vertical, 2)
             }
-
-            MusicScrubberBar(
-                elapsed: manager.liveElapsed,
-                duration: manager.track.duration,
-                accent: isDarkSurface ? .white.opacity(0.90) : Color(white: 0.28),
-                trackBackground: primaryText.opacity(0.14),
-                showTimestamps: true,
-                timestampColor: secondaryText,
-                showRemainingTime: true
-            ) { seconds in
-                manager.seek(to: seconds)
-            }
-
-            HStack(spacing: 28) {
-                Button { manager.previousTrack() } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(iconTint)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(LiqoriaPressButtonStyle())
-
-                Button { manager.playPause() } label: {
-                    Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(primaryText)
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 36, height: 32)
-                }
-                .buttonStyle(LiqoriaPressButtonStyle())
-
-                Button { manager.nextTrack() } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(iconTint)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(LiqoriaPressButtonStyle())
-            }
-            .padding(.vertical, 2)
-
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             HStack {
                 Button {

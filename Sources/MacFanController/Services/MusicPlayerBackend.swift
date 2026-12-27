@@ -36,7 +36,33 @@ public enum MusicControlCommand: Sendable {
     case toggleLike
     case playQueueItem(MusicQueueItem)
     case removeQueueItem(MusicQueueItem)
+    case moveQueueItem(from: Int, to: Int)
     case openSourceApp(MusicSourceApp)
+}
+
+public struct SpotifyCLITrackMetadata: Sendable, Equatable {
+    public let uri: String
+    public let title: String
+    public let artist: String
+    public let album: String
+    public let artworkURL: String?
+    public let duration: TimeInterval
+
+    public init(
+        uri: String,
+        title: String,
+        artist: String,
+        album: String,
+        artworkURL: String?,
+        duration: TimeInterval
+    ) {
+        self.uri = uri
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.artworkURL = artworkURL
+        self.duration = duration
+    }
 }
 
 public protocol MusicPlayerBackend: AnyObject, Sendable {
@@ -63,7 +89,16 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     private var cachedMRQueueAt: Date = .distantPast
     private var cachedMRQueue: [MusicQueueItem] = []
     private var cachedMRHistory: [MusicQueueItem] = []
+    private var cachedSpotifyQueueTrackID: String? = nil
+    private var cachedSpotifyQueueAt: Date = .distantPast
+    private var cachedSpotifyQueue: [MusicQueueItem] = []
+    private var cachedSpotifyHistoryTrackID: String? = nil
+    private var cachedSpotifyHistoryAt: Date = .distantPast
+    private var cachedSpotifyHistory: [MusicQueueItem] = []
+    private var spotifyTrackMetadataCache: [String: SpotifyCLITrackMetadata] = [:]
     private var pendingAppleMusicRepeatMode: RepeatMode? = nil
+
+    private static let spotifyCLIPath = "/Applications/Spotify.app/Contents/MacOS/spotify_cli"
 
     private typealias MRMediaRemoteSendCommandFn = @convention(c) (Int, AnyObject?) -> Void
     private typealias MRMediaRemoteSetElapsedTimeFn = @convention(c) (Double) -> Void
@@ -355,6 +390,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
                 _ = executeAppleScript("tell application \"Music\" to next track")
             } else if activeSource == .spotify {
                 _ = executeAppleScript("tell application \"Spotify\" to next track")
+                invalidateSpotifyQueueCache()
             } else if let mrSendCommand {
                 mrSendCommand(4, nil)
             } else {
@@ -365,6 +401,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
                 _ = executeAppleScript("tell application \"Music\" to previous track")
             } else if activeSource == .spotify {
                 _ = executeAppleScript("tell application \"Spotify\" to previous track")
+                invalidateSpotifyQueueCache()
             } else if let mrSendCommand {
                 mrSendCommand(5, nil)
             } else {
@@ -419,10 +456,26 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             playQueueItem(item, activeSource: activeSource)
         case .removeQueueItem(let item):
             removeQueueItem(item, activeSource: activeSource)
+        case .moveQueueItem(let fromIndex, let toIndex):
+            moveQueueItem(from: fromIndex, to: toIndex, activeSource: activeSource)
         }
     }
 
     // MARK: - Queue Actions
+
+    private func invalidateSpotifyQueueCache() {
+        lock.lock()
+        cachedSpotifyQueueAt = .distantPast
+        cachedSpotifyQueueTrackID = nil
+        lock.unlock()
+    }
+
+    private func moveQueueItem(from fromIndex: Int, to toIndex: Int, activeSource: MusicSourceApp) {
+        guard fromIndex >= 0, toIndex >= 0, fromIndex != toIndex else { return }
+        guard activeSource == .spotify else { return }
+        _ = runSpotifyCLI(["queue", "move", String(fromIndex), String(toIndex)])
+        invalidateSpotifyQueueCache()
+    }
 
     private func playQueueItem(_ item: MusicQueueItem, activeSource: MusicSourceApp) {
         if let pid = item.persistentID, pid.hasPrefix("mr:"), let mrSendCommand {
@@ -442,13 +495,14 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         case .appleMusic:
             playAppleMusicQueueItem(item)
         case .spotify:
-            // Without Spotify Web API OAuth we cannot resolve an arbitrary track URI from iTunes metadata;
-            // open the closest Spotify search when there is no direct track ID.
             if let pid = item.persistentID,
                !pid.isEmpty,
                pid.hasPrefix("spotify:") || pid.count == 22 {
                 let uri = pid.hasPrefix("spotify:") ? pid : "spotify:track:\(pid)"
-                _ = executeAppleScript("tell application \"Spotify\" to play track \"\(Self.escapeAppleScriptString(uri))\"")
+                if runSpotifyCLI(["play", uri]) == nil {
+                    _ = executeAppleScript("tell application \"Spotify\" to play track \"\(Self.escapeAppleScriptString(uri))\"")
+                }
+                invalidateSpotifyQueueCache()
             } else {
                 let query = [item.title, item.artist]
                     .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -490,6 +544,10 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             }
         }
         let source = item.sourceApp == .other ? activeSource : item.sourceApp
+        if source == .spotify {
+            removeSpotifyQueueItem(item)
+            return
+        }
         guard source == .appleMusic else { return }
         let pid = Self.escapeAppleScriptString(item.persistentID ?? "")
         let title = Self.escapeAppleScriptString(item.title)
@@ -1074,7 +1132,302 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             volume: volumePct / 100.0,
             capturedAt: Date()
         )
-        return MusicPollResult(track: track, artworkData: nil)
+        let queue = fetchSpotifyQueueCached(trackID: track.id)
+        let history = fetchSpotifyHistoryCached(trackID: track.id)
+        return MusicPollResult(track: track, artworkData: nil, queue: queue, history: history)
+    }
+
+    // MARK: - Spotify Local CLI Queue & History
+
+    private func runSpotifyCLI(_ arguments: [String], timeout: TimeInterval = 4.0) -> Data? {
+        guard FileManager.default.isExecutableFile(atPath: Self.spotifyCLIPath) else {
+            return nil
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: Self.spotifyCLIPath)
+        process.arguments = arguments
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+
+        let sema = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in
+            sema.signal()
+        }
+
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+
+        final class DataBox: @unchecked Sendable {
+            var data = Data()
+        }
+        let box = DataBox()
+        let readGroup = DispatchGroup()
+        readGroup.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            box.data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+            readGroup.leave()
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        }
+
+        if sema.wait(timeout: .now() + timeout) == .timedOut {
+            process.terminate()
+            return nil
+        }
+        _ = readGroup.wait(timeout: .now() + 0.5)
+        guard process.terminationStatus == 0 else {
+            return nil
+        }
+        return box.data
+    }
+
+    private func removeSpotifyQueueItem(_ item: MusicQueueItem) {
+        guard let data = runSpotifyCLI(["queue", "list", "--format", "json"]),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let nextTracks = json["next_tracks"] as? [[String: Any]] else {
+            return
+        }
+        let targetUID = item.id.hasPrefix("sp:") ? String(item.id.dropFirst(3)) : nil
+        let targetURI = item.persistentID
+        var matchedIndex: Int?
+        if let targetUID, !targetUID.isEmpty {
+            matchedIndex = nextTracks.firstIndex { ($0["uid"] as? String) == targetUID }
+        }
+        if matchedIndex == nil, let targetURI, !targetURI.isEmpty {
+            matchedIndex = nextTracks.firstIndex { ($0["uri"] as? String) == targetURI }
+        }
+        if matchedIndex == nil {
+            matchedIndex = nextTracks.firstIndex {
+                let name = ($0["name"] as? String) ?? ""
+                let artist = ($0["artist"] as? String) ?? ""
+                return name == item.title && (item.artist.isEmpty || artist == item.artist)
+            }
+        }
+        guard let index = matchedIndex else { return }
+        _ = runSpotifyCLI(["queue", "remove", String(index)])
+        invalidateSpotifyQueueCache()
+    }
+
+    private func resolveSpotifyMetadata(uris: [String]) -> [String: SpotifyCLITrackMetadata] {
+        let uniqueURIs = Array(NSOrderedSet(array: uris.filter { $0.hasPrefix("spotify:track:") })) as? [String] ?? []
+        guard !uniqueURIs.isEmpty else { return [:] }
+
+        lock.lock()
+        var resolved: [String: SpotifyCLITrackMetadata] = [:]
+        var missing: [String] = []
+        for uri in uniqueURIs {
+            if let cached = spotifyTrackMetadataCache[uri] {
+                resolved[uri] = cached
+            } else {
+                missing.append(uri)
+            }
+        }
+        lock.unlock()
+
+        if !missing.isEmpty {
+            let batch = Array(missing.prefix(20))
+            var args = ["lookup"]
+            args.append(contentsOf: batch)
+            args.append(contentsOf: ["--fields", "duration", "--format", "json"])
+            if let data = runSpotifyCLI(args, timeout: 4.5) {
+                let parsed = Self.parseSpotifyCLILookupJSON(data)
+                lock.lock()
+                for (uri, meta) in parsed {
+                    spotifyTrackMetadataCache[uri] = meta
+                    resolved[uri] = meta
+                }
+                if spotifyTrackMetadataCache.count > 240 {
+                    spotifyTrackMetadataCache.removeAll()
+                    for (uri, meta) in parsed {
+                        spotifyTrackMetadataCache[uri] = meta
+                    }
+                }
+                lock.unlock()
+            }
+        }
+        return resolved
+    }
+
+    private func fetchSpotifyQueueCached(trackID: String) -> [MusicQueueItem] {
+        let now = Date()
+        lock.lock()
+        if cachedSpotifyQueueTrackID == trackID,
+           now.timeIntervalSince(cachedSpotifyQueueAt) < 6.0 {
+            let cached = cachedSpotifyQueue
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let data = runSpotifyCLI(["queue", "list", "--format", "json"]) else {
+            lock.lock()
+            let fallback = cachedSpotifyQueueTrackID == trackID ? cachedSpotifyQueue : []
+            lock.unlock()
+            return fallback
+        }
+
+        let uris = Self.extractSpotifyQueueURIs(from: data, limit: 20)
+        let metadata = resolveSpotifyMetadata(uris: uris)
+        let items = Self.parseSpotifyCLIQueueJSON(data, metadata: metadata, limit: 20)
+
+        lock.lock()
+        cachedSpotifyQueueTrackID = trackID
+        cachedSpotifyQueueAt = now
+        cachedSpotifyQueue = items
+        lock.unlock()
+        return items
+    }
+
+    private func fetchSpotifyHistoryCached(trackID: String) -> [MusicQueueItem] {
+        let now = Date()
+        lock.lock()
+        if cachedSpotifyHistoryTrackID == trackID,
+           now.timeIntervalSince(cachedSpotifyHistoryAt) < 30.0 {
+            let cached = cachedSpotifyHistory
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let data = runSpotifyCLI(["history", "recent", "--limit", "15", "--format", "json"]) else {
+            lock.lock()
+            let fallback = cachedSpotifyHistory
+            lock.unlock()
+            return fallback
+        }
+
+        let uris = Self.parseSpotifyCLIHistoryURIs(data, limit: 15)
+        let metadata = resolveSpotifyMetadata(uris: uris)
+        var items: [MusicQueueItem] = []
+        var seen = Set<String>()
+        for uri in uris {
+            guard seen.insert(uri).inserted, let meta = metadata[uri], !meta.title.isEmpty else { continue }
+            items.append(MusicQueueItem(
+                id: "sp-hist:\(uri)",
+                title: meta.title,
+                artist: meta.artist,
+                album: meta.album,
+                duration: meta.duration,
+                sourceApp: .spotify,
+                artworkURL: meta.artworkURL,
+                persistentID: uri
+            ))
+        }
+
+        lock.lock()
+        cachedSpotifyHistoryTrackID = trackID
+        cachedSpotifyHistoryAt = now
+        cachedSpotifyHistory = items
+        lock.unlock()
+        return items
+    }
+
+    public static func extractSpotifyQueueURIs(from data: Data, limit: Int = 20) -> [String] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let nextTracks = json["next_tracks"] as? [[String: Any]] else {
+            return []
+        }
+        var uris: [String] = []
+        for entry in nextTracks.prefix(limit) {
+            if let uri = entry["uri"] as? String, !uri.isEmpty {
+                uris.append(uri)
+            }
+        }
+        return uris
+    }
+
+    public static func parseSpotifyCLIQueueJSON(
+        _ data: Data,
+        metadata: [String: SpotifyCLITrackMetadata] = [:],
+        limit: Int = 20
+    ) -> [MusicQueueItem] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let nextTracks = json["next_tracks"] as? [[String: Any]] else {
+            return []
+        }
+        var items: [MusicQueueItem] = []
+        items.reserveCapacity(min(nextTracks.count, limit))
+        for (index, entry) in nextTracks.prefix(limit).enumerated() {
+            let uri = (entry["uri"] as? String) ?? ""
+            let uid = (entry["uid"] as? String) ?? ""
+            let rawTitle = ((entry["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawArtist = ((entry["artist"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let meta = metadata[uri]
+            let title = rawTitle.isEmpty ? (meta?.title ?? "") : rawTitle
+            guard !title.isEmpty else { continue }
+            let artist = rawArtist.isEmpty ? (meta?.artist ?? "") : rawArtist
+            let album = meta?.album ?? ""
+            let duration = meta?.duration ?? 0
+            let itemID = uid.isEmpty ? "sp:\(uri):\(index)" : "sp:\(uid)"
+            items.append(MusicQueueItem(
+                id: itemID,
+                title: title,
+                artist: artist,
+                album: album,
+                duration: duration,
+                sourceApp: .spotify,
+                artworkURL: meta?.artworkURL,
+                persistentID: uri.isEmpty ? nil : uri
+            ))
+        }
+        return items
+    }
+
+    public static func parseSpotifyCLILookupJSON(_ data: Data) -> [String: SpotifyCLITrackMetadata] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entities = json["entities"] as? [[String: Any]] else {
+            return [:]
+        }
+        var result: [String: SpotifyCLITrackMetadata] = [:]
+        for entity in entities {
+            guard let uri = entity["uri"] as? String, !uri.isEmpty else { continue }
+            let title = ((entity["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let contributors = (entity["contributors"] as? [[String: Any]]) ?? []
+            let artistNames = contributors.compactMap { ($0["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            let artist = artistNames.joined(separator: ", ")
+            let album = ((entity["parent"] as? [String: Any])?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let imageURL = (entity["image_url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            var durationSeconds: TimeInterval = 0
+            if let metadataList = entity["metadata"] as? [[String: Any]] {
+                for field in metadataList where (field["field"] as? String) == "duration" {
+                    if let valStr = field["value"] as? String, let ms = Double(valStr) {
+                        durationSeconds = ms > 10_000 ? (ms / 1000.0) : ms
+                    } else if let ms = field["value"] as? Double {
+                        durationSeconds = ms > 10_000 ? (ms / 1000.0) : ms
+                    }
+                }
+            }
+            result[uri] = SpotifyCLITrackMetadata(
+                uri: uri,
+                title: title,
+                artist: artist,
+                album: album,
+                artworkURL: (imageURL?.isEmpty == false) ? imageURL : nil,
+                duration: durationSeconds
+            )
+        }
+        return result
+    }
+
+    public static func parseSpotifyCLIHistoryURIs(_ data: Data, limit: Int = 15) -> [String] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = json["items"] as? [[String: Any]] else {
+            return []
+        }
+        var uris: [String] = []
+        for entry in items {
+            if let uri = entry["uri"] as? String, uri.hasPrefix("spotify:track:") {
+                uris.append(uri)
+                if uris.count >= limit { break }
+            }
+        }
+        return uris
     }
 
     // MARK: - Browser YouTube / YouTube Music Fallback
