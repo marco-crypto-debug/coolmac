@@ -1862,7 +1862,7 @@ public struct DashboardView: View {
                 Text(L("Administrator Privileges Required for Hardware Control", "硬體控制需要管理員權限"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
-                Text(L("Authorize once to enable AppleSMC fan speed and battery charge limit writes via Privileged Helper.", "授權一次即可透過特權輔助程式啟用 AppleSMC 風扇轉速與電池充電上限寫入。"))
+                Text(L("Authorize once to enable AppleSMC fan speed writes via the on-demand Privileged Helper (no background daemon).", "授權一次即可透過隨需特權輔助程式啟用 AppleSMC 風扇轉速寫入（無背景常駐程式）。"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }

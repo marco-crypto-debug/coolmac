@@ -1703,13 +1703,19 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     }
 
     private func executeAppleScript(_ source: String) -> NSAppleEventDescriptor? {
-        guard let script = NSAppleScript(source: source) else { return nil }
-        var errorInfo: NSDictionary?
-        let result = script.executeAndReturnError(&errorInfo)
-        if errorInfo != nil {
-            return nil
+        let run: () -> NSAppleEventDescriptor? = {
+            guard let script = NSAppleScript(source: source) else { return nil }
+            var errorInfo: NSDictionary?
+            let result = script.executeAndReturnError(&errorInfo)
+            if errorInfo != nil {
+                return nil
+            }
+            return result
         }
-        return result
+        if Thread.isMainThread {
+            return run()
+        }
+        return DispatchQueue.main.sync(execute: run)
     }
 
     public static func escapeAppleScriptString(_ input: String) -> String {

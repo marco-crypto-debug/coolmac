@@ -232,11 +232,16 @@ public final class PrivilegedSMCWriter: @unchecked Sendable {
             var errorDict: NSDictionary?
             let appleScript = NSAppleScript(source: script)
             let result = appleScript?.executeAndReturnError(&errorDict)
+            let errorNumber = errorDict?[NSAppleScript.errorNumber] as? Int
             let errorMsg = errorDict?[NSAppleScript.errorMessage] as? String
+            let isCanceled = (errorNumber == -128)
+                || (errorMsg?.localizedCaseInsensitiveContains("User canceled") == true)
             let isSuccess = (result != nil && errorDict == nil)
 
             DispatchQueue.main.async {
-                if let msg = errorMsg {
+                if isCanceled {
+                    completion(.failure(SMCError.authorizationCanceled))
+                } else if let msg = errorMsg {
                     completion(.failure(SMCError.writeFailed(msg)))
                 } else if isSuccess {
                     completion(.success(()))
@@ -280,12 +285,17 @@ public final class PrivilegedSMCWriter: @unchecked Sendable {
             var errorDict: NSDictionary?
             let appleScript = NSAppleScript(source: script)
             let result = appleScript?.executeAndReturnError(&errorDict)
+            let errorNumber = errorDict?[NSAppleScript.errorNumber] as? Int
             let errorMsg = errorDict?[NSAppleScript.errorMessage] as? String
+            let isCanceled = (errorNumber == -128)
+                || (errorMsg?.localizedCaseInsensitiveContains("User canceled") == true)
             let isSuccess = (result != nil && errorDict == nil)
 
             DispatchQueue.main.async {
                 if isSuccess {
                     completion(.success(()))
+                } else if isCanceled {
+                    completion(.failure(SMCError.authorizationCanceled))
                 } else if let msg = errorMsg {
                     completion(.failure(SMCError.writeFailed(msg)))
                 } else {
@@ -582,6 +592,15 @@ public final class PrivilegedSMCWriter: @unchecked Sendable {
         _ = sema.wait(timeout: .now() + timeout)
     }
 
+    internal static func classifyHelperFailure(terminationStatus: Int32, output: String?) -> SMCError {
+        let trimmed = output?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let errText = (trimmed != nil && !trimmed!.isEmpty) ? trimmed! : "Helper exit code: \(terminationStatus)"
+        if terminationStatus == 2 || errText.localizedCaseInsensitiveContains("privileges required") {
+            return .privilegedRequired
+        }
+        return .writeFailed(errText)
+    }
+
     private func executeHelperProcessSynchronously(
         resolvedPath: String,
         arguments: [String]
@@ -603,13 +622,8 @@ public final class PrivilegedSMCWriter: @unchecked Sendable {
             if process.terminationStatus == 0 {
                 return .success(())
             } else {
-                let msg = String(data: outputData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let errText = (msg != nil && !msg!.isEmpty) ? msg! : "Helper exit code: \(process.terminationStatus)"
-                if errText.contains("privileges required") || process.terminationStatus == 2 {
-                    return .failure(SMCError.privilegedRequired)
-                } else {
-                    return .failure(SMCError.writeFailed(errText))
-                }
+                let msg = String(data: outputData, encoding: .utf8)
+                return .failure(Self.classifyHelperFailure(terminationStatus: process.terminationStatus, output: msg))
             }
         } catch {
             return .failure(error)

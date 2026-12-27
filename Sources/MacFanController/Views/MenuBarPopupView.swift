@@ -1369,7 +1369,7 @@ public struct MenuBarPopupView: View {
                     Text(viewModel.isAuthorizing ? L("Authorizing…", "正在授權…") : L("Authorize Hardware Control", "授權硬體控制"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text(L("Administrator access required for SMC fan & charge control", "SMC 風扇與充電控制需要管理員權限"))
+                    Text(L("One-time admin approval for SMC fan control (no background daemon)", "一次性管理員授權即可控制 SMC 風扇（無背景常駐程式）"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }

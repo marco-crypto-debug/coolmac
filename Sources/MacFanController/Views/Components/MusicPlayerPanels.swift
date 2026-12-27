@@ -1775,6 +1775,93 @@ private struct MusicArtworkThumbnail: View {
     }
 }
 
+private struct FloatingHeroArtworkView: View {
+    let image: NSImage?
+    let sourceApp: MusicSourceApp
+    let accent: Color
+    let cornerRadius: CGFloat
+    let glowStrength: Double
+    let showSourceBadge: Bool
+    let badgeSize: CGFloat
+    let badgePadding: CGFloat
+    let isPlaying: Bool
+    let pauseScale: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let sourceTint = Color(red: sourceApp.accentRGB.0, green: sourceApp.accentRGB.1, blue: sourceApp.accentRGB.2)
+        let bloomStrength = min(max(glowStrength.isFinite ? glowStrength : 0, 0), 1)
+
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+                .overlay {
+                    if let image {
+                        Image(nsImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .id(ObjectIdentifier(image))
+                            .transition(
+                                reduceMotion
+                                    ? .opacity
+                                    : .asymmetric(
+                                        insertion: .scale(scale: 1.03).combined(with: .opacity),
+                                        removal: .opacity
+                                    )
+                            )
+                    } else {
+                        ZStack {
+                            LinearGradient(
+                                colors: [accent.opacity(0.78), accent.opacity(0.28)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            Image(systemName: sourceApp.symbolName)
+                                .font(.system(size: badgeSize * 1.4, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.92))
+                        }
+                    }
+                }
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.36), Color.white.opacity(0.10)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.75
+                    )
+                }
+                .animation(
+                    reduceMotion ? .easeOut(duration: 0.14) : .spring(response: 0.38, dampingFraction: 0.86),
+                    value: image.map { ObjectIdentifier($0) }
+                )
+
+            if showSourceBadge && sourceApp != .other {
+                ZStack {
+                    Circle()
+                        .fill(sourceTint)
+                    Image(systemName: sourceApp.symbolName)
+                        .font(.system(size: badgeSize * 0.54, weight: .bold))
+                        .foregroundStyle(sourceApp == .spotify ? Color.black : Color.white)
+                }
+                .frame(width: badgeSize, height: badgeSize)
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.85), lineWidth: 1))
+                .padding(badgePadding)
+            }
+        }
+        .scaleEffect(isPlaying ? 1.0 : pauseScale)
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.14) : .spring(response: 0.42, dampingFraction: 0.82),
+            value: isPlaying
+        )
+        .shadow(color: accent.opacity((isPlaying ? 0.24 : 0.10) * max(0.15, bloomStrength)), radius: isPlaying ? 14 : 6, y: isPlaying ? 5 : 2)
+        .shadow(color: Color.black.opacity(isPlaying ? 0.22 : 0.12), radius: isPlaying ? 10 : 4, y: isPlaying ? 5 : 2)
+    }
+}
+
 private struct MusicScrubberBar: View {
     let elapsed: TimeInterval
     let duration: TimeInterval
@@ -1968,6 +2055,7 @@ public struct FloatingMusicPlayerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showQueueHistory = false
     @Namespace private var queueTabNamespace
+    @Namespace private var artworkHeroNamespace
 
     public init(
         manager: MusicPlayerManager,
@@ -2061,12 +2149,51 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private var cardTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(
-                insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .top)),
-                removal: .opacity
-            )
+        .opacity
+    }
+
+    private var heroArtworkCornerRadius: CGFloat {
+        switch cardVisualState {
+        case .expanded: return 20
+        case .lyrics, .queue, .compact: return 11
+        case .audioOutput: return 10
+        }
+    }
+
+    private var heroArtworkBadgeSize: CGFloat {
+        switch cardVisualState {
+        case .expanded: return 20
+        case .compact: return 13.5
+        case .lyrics, .queue: return 13
+        case .audioOutput: return 13
+        }
+    }
+
+    private var heroArtworkBadgePadding: CGFloat {
+        cardVisualState == .expanded ? 10.5 : 3
+    }
+
+    private var heroArtworkHelpText: String {
+        switch cardVisualState {
+        case .expanded: return L("Switch to Compact Player", "切換回精簡橫條")
+        case .compact: return L("Expand Album View", "展開大封面卡片")
+        case .lyrics, .queue, .audioOutput: return L("Back to Player", "返回播放器")
+        }
+    }
+
+    private func handleHeroArtworkTap() {
+        withAnimation(cardAnimation) {
+            switch cardVisualState {
+            case .expanded, .compact:
+                manager.toggleFloatingLayout()
+            case .lyrics:
+                manager.isLyricsDrawerOpen = false
+            case .queue:
+                manager.isQueueDrawerOpen = false
+            case .audioOutput:
+                manager.isAudioOutputDrawerOpen = false
+            }
+        }
     }
 
     public var body: some View {
@@ -2093,6 +2220,32 @@ public struct FloatingMusicPlayerView: View {
                             compactCardBody
                                 .transition(cardTransition)
                         }
+
+                        Button {
+                            handleHeroArtworkTap()
+                        } label: {
+                            FloatingHeroArtworkView(
+                                image: manager.artworkImage,
+                                sourceApp: manager.track.sourceApp,
+                                accent: accentColor,
+                                cornerRadius: heroArtworkCornerRadius,
+                                glowStrength: cardVisualState == .audioOutput ? 0.2 : manager.soundGlowStrength,
+                                showSourceBadge: true,
+                                badgeSize: heroArtworkBadgeSize,
+                                badgePadding: heroArtworkBadgePadding,
+                                isPlaying: manager.track.playbackState.isPlaying,
+                                pauseScale: cardVisualState == .expanded ? 0.92 : 0.96
+                            )
+                        }
+                        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: cardVisualState == .expanded ? 0.96 : 0.94))
+                        .help(heroArtworkHelpText)
+                        .matchedGeometryEffect(
+                            id: "floatingHeroArtwork",
+                            in: artworkHeroNamespace,
+                            properties: .frame,
+                            isSource: false
+                        )
+                        .zIndex(10)
                     }
                     .frame(width: MusicPlayerWindowCoordinator.floatingWidth, height: topCardHeight, alignment: .top)
                     .clipped()
@@ -2159,22 +2312,14 @@ public struct FloatingMusicPlayerView: View {
     private var compactCardBody: some View {
         VStack(spacing: 10) {
             HStack(spacing: 11) {
-                Button {
-                    manager.toggleFloatingLayout()
-                } label: {
-                    MusicArtworkThumbnail(
-                        image: manager.artworkImage,
-                        sourceApp: manager.track.sourceApp,
-                        accent: accentColor,
-                        size: 48,
-                        cornerRadius: 11,
-                        glowStrength: manager.soundGlowStrength,
-                        showSourceBadge: true,
-                        isPlaying: manager.track.playbackState.isPlaying
+                Color.clear
+                    .frame(width: 48, height: 48)
+                    .matchedGeometryEffect(
+                        id: "floatingHeroArtwork",
+                        in: artworkHeroNamespace,
+                        properties: .frame,
+                        isSource: cardVisualState == .compact
                     )
-                }
-                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.94))
-                .help(L("Expand Album View", "展開大封面卡片"))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
@@ -2387,22 +2532,14 @@ public struct FloatingMusicPlayerView: View {
     private var combinedLyricsCardBody: some View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
-                Button {
-                    manager.isLyricsDrawerOpen = false
-                } label: {
-                    MusicArtworkThumbnail(
-                        image: manager.artworkImage,
-                        sourceApp: manager.track.sourceApp,
-                        accent: accentColor,
-                        size: 44,
-                        cornerRadius: 11,
-                        glowStrength: manager.soundGlowStrength,
-                        showSourceBadge: true,
-                        isPlaying: manager.track.playbackState.isPlaying
+                Color.clear
+                    .frame(width: 44, height: 44)
+                    .matchedGeometryEffect(
+                        id: "floatingHeroArtwork",
+                        in: artworkHeroNamespace,
+                        properties: .frame,
+                        isSource: cardVisualState == .lyrics
                     )
-                }
-                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.94))
-                .help(L("Back to Player", "返回播放器"))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
@@ -2573,22 +2710,14 @@ public struct FloatingMusicPlayerView: View {
     private var combinedQueueCardBody: some View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
-                Button {
-                    manager.isQueueDrawerOpen = false
-                } label: {
-                    MusicArtworkThumbnail(
-                        image: manager.artworkImage,
-                        sourceApp: manager.track.sourceApp,
-                        accent: accentColor,
-                        size: 44,
-                        cornerRadius: 11,
-                        glowStrength: manager.soundGlowStrength,
-                        showSourceBadge: true,
-                        isPlaying: manager.track.playbackState.isPlaying
+                Color.clear
+                    .frame(width: 44, height: 44)
+                    .matchedGeometryEffect(
+                        id: "floatingHeroArtwork",
+                        in: artworkHeroNamespace,
+                        properties: .frame,
+                        isSource: cardVisualState == .queue
                     )
-                }
-                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.94))
-                .help(L("Back to Player", "返回播放器"))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
@@ -2956,16 +3085,14 @@ public struct FloatingMusicPlayerView: View {
 
                 VStack(spacing: 10) {
                     HStack(spacing: 10) {
-                        MusicArtworkThumbnail(
-                            image: manager.artworkImage,
-                            sourceApp: manager.track.sourceApp,
-                            accent: accentColor,
-                            size: 40,
-                            cornerRadius: 10,
-                            glowStrength: 0.2,
-                            showSourceBadge: true,
-                            isPlaying: manager.track.playbackState.isPlaying
-                        )
+                        Color.clear
+                            .frame(width: 40, height: 40)
+                            .matchedGeometryEffect(
+                                id: "floatingHeroArtwork",
+                                in: artworkHeroNamespace,
+                                properties: .frame,
+                                isSource: cardVisualState == .audioOutput
+                            )
                         VStack(alignment: .leading, spacing: 2) {
                             Text(manager.track.hasTrack ? manager.track.title : L("Audio Output", "音訊輸出"))
                                 .font(.system(size: 13.5, weight: .bold))
@@ -3099,24 +3226,16 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private var expandedCardBody: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 12) {
             VStack(spacing: 10) {
-                Button {
-                    manager.toggleFloatingLayout()
-                } label: {
-                    MusicArtworkThumbnail(
-                        image: manager.artworkImage,
-                        sourceApp: manager.track.sourceApp,
-                        accent: accentColor,
-                        size: 262,
-                        cornerRadius: 20,
-                        glowStrength: manager.soundGlowStrength,
-                        showSourceBadge: true,
-                        isPlaying: manager.track.playbackState.isPlaying
+                Color.clear
+                    .frame(width: 262, height: 262)
+                    .matchedGeometryEffect(
+                        id: "floatingHeroArtwork",
+                        in: artworkHeroNamespace,
+                        properties: .frame,
+                        isSource: cardVisualState == .expanded
                     )
-                }
-                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.96))
-                .help(L("Switch to Compact Player", "切換回精簡橫條"))
 
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -3149,48 +3268,48 @@ public struct FloatingMusicPlayerView: View {
 
                     cardMoreOptionsMenu(isOnDarkGlass: false)
                 }
-
-                MusicScrubberBar(
-                    elapsed: manager.liveElapsed,
-                    duration: manager.track.duration,
-                    accent: isDarkSurface ? .white.opacity(0.90) : Color(white: 0.28),
-                    trackBackground: primaryText.opacity(0.14),
-                    showTimestamps: true,
-                    timestampColor: secondaryText,
-                    showRemainingTime: true
-                ) { seconds in
-                    manager.seek(to: seconds)
-                }
-
-                HStack(spacing: 28) {
-                    Button { manager.previousTrack() } label: {
-                        Image(systemName: "backward.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(iconTint)
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(LiqoriaPressButtonStyle())
-
-                    Button { manager.playPause() } label: {
-                        Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundStyle(primaryText)
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 36, height: 32)
-                    }
-                    .buttonStyle(LiqoriaPressButtonStyle())
-
-                    Button { manager.nextTrack() } label: {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(iconTint)
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(LiqoriaPressButtonStyle())
-                }
-                .padding(.vertical, 2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            MusicScrubberBar(
+                elapsed: manager.liveElapsed,
+                duration: manager.track.duration,
+                accent: isDarkSurface ? .white.opacity(0.90) : Color(white: 0.28),
+                trackBackground: primaryText.opacity(0.14),
+                showTimestamps: true,
+                timestampColor: secondaryText,
+                showRemainingTime: true
+            ) { seconds in
+                manager.seek(to: seconds)
+            }
+
+            HStack(spacing: 28) {
+                Button { manager.previousTrack() } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(iconTint)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(LiqoriaPressButtonStyle())
+
+                Button { manager.playPause() } label: {
+                    Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(primaryText)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 36, height: 32)
+                }
+                .buttonStyle(LiqoriaPressButtonStyle())
+
+                Button { manager.nextTrack() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(iconTint)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(LiqoriaPressButtonStyle())
+            }
+            .padding(.vertical, 2)
 
             HStack {
                 Button {

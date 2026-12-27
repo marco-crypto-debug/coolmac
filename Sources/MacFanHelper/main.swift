@@ -624,7 +624,10 @@ case "set-rpm":
         exit(1)
     }
     let ok = smc.setFanRPM(index: idx, rpm: rpm)
-    exit(ok ? 0 : 2)
+    if !ok {
+        fputs("Error: AppleSMC rejected fan RPM write (fan \(idx), \(Int(rpm.rounded())) RPM).\n", stderr)
+    }
+    exit(ok ? 0 : 3)
 
 case "set-mode":
     guard isCallerAuthorizedAdmin(), geteuid() == 0 else {
@@ -638,7 +641,10 @@ case "set-mode":
         exit(1)
     }
     let ok = smc.setFanMode(index: idx, mode: mode)
-    exit(ok ? 0 : 2)
+    if !ok {
+        fputs("Error: AppleSMC rejected fan mode write (fan \(idx), mode \(mode)).\n", stderr)
+    }
+    exit(ok ? 0 : 3)
 
 case "reset-auto":
     guard isCallerAuthorizedAdmin(), geteuid() == 0 else {
@@ -646,7 +652,10 @@ case "reset-auto":
         exit(2)
     }
     let ok = smc.resetAllFansToAuto()
-    exit(ok ? 0 : 2)
+    if !ok {
+        fputs("Error: AppleSMC rejected resetting fans to Auto mode.\n", stderr)
+    }
+    exit(ok ? 0 : 3)
 
 case "set-lpm":
     guard isCallerAuthorizedAdmin(), geteuid() == 0 else {
@@ -659,7 +668,10 @@ case "set-lpm":
     }
     let enabled = (args[2] == "1" || args[2].lowercased() == "true" || args[2].lowercased() == "on")
     let ok = executePmsetLowPowerMode(enabled: enabled)
-    exit(ok ? 0 : 2)
+    if !ok {
+        fputs("Error: pmset failed to update Low Power Mode.\n", stderr)
+    }
+    exit(ok ? 0 : 3)
 
 case "set-disablesleep":
     guard isCallerAuthorizedAdmin(), geteuid() == 0 else {
@@ -672,7 +684,10 @@ case "set-disablesleep":
     }
     let enabled = (args[2] == "1" || args[2].lowercased() == "true" || args[2].lowercased() == "on")
     let ok = executePmsetDisableSleep(enabled: enabled)
-    exit(ok ? 0 : 2)
+    if !ok {
+        fputs("Error: pmset failed to update sleep disabled state.\n", stderr)
+    }
+    exit(ok ? 0 : 3)
 
 default:
     fputs("Unknown command: \(cmd)\n", stderr)

@@ -343,6 +343,55 @@ final class FanControllerTests: XCTestCase {
         XCTAssertEqual(vm.isSimulatedMode, initialSimulated)
     }
 
+    func testHelperFailureClassificationAndPrivilegeErrorHandling() {
+        let privByCode = PrivilegedSMCWriter.classifyHelperFailure(terminationStatus: 2, output: nil)
+        if case .privilegedRequired = privByCode {} else {
+            XCTFail("Exit code 2 must classify as privilegedRequired")
+        }
+
+        let privByMessage = PrivilegedSMCWriter.classifyHelperFailure(
+            terminationStatus: 3,
+            output: "Error: Administrator privileges required."
+        )
+        if case .privilegedRequired = privByMessage {} else {
+            XCTFail("Privilege message must classify as privilegedRequired")
+        }
+
+        let smcFailure = PrivilegedSMCWriter.classifyHelperFailure(
+            terminationStatus: 3,
+            output: "Error: AppleSMC rejected fan RPM write (fan 0, 3000 RPM)."
+        )
+        if case .writeFailed(let detail) = smcFailure {
+            XCTAssertTrue(detail.contains("AppleSMC rejected fan RPM write"))
+        } else {
+            XCTFail("Exit code 3 SMC write failure must classify as writeFailed, not privilegedRequired")
+        }
+
+        let suiteName = "com.coolmac.tests.priv-errors.\(UUID().uuidString)"
+        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        defer { isolatedDefaults.removePersistentDomain(forName: suiteName) }
+
+        let vm = FanViewModel(autoStartTelemetry: false, presetManager: FanPresetManager(userDefaults: isolatedDefaults))
+        defer { vm.stopTelemetry() }
+        vm.isSimulatedMode = true
+        vm.isAuthorized = true
+        vm.privilegeStatus = .privilegedHelper
+
+        vm.handleWriteError(SMCError.privilegedRequired)
+        XCTAssertFalse(vm.isAuthorized)
+        XCTAssertEqual(vm.privilegeStatus, .unauthorized)
+        XCTAssertNil(vm.lastErrorMessage)
+
+        vm.handleWriteError(SMCError.authorizationCanceled)
+        XCTAssertNil(vm.lastErrorMessage)
+
+        vm.handleWriteError(SMCError.writeFailed("SMC timeout"))
+        XCTAssertNotNil(vm.lastErrorMessage)
+
+        vm.selectPreset(.builtin(.auto))
+        XCTAssertNil(vm.lastErrorMessage)
+    }
+
     func testSliderSyncAcrossPresetsAndMenuBarDisplayFormatting() {
         let suiteName = "com.coolmac.tests.menubar.\(UUID().uuidString)"
         let isolatedDefaults = UserDefaults(suiteName: suiteName)!

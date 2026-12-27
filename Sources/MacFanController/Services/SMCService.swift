@@ -66,6 +66,7 @@ public enum SMCError: Error, LocalizedError, Sendable {
     case keyNotFound(String)
     case unsupportedType(String)
     case privilegedRequired
+    case authorizationCanceled
     case writeFailed(String)
 
     public var errorDescription: String? {
@@ -82,6 +83,8 @@ public enum SMCError: Error, LocalizedError, Sendable {
             return "Unsupported SMC data type: \(type)"
         case .privilegedRequired:
             return "Root privileges required to modify SMC fan registers"
+        case .authorizationCanceled:
+            return "Administrator authorization was canceled"
         case .writeFailed(let key):
             return "Failed to write SMC key: \(key)"
         }

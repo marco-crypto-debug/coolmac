@@ -294,7 +294,11 @@ public final class FanViewModel: @unchecked Sendable {
                 case .failure(let error):
                     self.privilegeStatus = self.writer.checkPrivilegeStatus()
                     self.isAuthorized = self.writer.canControlHardware
-                    self.lastErrorMessage = error.localizedDescription
+                    if case SMCError.authorizationCanceled = error {
+                        self.lastErrorMessage = nil
+                    } else {
+                        self.lastErrorMessage = error.localizedDescription
+                    }
                 }
             }
         }
@@ -323,7 +327,11 @@ public final class FanViewModel: @unchecked Sendable {
                 case .failure(let error):
                     self.privilegeStatus = self.writer.checkPrivilegeStatus()
                     self.isAuthorized = self.writer.canControlHardware
-                    self.lastErrorMessage = error.localizedDescription
+                    if case SMCError.authorizationCanceled = error {
+                        self.lastErrorMessage = nil
+                    } else {
+                        self.lastErrorMessage = error.localizedDescription
+                    }
                 }
             }
         }
@@ -361,7 +369,11 @@ public final class FanViewModel: @unchecked Sendable {
                     self.pollTelemetry(forceFull: self.isAnyUIVisible)
                 case .failure(let error):
                     self.batteryState.isLowPowerMode = previous
-                    self.lastErrorMessage = error.localizedDescription
+                    if case SMCError.authorizationCanceled = error {
+                        self.lastErrorMessage = nil
+                    } else {
+                        self.lastErrorMessage = error.localizedDescription
+                    }
                 }
             }
         }
@@ -1111,6 +1123,9 @@ public final class FanViewModel: @unchecked Sendable {
     public func selectPreset(_ selection: ActivePresetSelection, triggeredByAutomation: Bool) {
         self.activeSelection = selection
         presetManager.setActiveSelection(selection)
+        if selection == .builtin(.auto) {
+            self.lastErrorMessage = nil
+        }
 
         // Avoid conflict with Plug-In Auto Mode: if the user explicitly picks a preset or drags the manual slider
         // while Plug-In Auto Mode is enabled, sync the active power source rule (or pause automation on Manual RPM)
@@ -1396,14 +1411,16 @@ public final class FanViewModel: @unchecked Sendable {
         }
     }
 
-    private func handleWriteError(_ error: Error) {
+    internal func handleWriteError(_ error: Error) {
         if let smcErr = error as? SMCError {
             switch smcErr {
             case .privilegedRequired:
                 self.isAuthorized = false
                 self.privilegeStatus = .unauthorized
                 self.sudoFallbackConfirmedUnavailable = true
-                self.lastErrorMessage = L("Fan control requires administrator privileges. Click 'Authorize Fan Control' to enable.", "風扇控制需要管理員權限，請點擊「授權風扇控制」以啟用。")
+                self.lastErrorMessage = nil
+            case .authorizationCanceled:
+                self.lastErrorMessage = nil
             default:
                 self.lastErrorMessage = smcErr.localizedDescription
             }
@@ -1413,7 +1430,7 @@ public final class FanViewModel: @unchecked Sendable {
                 self.isAuthorized = false
                 self.privilegeStatus = .unauthorized
                 self.sudoFallbackConfirmedUnavailable = true
-                self.lastErrorMessage = L("Fan control requires administrator privileges. Click 'Authorize Fan Control' to enable.", "風扇控制需要管理員權限，請點擊「授權風扇控制」以啟用。")
+                self.lastErrorMessage = nil
             } else {
                 self.lastErrorMessage = str
             }
