@@ -22,7 +22,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusBarController = StatusBarController(viewModel: viewModel) { [weak dashboardController] section in
             dashboardController?.show(section: section)
         }
-        let musicCoordinator = MusicPlayerWindowCoordinator(manager: viewModel.musicManager)
+        let musicCoordinator = MusicPlayerWindowCoordinator.shared
         self.musicWindowCoordinator = musicCoordinator
         musicCoordinator.syncPanels()
         PrivilegedSMCWriter.shared.upgradeHelperSilentlyInBackground()

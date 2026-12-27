@@ -192,7 +192,7 @@ private final class RoundedGlassPanelContainerView: NSView {
                 addSubview(glass)
                 glassViewStorage = glass
             }
-            glass.style = (style == .clearGlass) ? .clear : .regular
+            glass.style = .clear
             if shouldAnimateCorner {
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0.28
@@ -202,7 +202,7 @@ private final class RoundedGlassPanelContainerView: NSView {
             } else {
                 glass.cornerRadius = cornerRadius
             }
-            glass.tintColor = tintColor
+            glass.tintColor = (style == .clearGlass) ? nil : tintColor
             if #available(macOS 27.0, *) {
                 glass.effectIsInteractive = true
             }
@@ -404,9 +404,9 @@ public final class MusicPlayerWindowCoordinator {
     public static let floatingDrawerHeight: CGFloat = 164
     public static let lockScreenCompactSize = CGSize(width: 416, height: 248)
     public static let lockScreenDoubleButtonsSize = CGSize(width: 112, height: 52)
-    public static let notchExpandedSize = CGSize(width: 396, height: 228)
-    public static let notchExpandedDrawerSize = CGSize(width: 396, height: 368)
-    public static let notchWindowSize = CGSize(width: 448, height: 396)
+    public static let notchExpandedSize = CGSize(width: 452, height: 226)
+    public static let notchExpandedDrawerSize = CGSize(width: 452, height: 368)
+    public static let notchWindowSize = CGSize(width: 492, height: 396)
     public static let dockSize = CGSize(width: 256, height: 50)
 
     public static func hardwareNotchSize(for screen: NSScreen?) -> CGSize {
@@ -1077,7 +1077,7 @@ public final class MusicPlayerWindowCoordinator {
                 || (manager.isQueueDrawerOpen && manager.settings.floatingLayout == .expanded)
         )
         if isRichDark {
-            return NSColor.black.withAlphaComponent(0.24)
+            return NSColor.black.withAlphaComponent(0.16)
         }
         return nil
     }
@@ -1413,7 +1413,7 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                     .background {
                         ZStack {
                             ambientBackdropLayer(shape: shape, isDark: isDark, nativeGlass: true)
-                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.84 : 1.05)
+                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.45 : 0.65)
                                 .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
                         }
                     }
@@ -1422,14 +1422,14 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                     }
                     .clipShape(shape)
             } else {
-                let baseGlass: Glass = (style == .clearGlass ? .clear : .regular)
+                let baseGlass: Glass = .clear
                 let glassTint: Color? = {
                     if richArtworkBackdrop {
-                        return Color.black.opacity(isDark ? 0.18 : 0.24)
+                        return Color.black.opacity(isDark ? 0.12 : 0.16)
                     }
                     let tintOpacity: Double = style == .clearGlass
-                        ? (clampedGlow > 0.03 ? 0.13 * clampedGlow : 0.0)
-                        : (clampedGlow > 0.02 ? (isDark ? 0.22 : 0.14) * clampedGlow : 0.0)
+                        ? (clampedGlow > 0.04 ? 0.06 * clampedGlow : 0.0)
+                        : (clampedGlow > 0.03 ? (isDark ? 0.10 : 0.06) * clampedGlow : 0.0)
                     return tintOpacity > 0.005 ? accentColor.opacity(tintOpacity) : nil
                 }()
                 let tintedGlass: Glass = glassTint.map { baseGlass.tint($0) } ?? baseGlass
@@ -1439,7 +1439,7 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                     .background {
                         ZStack {
                             ambientBackdropLayer(shape: shape, isDark: isDark, nativeGlass: true)
-                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.84 : 1.05)
+                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.55 : 0.75)
                                 .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
                         }
                     }
@@ -1465,7 +1465,7 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                                 .clipShape(shape)
                         }
                         ambientBackdropLayer(shape: shape, isDark: isDark || style == .midnight, nativeGlass: false)
-                        soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop || style == .midnight, multiplier: 0.95)
+                        soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop || style == .midnight, multiplier: 0.72)
                             .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
                     }
                 }
@@ -1486,22 +1486,22 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                             .resizable()
                             .aspectRatio(contentMode: .fill)
                             .frame(width: geo.size.width, height: geo.size.height)
-                            .blur(radius: nativeGlass ? 54 : 46)
+                            .blur(radius: nativeGlass ? 56 : 46)
                             .scaleEffect(1.38)
-                            .saturation(1.32)
-                            .opacity(nativeGlass ? (isDark ? 0.20 : 0.16) : (isDark ? 0.44 : 0.50))
+                            .saturation(1.25)
+                            .opacity(nativeGlass ? (isDark ? 0.12 : 0.10) : (isDark ? 0.34 : 0.38))
                     } else {
                         LinearGradient(
-                            colors: [accentColor.opacity(nativeGlass ? 0.16 : 0.36), Color.black.opacity(nativeGlass ? 0.14 : 0.46)],
+                            colors: [accentColor.opacity(nativeGlass ? 0.10 : 0.28), Color.black.opacity(nativeGlass ? 0.10 : 0.36)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     }
                     LinearGradient(
                         colors: [
-                            Color.black.opacity(nativeGlass ? 0.08 : 0.24),
-                            Color.black.opacity(nativeGlass ? 0.06 : 0.18),
-                            Color.black.opacity(nativeGlass ? 0.18 : 0.40)
+                            Color.black.opacity(nativeGlass ? 0.05 : 0.18),
+                            Color.black.opacity(nativeGlass ? 0.04 : 0.14),
+                            Color.black.opacity(nativeGlass ? 0.12 : 0.30)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -1512,16 +1512,16 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
             }
             .clipShape(shape)
             .allowsHitTesting(false)
-        } else if let artwork = ambientArtwork {
+        } else if let artwork = ambientArtwork, style != .clearGlass {
             GeometryReader { geo in
                 Image(nsImage: artwork)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .blur(radius: 48)
+                    .blur(radius: 52)
                     .scaleEffect(1.28)
-                    .saturation(1.2)
-                    .opacity(nativeGlass ? (isDark ? 0.18 : 0.11) : (isDark ? 0.24 : 0.14))
+                    .saturation(1.15)
+                    .opacity(nativeGlass ? (isDark ? 0.06 : 0.04) : (isDark ? 0.14 : 0.08))
                     .clipped()
             }
             .clipShape(shape)
@@ -4001,9 +4001,11 @@ public struct NotchMusicPlayerView: View {
     @Bindable public var metrics: NotchScreenMetrics
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var notchArtworkNamespace
     @State private var isHoveringNotch = false
     @State private var hoverTask: Task<Void, Never>?
     @State private var showQueueHistory = false
+    @State private var gestureProgress: CGFloat = 0
 
     public init(
         manager: MusicPlayerManager,
@@ -4025,19 +4027,25 @@ public struct NotchMusicPlayerView: View {
     }
 
     private var openSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.86)
+        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.42, dampingFraction: 0.80, blendDuration: 0)
     }
 
     private var closeSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.86)
+        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.45, dampingFraction: 1.0, blendDuration: 0)
     }
 
     private var drawerSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.86)
+        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.38, dampingFraction: 0.84, blendDuration: 0)
     }
 
     private var hasInlineDrawer: Bool {
         manager.activeNotchTab != .none
+    }
+
+    private var gestureScale: CGFloat {
+        guard !reduceMotion, gestureProgress != 0 else { return 1.0 }
+        let factor: CGFloat = gestureProgress > 0 ? 0.01 : 0.012
+        return min(1.06, max(0.94, 1.0 + gestureProgress * factor))
     }
 
     public var body: some View {
@@ -4046,8 +4054,8 @@ public struct NotchMusicPlayerView: View {
         let expandedBaseSize = MusicPlayerWindowCoordinator.notchExpandedSize
         let expandedSize = hasInlineDrawer ? MusicPlayerWindowCoordinator.notchExpandedDrawerSize : expandedBaseSize
         let targetSize = expanded ? expandedSize : collapsedSize
-        let topR: CGFloat = expanded ? 18 : 6
-        let botR: CGFloat = expanded ? 24 : 12
+        let topR: CGFloat = expanded ? 19 : 6
+        let botR: CGFloat = expanded ? 24 : 14
         let shape = CoolMacNotchShape(topCornerRadius: topR, bottomCornerRadius: botR)
 
         ZStack(alignment: .top) {
@@ -4060,17 +4068,17 @@ public struct NotchMusicPlayerView: View {
                             .aspectRatio(contentMode: .fill)
                             .frame(width: targetSize.width, height: targetSize.height)
                             .blur(radius: 44)
-                            .scaleEffect(1.25)
-                            .opacity(expanded ? (0.22 + 0.14 * manager.soundGlowStrength) : 0.0)
+                            .scaleEffect(1.28)
+                            .opacity(expanded ? (0.20 + 0.14 * manager.soundGlowStrength) : 0.0)
                             .clipped()
                             .allowsHitTesting(false)
                     }
                     if manager.soundGlowStrength > 0.01 {
                         RadialGradient(
-                            colors: [accentColor.opacity(0.34 * manager.soundGlowStrength), .clear],
+                            colors: [accentColor.opacity(0.32 * manager.soundGlowStrength), .clear],
                             center: .bottom,
                             startRadius: 8,
-                            endRadius: 220
+                            endRadius: 230
                         )
                         .opacity(expanded ? 1.0 : 0.0)
                         .allowsHitTesting(false)
@@ -4080,9 +4088,9 @@ public struct NotchMusicPlayerView: View {
                 .clipShape(shape)
 
                 expandedContent
-                    .padding(.horizontal, 32)
+                    .padding(.horizontal, 26)
                     .frame(width: expandedSize.width, height: expandedSize.height, alignment: .top)
-                    .scaleEffect(expanded ? 1.0 : 0.97, anchor: .top)
+                    .scaleEffect(expanded ? 1.0 : 0.96, anchor: .top)
                     .opacity(expanded ? 1.0 : 0.0)
                     .allowsHitTesting(expanded)
 
@@ -4120,14 +4128,44 @@ public struct NotchMusicPlayerView: View {
                 }
             }
             .shadow(
-                color: Color.black.opacity(expanded ? 0.50 : 0.0),
-                radius: expanded ? 14 : 0,
-                y: expanded ? 6 : 0
+                color: Color.black.opacity((expanded || isHoveringNotch) ? 0.56 : 0.0),
+                radius: expanded ? 12 : 6,
+                y: expanded ? 6 : 2
             )
+            .compositingGroup()
+            .scaleEffect(x: gestureScale, y: gestureScale, anchor: .top)
             .contentShape(Rectangle())
             .onHover { hovering in
                 handleHover(hovering)
             }
+            .gesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        let dy = value.translation.height
+                        guard abs(dy) > abs(value.translation.width) else { return }
+                        if !manager.isNotchExpanded && dy > 0 {
+                            gestureProgress = min(4.5, dy / 14.0)
+                        } else if manager.isNotchExpanded && dy < 0 {
+                            gestureProgress = max(-4.5, dy / 14.0)
+                        }
+                    }
+                    .onEnded { value in
+                        let dy = value.translation.height
+                        withAnimation(.smooth(duration: 0.22)) {
+                            gestureProgress = 0
+                        }
+                        guard abs(dy) > abs(value.translation.width) else { return }
+                        if !manager.isNotchExpanded && dy > 20 {
+                            hoverTask?.cancel()
+                            manager.performHaptic(.alignment)
+                            manager.isNotchExpanded = true
+                        } else if manager.isNotchExpanded && dy < -20 {
+                            hoverTask?.cancel()
+                            manager.performHaptic(.alignment)
+                            manager.isNotchExpanded = false
+                        }
+                    }
+            )
             .onChange(of: manager.activeNotchTab) { _, newTab in
                 if newTab == .none && !isHoveringNotch && manager.isNotchExpanded {
                     handleHover(false)
@@ -4135,6 +4173,7 @@ public struct NotchMusicPlayerView: View {
             }
             .animation(expanded ? openSpring : closeSpring, value: expanded)
             .animation(drawerSpring, value: manager.activeNotchTab)
+            .animation(.smooth(duration: 0.18), value: gestureProgress)
         }
         .frame(
             width: MusicPlayerWindowCoordinator.notchWindowSize.width,
