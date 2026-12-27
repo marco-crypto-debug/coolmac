@@ -32,6 +32,7 @@
         <a href="#power-telemetry" data-i18n="nav.powerTelemetry">Power &amp; Macs</a>
         <a href="#capabilities" data-i18n="nav.capabilities">Capabilities</a>
         <a href="#trackpad" data-i18n="nav.trackpad">Trackpad Edges</a>
+        <a href="#music-player" data-i18n="nav.musicPlayer">Music Player</a>
         <a href="#architecture" data-i18n="nav.architecture">Safety &amp; SMC</a>
         <a href="#install" data-i18n="nav.install">Setup</a>
         <a href="#faq" data-i18n="nav.faq">FAQ</a>
@@ -62,6 +63,7 @@
       <a href="#power-telemetry"><span data-i18n="nav.powerTelemetry">Power &amp; Macs</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#capabilities"><span data-i18n="nav.capabilities">Capabilities</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#trackpad"><span data-i18n="nav.trackpad">Trackpad Edges</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+      <a href="#music-player"><span data-i18n="nav.musicPlayer">Music Player</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#architecture"><span data-i18n="nav.architecture">Safety &amp; SMC</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#install"><span data-i18n="nav.install">Setup</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
       <a href="#faq"><span data-i18n="nav.faq">FAQ</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
@@ -1049,6 +1051,22 @@
               <div class="smc-key-tile"><code>⇧⌥ Precision</code><span data-i18n="cap.tp6">Quarter-step fine control &amp; Fn/⌥ gate</span></div>
             </div>
           </article>
+
+          <article class="wb-panel wb-panel--span12" id="music-player-bento">
+            <div class="wb-copy">
+              <h3 data-i18n="cap.mpTitle">New in v1.6: Native Liquid Glass Music Player.</h3>
+              <p data-i18n="cap.mpBody">Control Spotify, Apple Music, YouTube Music, and any macOS MediaRemote source from an always-active Liquid Glass floating card, Dock companion bar, Lock Screen player, or Menu Bar strip. Inspect and reorder your real Playing Next queue and history locally with zero OAuth login required.</p>
+            </div>
+
+            <div class="smc-struct-grid">
+              <div class="smc-key-tile"><code>4 Surfaces</code><span data-i18n="cap.mp1">Floating, Dock, Lock Screen &amp; Menu Bar</span></div>
+              <div class="smc-key-tile"><code>Liquid Glass</code><span data-i18n="cap.mp2">Always-active macOS 26 refraction &amp; glow</span></div>
+              <div class="smc-key-tile"><code>Playing Next</code><span data-i18n="cap.mp3">Real Spotify CLI &amp; MediaRemote queue</span></div>
+              <div class="smc-key-tile"><code>Synced Lyrics</code><span data-i18n="cap.mp4">LRCLIB live scrolling &amp; per-track offset</span></div>
+              <div class="smc-key-tile"><code>Audio Output</code><span data-i18n="cap.mp5">Instant AirPods, speakers &amp; DAC switch</span></div>
+              <div class="smc-key-tile"><code>Zero OAuth</code><span data-i18n="cap.mp6">100% local control without cloud login</span></div>
+            </div>
+          </article>
         </div>
       </div>
     </section>
@@ -1128,6 +1146,148 @@
     </section>
 
     <!-- ============================================================
+         LIQUID GLASS MUSIC PLAYER SHOWCASE (#music-player)
+    ============================================================= -->
+    <section class="section-light" id="music-player">
+      <div class="container">
+        <header class="section-intro">
+          <h2 data-i18n="mp.title">Music, dressed in Liquid Glass.</h2>
+          <p data-i18n="mp.lede">A native macOS music companion for Spotify, Apple Music, and YouTube Music. Switch between Compact and Expanded album cards, follow live synced lyrics, manage your real Playing Next queue and history, or switch audio outputs without leaving your workflow.</p>
+        </header>
+
+        <div class="mp-stage">
+          <div class="mp-mode-bar" role="tablist" aria-label="Music player preview modes">
+            <button type="button" class="mp-mode-btn is-active" data-mp-mode="expanded" role="tab" aria-selected="true" data-i18n="mp.modeExpanded">Expanded Card</button>
+            <button type="button" class="mp-mode-btn" data-mp-mode="compact" role="tab" aria-selected="false" data-i18n="mp.modeCompact">Compact Bar</button>
+            <button type="button" class="mp-mode-btn" data-mp-mode="lyrics" role="tab" aria-selected="false" data-i18n="mp.modeLyrics">Synced Lyrics</button>
+            <button type="button" class="mp-mode-btn" data-mp-mode="queue" role="tab" aria-selected="false" data-i18n="mp.modeQueue">Playing Next</button>
+            <button type="button" class="mp-mode-btn" data-mp-mode="output" role="tab" aria-selected="false" data-i18n="mp.modeOutput">Audio Output</button>
+          </div>
+
+          <div class="mp-canvas">
+            <div class="mp-glass-card" id="mpGlassCard" data-mode="expanded">
+              <div class="mp-view mp-view--expanded">
+                <div class="mp-art-lg">
+                  <div class="mp-art-disc"></div>
+                  <span class="mp-source-pill">Spotify</span>
+                </div>
+                <div class="mp-track-row">
+                  <div>
+                    <div class="mp-track-title">Write This Down</div>
+                    <div class="mp-track-artist">SoulChef, Nieve</div>
+                  </div>
+                  <span class="mp-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                </div>
+                <div class="mp-scrub">
+                  <div class="mp-scrub-bar"><span style="width: 42%"></span></div>
+                  <div class="mp-scrub-times tabular"><span>1:18</span><span>-1:46</span></div>
+                </div>
+                <div class="mp-controls" aria-hidden="true">
+                  <span>⏮</span><span class="mp-play">⏸</span><span>⏭</span>
+                </div>
+                <div class="mp-card-footer" aria-hidden="true">
+                  <span>❝</span><span>💻</span><span>☰</span>
+                </div>
+              </div>
+
+              <div class="mp-view mp-view--compact">
+                <div class="mp-compact-top">
+                  <div class="mp-art-sm"></div>
+                  <div class="mp-compact-meta">
+                    <div class="mp-track-title">Write This Down</div>
+                    <div class="mp-track-artist">SoulChef, Nieve</div>
+                  </div>
+                  <span class="mp-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                </div>
+                <div class="mp-scrub">
+                  <div class="mp-scrub-bar"><span style="width: 42%"></span></div>
+                </div>
+                <div class="mp-controls mp-controls--sm" aria-hidden="true">
+                  <span>❝</span><span>⏮</span><span class="mp-play">⏸</span><span>⏭</span><span>☰</span>
+                </div>
+              </div>
+
+              <div class="mp-view mp-view--lyrics">
+                <div class="mp-mini-head">
+                  <div class="mp-art-xs"></div>
+                  <div>
+                    <div class="mp-track-title">Write This Down</div>
+                    <div class="mp-track-artist">LRCLIB · Synced (+0.00s)</div>
+                  </div>
+                </div>
+                <div class="mp-lyrics-lines">
+                  <p class="is-past">Pull up a chair and listen close tonight</p>
+                  <p class="is-active">Write this down before the rhythm fades</p>
+                  <p class="is-next">Every beat stays locked in Liquid Glass</p>
+                  <p class="is-next">Smooth playback across your Mac desktop</p>
+                </div>
+                <div class="mp-card-footer" aria-hidden="true">
+                  <span class="is-on">❝</span><span class="mp-pill-tag">1.00x</span><span>☰</span>
+                </div>
+              </div>
+
+              <div class="mp-view mp-view--queue">
+                <div class="mp-mini-head">
+                  <div class="mp-art-xs"></div>
+                  <div>
+                    <div class="mp-track-title" data-i18n="mp.queueHead">Playing Next</div>
+                    <div class="mp-track-artist" data-i18n="mp.queueSub">Live Spotify CLI &amp; MediaRemote</div>
+                  </div>
+                </div>
+                <ul class="mp-queue-list">
+                  <li><span class="mp-q-dot"></span><div><strong>All I Want for Christmas Is You</strong><small>Mariah Carey</small></div><span class="tabular">4:01</span></li>
+                  <li><span class="mp-q-dot"></span><div><strong>太陽與地球</strong><small>盧廣仲</small></div><span class="tabular">4:22</span></li>
+                  <li><span class="mp-q-dot"></span><div><strong>其實寂寞</strong><small>謝安琪</small></div><span class="tabular">3:54</span></li>
+                  <li><span class="mp-q-dot"></span><div><strong>Walk Thru Fire</strong><small>Vicetone</small></div><span class="tabular">3:14</span></li>
+                </ul>
+                <div class="mp-card-footer" aria-hidden="true">
+                  <span>❝</span><span>💻</span><span class="is-on">☰</span>
+                </div>
+              </div>
+
+              <div class="mp-view mp-view--output">
+                <div class="mp-mini-head">
+                  <div class="mp-art-xs"></div>
+                  <div>
+                    <div class="mp-track-title" data-i18n="mp.outHead">Audio Output</div>
+                    <div class="mp-track-artist" data-i18n="mp.outSub">CoreAudio Instant Routing</div>
+                  </div>
+                </div>
+                <ul class="mp-output-list">
+                  <li class="is-selected"><span data-i18n="mp.outMac">MacBook Pro Speakers</span><span>✓</span></li>
+                  <li><span>AirPods Pro (USB-C)</span><span></span></li>
+                  <li><span>Studio Display Audio</span><span></span></li>
+                </ul>
+                <div class="mp-card-footer" aria-hidden="true">
+                  <span>❝</span><span class="is-on">✕</span><span>☰</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mp-spec-grid">
+          <article class="mp-spec-card">
+            <h3 data-i18n="mp.spec1Title">4 Native Surfaces</h3>
+            <p data-i18n="mp.spec1Body">Floating Card (Compact &amp; Expanded), Dock Companion Bar, Lock Screen Player with optional compact clock, and a live Menu Bar ticker — each toggleable independently.</p>
+          </article>
+          <article class="mp-spec-card">
+            <h3 data-i18n="mp.spec2Title">Real Playing Next &amp; History</h3>
+            <p data-i18n="mp.spec2Body">Reads live Spotify queues and recently played history directly through Spotify's local CLI with album artwork, instant play, remove, and reorder, plus native MediaRemote support for Apple Music.</p>
+          </article>
+          <article class="mp-spec-card">
+            <h3 data-i18n="mp.spec3Title">Always-Active Liquid Glass</h3>
+            <p data-i18n="mp.spec3Body">True macOS 26+ NSGlassEffectView refraction that stays active even when unfocused, paired with album-extracted Sound Glow and 60fps real-time waveform bars.</p>
+          </article>
+          <article class="mp-spec-card">
+            <h3 data-i18n="mp.spec4Title">Synced Lyrics &amp; Output Switch</h3>
+            <p data-i18n="mp.spec4Body">Fetches LRCLIB time-synced lyrics automatically with per-track timing offset and font scaling, alongside one-click CoreAudio output routing for AirPods, speakers, and DACs.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
          PRIVILEGE SEPARATION & SECURITY (#architecture)
     ============================================================= -->
     <section class="section-surface" id="architecture">
@@ -1199,7 +1359,7 @@
               <span class="step-badge" aria-hidden="true">1</span>
               <h3 data-i18n="inst.s1Title">Mount &amp; copy to Applications.</h3>
             </div>
-            <p data-i18n="inst.s1Body">Open <code>CoolMac.dmg</code> (9.8 MB) and move <code>CoolMac.app</code> into <code>/Applications</code>.</p>
+            <p data-i18n="inst.s1Body">Open <code>CoolMac.dmg</code> (9.9 MB) and move <code>CoolMac.app</code> into <code>/Applications</code>.</p>
           </article>
           <article class="install-step">
             <div class="install-step-head">
@@ -1246,6 +1406,7 @@
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f2">Plug-In Auto Mode (AC vs Battery rules)</span></li>
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f3">Real-time AppleSMC Power Sankey rails</span></li>
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.fTrackpad">Force Touch Trackpad Edges with native HUD &amp; pointer lock</span></li>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.fMusic">Liquid Glass Music Player with live Spotify/MediaRemote queue &amp; synced lyrics</span></li>
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f5">95°C CPU watchdog &amp; 64+ silicon thermal sensors</span></li>
                 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f6">Zero Dock &amp; zero daemon (LSUIElement)</span></li>
               </ul>
@@ -1255,11 +1416,11 @@
               <a class="btn btn-primary btn-lg" href="./CoolMac.dmg" download="CoolMac.dmg">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
                 <span data-i18n="dl.btn">Download CoolMac.dmg</span>
-                <span class="btn-tag">v1.3.4 · 2.7 MB</span>
+                <span class="btn-tag">v1.6.0 · 9.9 MB</span>
               </a>
               <div class="dl-meta-line">
                 <span class="tabular">Bundle ID: com.coolmac.MacFanController</span>
-                <a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" style="color: var(--cyan-bright); text-decoration: none;" data-i18n="dl.githubRelease">GitHub Release v1.3.4 ↗</a>
+                <a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" style="color: var(--cyan-bright); text-decoration: none;" data-i18n="dl.githubRelease">GitHub Release v1.6.0 ↗</a>
               </div>
             </div>
 
@@ -1273,7 +1434,7 @@
               </div>
               <pre class="terminal-body"><code><span class="cmd-comment" data-i18n="dl.termComment1"># Verify downloaded installer</span>
 shasum -a 256 ~/Downloads/CoolMac.dmg
-<span class="cmd-hash">906e66cff6640ea03b4235972553766d3b8d5eef9eee1b04b4db7cd4ecfe4f0c</span></code></pre>
+<span class="cmd-hash">589a95bc109fbeb0639f0c5353eda33e8f26143654cb3ca53a946af915072409</span></code></pre>
             </div>
           </article>
         </div>
@@ -1385,6 +1546,7 @@ shasum -a 256 ~/Downloads/CoolMac.dmg
             <li><a href="#power-telemetry" data-i18n="nav.powerTelemetry">Power &amp; Macs</a></li>
             <li><a href="#capabilities" data-i18n="nav.capabilities">Capabilities</a></li>
             <li><a href="#trackpad" data-i18n="nav.trackpad">Trackpad Edges</a></li>
+            <li><a href="#music-player" data-i18n="nav.musicPlayer">Music Player</a></li>
             <li><a href="#architecture" data-i18n="nav.architecture">Safety &amp; SMC</a></li>
             <li><a href="#download" data-i18n="nav.download">Download Free</a></li>
           </ul>

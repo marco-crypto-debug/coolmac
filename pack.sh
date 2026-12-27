@@ -99,7 +99,7 @@ if [ -d "web" ]; then
   "publishedAt": "${PUBLISHED_AT}",
   "downloadURL": "https://coolmac.pages.dev/CoolMac.dmg",
   "sha256": "${SHA256_DMG}",
-  "releaseNotes": "CoolMac v${VERSION} (Build ${BUILD}): Native macOS fan control, AppleSMC power telemetry, and Force Touch Trackpad Edges."
+  "releaseNotes": "CoolMac v${VERSION} (Build ${BUILD}): Native macOS fan control, AppleSMC power telemetry, Force Touch Trackpad Edges, and Liquid Glass Music Player with live Spotify/MediaRemote queue & synced lyrics."
 }
 EOF
 fi
