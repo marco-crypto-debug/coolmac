@@ -3623,12 +3623,15 @@ private struct SyncedLyricsContentView: View {
     var largeTypography: Bool = false
     var fontScale: Double = 1.0
 
+    @State private var isHoveringLyrics = false
+
     var body: some View {
         let scale = min(max(fontScale.isFinite ? fontScale : 1.0, 0.75), 1.50)
         switch manager.lyricsState {
         case .synced(let lines):
-            let activeIdx = LRCParser.activeLineIndex(for: manager.liveElapsed, in: lines)
-            ScrollViewReader { proxy in
+            let activeIdx = LRCParser.activeLineIndex(for: manager.effectiveLyricsElapsed, in: lines)
+            ZStack(alignment: .bottomTrailing) {
+                ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: (largeTypography ? 20 : 10) * scale) {
                         if activeIdx == nil && !lines.isEmpty {
@@ -3704,6 +3707,62 @@ private struct SyncedLyricsContentView: View {
                     if let activeIdx {
                         proxy.scrollTo(activeIdx, anchor: UnitPoint(x: 0.5, y: 0.36))
                     }
+                }
+                }
+                if isHoveringLyrics || abs(manager.currentLyricsOffset) >= 0.01 {
+                    HStack(spacing: 4) {
+                        Button {
+                            manager.performHaptic(.alignment)
+                            manager.adjustLyricsOffset(by: -0.25)
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .frame(width: 20, height: 20)
+                        }
+                        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90))
+                        .help(L("Delay Lyrics (-0.25s)", "歌詞延後 (-0.25s)"))
+
+                        Button {
+                            manager.performHaptic(.alignment)
+                            manager.resetLyricsOffset()
+                        } label: {
+                            let off = manager.currentLyricsOffset
+                            Text(abs(off) < 0.01 ? L("Sync", "同步") : String(format: "%+.2fs", off))
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                .padding(.horizontal, 4)
+                        }
+                        .buttonStyle(.plain)
+                        .help(L("Reset Lyrics Sync Offset", "重設歌詞時間微調"))
+
+                        Button {
+                            manager.performHaptic(.alignment)
+                            manager.adjustLyricsOffset(by: 0.25)
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .frame(width: 20, height: 20)
+                        }
+                        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90))
+                        .help(L("Advance Lyrics (+0.25s)", "歌詞提前 (+0.25s)"))
+                    }
+                    .foregroundStyle(primaryText.opacity(0.88))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(.ultraThinMaterial)
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.7)
+                    )
+                    .padding(6)
+                    .transition(.opacity)
+                }
+            }
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    isHoveringLyrics = hovering
                 }
             }
         case .plain(let text):
@@ -6274,24 +6333,90 @@ public struct SongChangeToastView: View {
 
 // MARK: - Lock Screen Audio-Reactive Liquid Wave
 
+private final class LiquidWavePhysics {
+    var phase: Double = 0
+    var speedFactor: Double = 0
+    var ampFactor: Double = 0.22
+    var smoothedGlow: Double = 0
+    var smoothedBands: [Double] = Array(repeating: 0.08, count: 16)
+    var lastTimestamp: TimeInterval? = nil
+
+    var isSettling: Bool {
+        speedFactor > 0.004 || abs(ampFactor - 0.22) > 0.004 || smoothedGlow > 0.004
+    }
+
+    func step(now: TimeInterval, isPlaying: Bool, targetBands: [Double], targetGlow: Double) {
+        let dt: Double
+        if let last = lastTimestamp {
+            dt = min(max(now - last, 0.0), 0.05)
+        } else {
+            dt = 1.0 / 60.0
+        }
+        lastTimestamp = now
+
+        let targetSpeed: Double = isPlaying ? 1.0 : 0.0
+        let targetAmp: Double = isPlaying ? 1.0 : 0.22
+        let speedRate: Double = isPlaying ? 5.2 : 2.5
+        let ampRate: Double = isPlaying ? 4.8 : 2.3
+        let bandRate: Double = isPlaying ? 11.0 : 3.2
+
+        speedFactor += (targetSpeed - speedFactor) * (1.0 - exp(-dt * speedRate))
+        ampFactor += (targetAmp - ampFactor) * (1.0 - exp(-dt * ampRate))
+        smoothedGlow += ((isPlaying ? targetGlow : 0.0) - smoothedGlow) * (1.0 - exp(-dt * ampRate))
+
+        if !isPlaying && speedFactor < 0.003 {
+            speedFactor = 0
+        }
+        if !isPlaying && abs(ampFactor - 0.22) < 0.003 {
+            ampFactor = 0.22
+        }
+        if !isPlaying && smoothedGlow < 0.003 {
+            smoothedGlow = 0
+        }
+
+        phase += dt * speedFactor
+
+        let count = max(targetBands.count, smoothedBands.count)
+        if smoothedBands.count != count {
+            smoothedBands = Array(repeating: 0.08, count: count)
+        }
+        let bandAlpha = 1.0 - exp(-dt * bandRate)
+        for i in 0 ..< count {
+            let target = (isPlaying && i < targetBands.count) ? targetBands[i] : 0.08
+            smoothedBands[i] += (target - smoothedBands[i]) * bandAlpha
+        }
+    }
+}
+
 private struct AudioReactiveLiquidWaveView: View {
     let bands: [Double]
     let accent: Color
     let glowStrength: Double
     let isPlaying: Bool
 
+    @State private var physics = LiquidWavePhysics()
+    @State private var isAnimating = false
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isAnimating)) { timeline in
             Canvas { context, size in
                 guard size.width > 1, size.height > 1 else { return }
-                let energy = max(0.08, min(1.0, averageEnergy(from: bands) * 0.85 + glowStrength * 0.35))
+                physics.step(
+                    now: timeline.date.timeIntervalSinceReferenceDate,
+                    isPlaying: isPlaying,
+                    targetBands: bands,
+                    targetGlow: glowStrength
+                )
+                let t = physics.phase
+                let liveBands = physics.smoothedBands
+                let ampScale = physics.ampFactor
+                let energy = max(0.06, min(1.0, averageEnergy(from: liveBands) * 0.85 + physics.smoothedGlow * 0.35))
                 let layers: [(speed: Double, phase: Double, baseRatio: Double, ampRatio: Double, alpha: Double, tintMix: Double)] = [
                     (0.65, 0.0, 0.56, 0.16, 0.28, 0.90),
                     (0.95, 1.9, 0.68, 0.14, 0.34, 0.65),
                     (1.25, 3.7, 0.79, 0.11, 0.26, 0.35)
                 ]
-                let steps = 48
+                let steps = 56
 
                 for layer in layers {
                     var path = Path()
@@ -6299,15 +6424,16 @@ private struct AudioReactiveLiquidWaveView: View {
 
                     var crestPoints: [CGPoint] = []
                     crestPoints.reserveCapacity(steps + 1)
+                    let calmSink = (1.0 - ampScale) * 0.11
                     for i in 0...steps {
                         let u = Double(i) / Double(steps)
                         let x = size.width * u
-                        let bandValue = sampledBand(at: u, from: bands)
+                        let bandValue = sampledBand(at: u, from: liveBands)
                         let envelope = sin(u * .pi)
                         let wave1 = sin(u * .pi * 3.0 + t * layer.speed + layer.phase)
                         let wave2 = sin(u * .pi * 5.0 - t * layer.speed * 0.7 + layer.phase * 1.4) * 0.45
-                        let localAmp = size.height * layer.ampRatio * (0.45 + 0.85 * bandValue + 0.35 * energy) * (0.35 + 0.65 * envelope)
-                        let y = size.height * layer.baseRatio - (wave1 + wave2) * localAmp
+                        let localAmp = size.height * layer.ampRatio * ampScale * (0.45 + 0.85 * bandValue + 0.35 * energy) * (0.35 + 0.65 * envelope)
+                        let y = size.height * (layer.baseRatio + calmSink) - (wave1 + wave2) * localAmp
                         let pt = CGPoint(x: x, y: y)
                         path.addLine(to: pt)
                         crestPoints.append(pt)
@@ -6316,10 +6442,11 @@ private struct AudioReactiveLiquidWaveView: View {
                     path.addLine(to: CGPoint(x: size.width, y: size.height))
                     path.closeSubpath()
 
+                    let layerAlpha = layer.alpha * (0.55 + 0.45 * ampScale)
                     let gradient = Gradient(colors: [
-                        accent.opacity(layer.alpha * (0.8 + 0.4 * energy)),
-                        Color.white.opacity(layer.alpha * (1.0 - layer.tintMix) * 0.55),
-                        accent.opacity(0.05)
+                        accent.opacity(layerAlpha * (0.8 + 0.4 * energy)),
+                        Color.white.opacity(layerAlpha * (1.0 - layer.tintMix) * 0.55),
+                        accent.opacity(0.04)
                     ])
                     context.fill(
                         path,
@@ -6338,14 +6465,37 @@ private struct AudioReactiveLiquidWaveView: View {
                         }
                         context.stroke(
                             crest,
-                            with: .color(Color.white.opacity(0.18 + 0.22 * energy)),
+                            with: .color(Color.white.opacity((0.10 + 0.26 * energy) * (0.45 + 0.55 * ampScale))),
                             lineWidth: 1.1
                         )
+                    }
+                }
+
+                if !isPlaying && !physics.isSettling && isAnimating {
+                    DispatchQueue.main.async {
+                        if !isPlaying && !physics.isSettling {
+                            isAnimating = false
+                            physics.lastTimestamp = nil
+                        }
                     }
                 }
             }
         }
         .drawingGroup()
+        .onAppear {
+            physics.speedFactor = isPlaying ? 1.0 : 0.0
+            physics.ampFactor = isPlaying ? 1.0 : 0.22
+            isAnimating = isPlaying
+        }
+        .onChange(of: isPlaying) { _, playing in
+            if playing {
+                physics.lastTimestamp = nil
+                isAnimating = true
+            } else {
+                // Keep ticking smoothly until speedFactor and ampFactor finish settling
+                isAnimating = true
+            }
+        }
     }
 
     private func averageEnergy(from values: [Double]) -> Double {

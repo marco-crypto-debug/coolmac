@@ -273,10 +273,34 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             primary = MusicPollResult(track: .empty)
         }
 
+        var resolvedTrack = primary.track
+        if let mr = mediaRemoteResult,
+           mr.track.hasTrack,
+           mr.track.sourceApp == resolvedTrack.sourceApp,
+           mr.track.title == resolvedTrack.title,
+           mr.track.playbackState == resolvedTrack.playbackState,
+           mr.track.duration > 0 {
+            resolvedTrack = TrackSnapshot(
+                title: resolvedTrack.title,
+                artist: resolvedTrack.artist,
+                album: resolvedTrack.album,
+                duration: resolvedTrack.duration > 0 ? resolvedTrack.duration : mr.track.duration,
+                elapsed: mr.track.elapsed,
+                playbackState: resolvedTrack.playbackState,
+                sourceApp: resolvedTrack.sourceApp,
+                artworkURL: resolvedTrack.artworkURL,
+                isLiked: resolvedTrack.isLiked,
+                shuffleEnabled: resolvedTrack.shuffleEnabled,
+                repeatMode: resolvedTrack.repeatMode,
+                volume: resolvedTrack.volume,
+                capturedAt: mr.track.capturedAt
+            )
+        }
+
         var resolvedQueue = primary.queue
         var resolvedHistory = primary.history
-        if primary.track.hasTrack {
-            let mrQueue = fetchMediaRemotePlaybackQueueCached(trackID: primary.track.id, sourceApp: primary.track.sourceApp)
+        if resolvedTrack.hasTrack {
+            let mrQueue = fetchMediaRemotePlaybackQueueCached(trackID: resolvedTrack.id, sourceApp: resolvedTrack.sourceApp)
             if resolvedQueue.isEmpty && !mrQueue.upNext.isEmpty {
                 resolvedQueue = mrQueue.upNext
             }
@@ -286,7 +310,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         }
 
         return MusicPollResult(
-            track: primary.track,
+            track: resolvedTrack,
             artworkData: primary.artworkData,
             queue: resolvedQueue,
             history: resolvedHistory,

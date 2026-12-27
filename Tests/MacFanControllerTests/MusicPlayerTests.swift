@@ -1199,4 +1199,64 @@ final class MusicPlayerTests: XCTestCase {
         XCTAssertEqual(manager.recentlyPlayed.count, 1)
         XCTAssertEqual(manager.recentlyPlayed.first?.title, "Prev Song")
     }
+
+    @MainActor
+    func testLyricsOffsetPersistenceAndSmoothPauseDecay() {
+        let suiteName = "com.coolmac.test.music.lyricsync.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let playingTrack = TrackSnapshot(
+            title: "十面埋伏",
+            artist: "陳奕迅",
+            album: "Live For Today",
+            duration: 232,
+            elapsed: 10.0,
+            playbackState: .playing,
+            sourceApp: .spotify
+        )
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.lyricsync.settings",
+            startPolling: false
+        )
+        manager.applyPollResult(MusicPollResult(track: playingTrack))
+        XCTAssertEqual(manager.effectiveLyricsElapsed, 10.0 + MusicPlayerManager.naturalLyricsLeadSeconds, accuracy: 0.05)
+
+        manager.adjustLyricsOffset(by: 0.50)
+        XCTAssertEqual(manager.currentLyricsOffset, 0.50, accuracy: 0.001)
+        XCTAssertEqual(manager.effectiveLyricsElapsed, 10.5 + MusicPlayerManager.naturalLyricsLeadSeconds, accuracy: 0.05)
+
+        let reloaded = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.lyricsync.settings",
+            startPolling: false
+        )
+        reloaded.applyPollResult(MusicPollResult(track: playingTrack))
+        XCTAssertEqual(reloaded.currentLyricsOffset, 0.50, accuracy: 0.001)
+
+        // Step visuals while playing, then pause and verify smooth decay (not an abrupt 1-frame snap to 0.08)
+        for _ in 0 ..< 8 { manager.stepVisuals() }
+        let peakBeforePause = manager.waveformBands.max() ?? 0
+        XCTAssertGreaterThan(peakBeforePause, 0.25)
+        let pausedTrack = TrackSnapshot(
+            title: "十面埋伏",
+            artist: "陳奕迅",
+            album: "Live For Today",
+            duration: 232,
+            elapsed: 10.5,
+            playbackState: .paused,
+            sourceApp: .spotify
+        )
+        manager.applyPollResult(MusicPollResult(track: pausedTrack))
+        manager.stepVisuals()
+        let afterOnePauseStep = manager.waveformBands.max() ?? 0
+        XCTAssertLessThan(afterOnePauseStep, peakBeforePause)
+        XCTAssertGreaterThan(afterOnePauseStep, 0.12)
+    }
 }

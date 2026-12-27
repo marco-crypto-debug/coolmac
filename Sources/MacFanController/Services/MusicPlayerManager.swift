@@ -14,6 +14,7 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         let id: Int?
         let trackName: String?
         let artistName: String?
+        let albumName: String?
         let duration: Double?
         let syncedLyrics: String?
         let plainLyrics: String?
@@ -29,67 +30,76 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         let cleanTitle = Self.normalizeQueryString(rawTitle)
         let cleanArtist = Self.isPlaceholderArtist(rawArtist) ? "" : Self.normalizeQueryString(rawArtist)
         let cleanAlbum = Self.isPlaceholderArtist(album) ? "" : album.trimmingCharacters(in: .whitespacesAndNewlines)
+        var plainFallback: LyricsState?
+
+        func accept(_ candidate: LyricsState?) -> LyricsState? {
+            guard let candidate else { return nil }
+            if case .synced = candidate { return candidate }
+            if plainFallback == nil, case .plain = candidate { plainFallback = candidate }
+            return nil
+        }
 
         // 1. Exact /api/get when both title and real artist exist
         if !rawArtist.isEmpty && !Self.isPlaceholderArtist(rawArtist) {
-            if let exact = await fetchExact(title: rawTitle, artist: rawArtist, album: cleanAlbum, duration: duration) {
-                return exact
+            if let synced = accept(await fetchExact(title: rawTitle, artist: rawArtist, album: cleanAlbum, duration: duration)) {
+                return synced
             }
             if cleanTitle != rawTitle || cleanArtist != rawArtist {
-                if let normalizedExact = await fetchExact(title: cleanTitle, artist: cleanArtist, album: "", duration: duration) {
-                    return normalizedExact
+                if let synced = accept(await fetchExact(title: cleanTitle, artist: cleanArtist, album: cleanAlbum, duration: duration)) {
+                    return synced
                 }
             }
         }
 
         // 2. Fallback to /api/search with structured track_name + artist_name
         if !cleanArtist.isEmpty {
-            if let searched = await fetchSearch(items: [
+            if let synced = accept(await fetchSearch(items: [
                 URLQueryItem(name: "track_name", value: cleanTitle),
                 URLQueryItem(name: "artist_name", value: cleanArtist)
-            ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist) {
-                return searched
+            ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
+                return synced
             }
         }
 
         // 3. Broad fallback to /api/search?q=...
         let broadQuery = cleanArtist.isEmpty ? cleanTitle : "\(cleanTitle) \(cleanArtist)"
-        if let broad = await fetchSearch(items: [
+        if let synced = accept(await fetchSearch(items: [
             URLQueryItem(name: "q", value: broadQuery)
-        ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist) {
-            return broad
+        ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
+            return synced
         }
 
         // 4. Traditional-to-Simplified CJK fallback (LRCLIB indexes most Cantopop/Mandopop under Simplified Chinese)
         let simpTitle = Self.toSimplifiedChinese(cleanTitle)
         let simpArtist = Self.toSimplifiedChinese(cleanArtist)
+        let simpAlbum = Self.toSimplifiedChinese(cleanAlbum)
         if simpTitle != cleanTitle || simpArtist != cleanArtist {
             if !simpArtist.isEmpty {
-                if let searched = await fetchSearch(items: [
+                if let synced = accept(await fetchSearch(items: [
                     URLQueryItem(name: "track_name", value: simpTitle),
                     URLQueryItem(name: "artist_name", value: simpArtist)
-                ], targetDuration: duration, expectedTitle: simpTitle, expectedArtist: simpArtist) {
-                    return searched
+                ], targetDuration: duration, expectedTitle: simpTitle, expectedArtist: simpArtist, expectedAlbum: simpAlbum)) {
+                    return synced
                 }
             }
             let simpBroad = simpArtist.isEmpty ? simpTitle : "\(simpTitle) \(simpArtist)"
-            if let broad = await fetchSearch(items: [
+            if let synced = accept(await fetchSearch(items: [
                 URLQueryItem(name: "q", value: simpBroad)
-            ], targetDuration: duration, expectedTitle: simpTitle, expectedArtist: simpArtist) {
-                return broad
+            ], targetDuration: duration, expectedTitle: simpTitle, expectedArtist: simpArtist, expectedAlbum: simpAlbum)) {
+                return synced
             }
         }
 
         // 5. Title-only fallback for CJK/browser titles that embed artist in title
         if !cleanArtist.isEmpty && broadQuery != cleanTitle {
-            if let titleOnly = await fetchSearch(items: [
+            if let synced = accept(await fetchSearch(items: [
                 URLQueryItem(name: "q", value: cleanTitle)
-            ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist) {
-                return titleOnly
+            ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
+                return synced
             }
         }
 
-        return .unavailable
+        return plainFallback ?? .unavailable
     }
 
     private func fetchExact(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsState? {
@@ -117,6 +127,9 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
                 return nil
             }
             let decoded = try JSONDecoder().decode(LRCLibResponse.self, from: data)
+            if duration > 1, let dur = decoded.duration, dur > 1, abs(dur - duration) > 4.0 {
+                return nil
+            }
             return Self.extractLyricsState(from: decoded)
         } catch {
             return nil
@@ -127,7 +140,8 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         items: [URLQueryItem],
         targetDuration: TimeInterval,
         expectedTitle: String = "",
-        expectedArtist: String = ""
+        expectedArtist: String = "",
+        expectedAlbum: String = ""
     ) async -> LyricsState? {
         var components = URLComponents(string: "https://lrclib.net/api/search")
         components?.queryItems = items
@@ -147,7 +161,8 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
                 from: candidates,
                 targetDuration: targetDuration,
                 expectedTitle: expectedTitle,
-                expectedArtist: expectedArtist
+                expectedArtist: expectedArtist,
+                expectedAlbum: expectedAlbum
             )
         } catch {
             return nil
@@ -158,15 +173,18 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         from candidates: [LRCLibResponse],
         targetDuration: TimeInterval,
         expectedTitle: String = "",
-        expectedArtist: String = ""
+        expectedArtist: String = "",
+        expectedAlbum: String = ""
     ) -> LyricsState? {
         guard !candidates.isEmpty else { return nil }
         let normTitle = toSimplifiedChinese(expectedTitle.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
         let normArtist = toSimplifiedChinese(expectedArtist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+        let normAlbum = toSimplifiedChinese(expectedAlbum.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
         let scored: [(LyricsState, Double)] = candidates.compactMap { item in
             guard let state = extractLyricsState(from: item) else { return nil }
             let itemTitle = toSimplifiedChinese((item.trackName ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
             let itemArtist = toSimplifiedChinese((item.artistName ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+            let itemAlbum = toSimplifiedChinese((item.albumName ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
             var score = 0.0
             if case .synced = state { score += 100.0 }
             if !normTitle.isEmpty {
@@ -175,7 +193,7 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
                 } else if itemTitle.contains(normTitle) || normTitle.contains(itemTitle) {
                     score += 18.0
                 } else {
-                    score -= 30.0
+                    score -= 35.0
                 }
             }
             if !normArtist.isEmpty {
@@ -184,14 +202,28 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
                 } else if itemArtist.contains(normArtist) || normArtist.contains(itemArtist) {
                     score += 15.0
                 } else {
-                    score -= 20.0
+                    score -= 25.0
+                }
+            }
+            if !normAlbum.isEmpty && !itemAlbum.isEmpty {
+                if itemAlbum == normAlbum {
+                    score += 26.0
+                } else if itemAlbum.contains(normAlbum) || normAlbum.contains(itemAlbum) {
+                    score += 12.0
                 }
             }
             if targetDuration > 1, let dur = item.duration, dur > 1 {
                 let diff = abs(dur - targetDuration)
-                score += max(0, 40.0 - diff)
-                if diff > 18.0 {
-                    score -= 45.0
+                if diff <= 1.0 {
+                    score += 65.0
+                } else if diff <= 2.5 {
+                    score += 45.0
+                } else if diff <= 5.0 {
+                    score += 15.0
+                } else if diff <= 12.0 {
+                    score -= 25.0 + (diff - 5.0) * 4.0
+                } else {
+                    score -= 95.0
                 }
             }
             return (state, score)
@@ -293,6 +325,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public private(set) var waveformBands: [Double] = Array(repeating: 0.08, count: 16)
     public private(set) var soundGlowStrength: Double = 0.0
     public private(set) var liveElapsed: TimeInterval = 0
+    public private(set) var lyricsOffsetsByTrackID: [String: TimeInterval] = [:]
 
     public var searchQuery: String = ""
     public private(set) var searchResults: [MusicSearchResult] = []
@@ -439,6 +472,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
         if startPolling {
             self.recentlyPlayed = Self.loadHistory(from: userDefaults, key: "\(storageKey).history")
         }
+        self.lyricsOffsetsByTrackID = Self.loadLyricsOffsets(from: userDefaults, key: "\(storageKey).lyricsOffsets")
 
         if startPolling {
             installScreenSleepObservers()
@@ -988,9 +1022,40 @@ public final class MusicPlayerManager: @unchecked Sendable {
         }
     }
 
+    public static let naturalLyricsLeadSeconds: TimeInterval = 0.18
+
+    public var currentLyricsOffset: TimeInterval {
+        guard track.hasTrack else { return 0 }
+        return lyricsOffsetsByTrackID[track.id] ?? 0
+    }
+
+    public var effectiveLyricsElapsed: TimeInterval {
+        let lead = track.playbackState.isPlaying ? Self.naturalLyricsLeadSeconds : 0
+        return max(0, liveElapsed + currentLyricsOffset + lead)
+    }
+
+    public func adjustLyricsOffset(by delta: TimeInterval) {
+        guard track.hasTrack, delta.isFinite else { return }
+        let updated = min(max(currentLyricsOffset + delta, -10.0), 10.0)
+        let rounded = (updated * 20.0).rounded() / 20.0
+        if abs(rounded) < 0.01 {
+            lyricsOffsetsByTrackID.removeValue(forKey: track.id)
+        } else {
+            lyricsOffsetsByTrackID[track.id] = rounded
+        }
+        Self.saveLyricsOffsets(lyricsOffsetsByTrackID, to: userDefaults, key: "\(storageKey).lyricsOffsets")
+    }
+
+    public func resetLyricsOffset() {
+        guard track.hasTrack else { return }
+        lyricsOffsetsByTrackID.removeValue(forKey: track.id)
+        Self.saveLyricsOffsets(lyricsOffsetsByTrackID, to: userDefaults, key: "\(storageKey).lyricsOffsets")
+    }
+
     public func activeLyricLine(at date: Date = Date()) -> LyricLine? {
         guard case .synced(let lines) = lyricsState else { return nil }
-        let elapsed = track.estimatedElapsed(at: date)
+        let lead = track.playbackState.isPlaying ? Self.naturalLyricsLeadSeconds : 0
+        let elapsed = max(0, track.estimatedElapsed(at: date) + currentLyricsOffset + lead)
         guard let idx = LRCParser.activeLineIndex(for: elapsed, in: lines) else { return nil }
         return lines[idx]
     }
@@ -1077,8 +1142,29 @@ public final class MusicPlayerManager: @unchecked Sendable {
             Self.saveHistory(recentlyPlayed, to: userDefaults, key: "\(storageKey).history")
         }
 
-        track = result.track
-        liveElapsed = result.track.estimatedElapsed()
+        let incomingElapsed = result.track.estimatedElapsed()
+        if !trackChanged && !playbackChanged && result.track.playbackState == .playing && abs(incomingElapsed - liveElapsed) < 0.35 {
+            let smoothedElapsed = liveElapsed + (incomingElapsed - liveElapsed) * 0.35
+            track = TrackSnapshot(
+                title: result.track.title,
+                artist: result.track.artist,
+                album: result.track.album,
+                duration: result.track.duration,
+                elapsed: smoothedElapsed,
+                playbackState: result.track.playbackState,
+                sourceApp: result.track.sourceApp,
+                artworkURL: result.track.artworkURL,
+                isLiked: result.track.isLiked,
+                shuffleEnabled: result.track.shuffleEnabled,
+                repeatMode: result.track.repeatMode,
+                volume: result.track.volume,
+                capturedAt: Date()
+            )
+            liveElapsed = smoothedElapsed
+        } else {
+            track = result.track
+            liveElapsed = incomingElapsed
+        }
 
         let removedQueueIDs = removedQueueItemIDsByContext[queueContextKey(for: result.track)] ?? []
         let filteredQueue = result.queue.filter { !removedQueueIDs.contains($0.id) }
@@ -1226,32 +1312,48 @@ public final class MusicPlayerManager: @unchecked Sendable {
         visualTimer?.invalidate()
         visualTimer = nil
 
-        let needsVisuals = shouldPoll && track.playbackState == .playing && (settings.waveformEnabled || settings.soundGlowEnabled || settings.syncedLyricsEnabled)
-        if needsVisuals {
+        let isPlaying = track.playbackState == .playing
+        let wantsVisuals = shouldPoll && (settings.waveformEnabled || settings.soundGlowEnabled || settings.syncedLyricsEnabled)
+        let needsDecayTail = shouldPoll && !isPlaying && (waveformBands.contains(where: { $0 > 0.085 }) || soundGlowStrength > 0.008)
+        if (wantsVisuals && isPlaying) || needsDecayTail {
             let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
                 self?.stepVisuals()
             }
             timer.tolerance = 0.008
             RunLoop.main.add(timer, forMode: .common)
             visualTimer = timer
-        } else {
+        } else if !shouldPoll {
             waveformBands = Array(repeating: 0.08, count: 16)
             soundGlowStrength = 0.0
         }
     }
 
     public func stepVisuals() {
-        visualPhase += 0.075
-        liveElapsed = track.estimatedElapsed()
-        let target = WaveformSmoothingMath.reactiveBands(
-            phase: visualPhase,
-            barCount: 16,
-            playing: track.playbackState == .playing
-        )
-        waveformBands = WaveformSmoothingMath.smooth(current: waveformBands, target: target, attack: 0.34, release: 0.16)
-        soundGlowStrength = settings.soundGlowEnabled
+        let isPlaying = track.playbackState == .playing
+        if isPlaying {
+            visualPhase += 0.075
+            liveElapsed = track.estimatedElapsed()
+        }
+        let target = isPlaying
+            ? WaveformSmoothingMath.reactiveBands(phase: visualPhase, barCount: 16, playing: true)
+            : Array(repeating: 0.08, count: 16)
+        let releaseCoeff = isPlaying ? 0.16 : 0.10
+        waveformBands = WaveformSmoothingMath.smooth(current: waveformBands, target: target, attack: 0.34, release: releaseCoeff)
+        let targetGlow = (settings.soundGlowEnabled && isPlaying)
             ? WaveformSmoothingMath.glowStrength(from: waveformBands, intensity: settings.soundGlowIntensity)
             : 0.0
+        if isPlaying {
+            soundGlowStrength = targetGlow
+        } else {
+            soundGlowStrength = soundGlowStrength * 0.86
+            if soundGlowStrength < 0.004 { soundGlowStrength = 0.0 }
+            let settled = !waveformBands.contains(where: { $0 > 0.084 }) && soundGlowStrength == 0.0
+            if settled {
+                waveformBands = Array(repeating: 0.08, count: 16)
+                visualTimer?.invalidate()
+                visualTimer = nil
+            }
+        }
     }
 
     // MARK: - Lyrics & Artwork
@@ -1654,6 +1756,20 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
     private static func saveHistory(_ items: [MusicQueueItem], to defaults: UserDefaults, key: String) {
         if let encoded = try? JSONEncoder().encode(Array(items.prefix(30))) {
+            defaults.set(encoded, forKey: key)
+        }
+    }
+
+    private static func loadLyricsOffsets(from defaults: UserDefaults, key: String) -> [String: TimeInterval] {
+        guard let data = defaults.data(forKey: key),
+              let decoded = try? JSONDecoder().decode([String: TimeInterval].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private static func saveLyricsOffsets(_ map: [String: TimeInterval], to defaults: UserDefaults, key: String) {
+        if let encoded = try? JSONEncoder().encode(map) {
             defaults.set(encoded, forKey: key)
         }
     }
