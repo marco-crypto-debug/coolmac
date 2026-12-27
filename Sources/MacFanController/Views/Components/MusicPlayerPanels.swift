@@ -437,7 +437,6 @@ public final class MusicPlayerWindowCoordinator {
     public static let floatingDrawerHeight: CGFloat = 164
     public static let lockScreenCompactSize = CGSize(width: 416, height: 248)
     public static let lockScreenDoubleButtonsSize = CGSize(width: 112, height: 52)
-    public static let dockSize = CGSize(width: 256, height: 50)
 
     private let manager: MusicPlayerManager
     private var panels: [MusicPlayerSurface: MusicPlayerOverlayPanel] = [:]
@@ -516,13 +515,11 @@ public final class MusicPlayerWindowCoordinator {
         syncLockScreenPanels()
 
         if shouldAutoHide {
-            for surface in [MusicPlayerSurface.floating, .dock] {
-                closePanel(for: surface)
-            }
+            closePanel(for: .floating)
             return
         }
 
-        let managedSurfaces: [MusicPlayerSurface] = [.floating, .dock]
+        let managedSurfaces: [MusicPlayerSurface] = [.floating]
         for surface in managedSurfaces {
             if settings.enabledSurfaces.contains(surface) {
                 ensurePanel(for: surface)
@@ -551,9 +548,6 @@ public final class MusicPlayerWindowCoordinator {
     }
 
     public func repositionAnchoredPanels() {
-        if let dockPanel = panels[.dock], savedOrigins[.dock] == nil {
-            positionDockPanel(dockPanel, animated: false)
-        }
         if !lockScreenPanels.isEmpty {
             syncLockScreenPanels()
         }
@@ -907,7 +901,7 @@ public final class MusicPlayerWindowCoordinator {
         panel.orderFrontRegardless()
         panel.contentView?.layoutSubtreeIfNeeded()
         panel.displayIfNeeded()
-        if surface == .floating || surface == .dock {
+        if surface == .floating {
             syncContainerAppearance(for: surface)
         }
     }
@@ -1037,8 +1031,6 @@ public final class MusicPlayerWindowCoordinator {
                 || manager.isAudioOutputDrawerOpen
                 || manager.settings.floatingLayout == .expanded
             return isTall ? 34 : 26
-        case .dock:
-            return 16
         case .lockScreen, .menuBar:
             return 0
         }
@@ -1073,10 +1065,6 @@ public final class MusicPlayerWindowCoordinator {
                     self?.updateFloatingPanelHeight()
                 }
             )
-        case .dock:
-            rootView = AnyView(
-                DockMusicPlayerView(manager: manager, hostedInNativeGlassPanel: true)
-            )
         case .lockScreen:
             rootView = AnyView(LockScreenMusicPlayerView(manager: manager, isPreview: false))
         case .menuBar:
@@ -1089,7 +1077,7 @@ public final class MusicPlayerWindowCoordinator {
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
 
         switch surface {
-        case .floating, .dock:
+        case .floating:
             let container = RoundedGlassPanelContainerView(
                 hostingView: hosting,
                 cornerRadius: desiredCornerRadius(for: surface),
@@ -1118,16 +1106,6 @@ public final class MusicPlayerWindowCoordinator {
                 y: visible.maxY - height - 28
             )
             return NSRect(origin: origin, size: CGSize(width: Self.floatingWidth, height: height))
-        case .dock:
-            if let saved = savedOrigins[.dock] {
-                return NSRect(origin: saved, size: Self.dockSize)
-            }
-            return DockGeometryMath.dockPlayerFrame(
-                panelSize: Self.dockSize,
-                screenFrame: full,
-                visibleFrame: visible,
-                margin: 12
-            )
         case .lockScreen:
             return full
         case .menuBar:
@@ -1139,10 +1117,6 @@ public final class MusicPlayerWindowCoordinator {
         switch surface {
         case .floating:
             updateFloatingPanelHeight()
-        case .dock:
-            if savedOrigins[.dock] == nil {
-                positionDockPanel(panel, animated: false)
-            }
         case .lockScreen, .menuBar:
             break
         }
@@ -1221,19 +1195,6 @@ public final class MusicPlayerWindowCoordinator {
                 panel?.invalidateShadow()
             }
         })
-    }
-
-    private func positionDockPanel(_ panel: MusicPlayerOverlayPanel, animated: Bool) {
-        guard let screen = targetScreen(for: .dock) else { return }
-        let frame = DockGeometryMath.dockPlayerFrame(
-            panelSize: Self.dockSize,
-            screenFrame: screen.frame,
-            visibleFrame: screen.visibleFrame,
-            margin: 12
-        )
-        isProgrammaticMove = true
-        panel.setFrame(frame, display: true, animate: animated)
-        isProgrammaticMove = false
     }
 
     private func targetScreen(for surface: MusicPlayerSurface) -> NSScreen? {
@@ -4060,225 +4021,6 @@ private struct FloatingSearchDrawer: View {
                 .font(.system(size: 16))
                 .foregroundStyle(accentColor)
                 .frame(width: 26, height: 26)
-        }
-    }
-}
-
-// MARK: - 4. Dock-Anchored Music Player Pill
-
-public struct DockMusicPlayerView: View {
-    @Bindable public var manager: MusicPlayerManager
-    public var hostedInNativeGlassPanel: Bool = false
-
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var isHovered = false
-    @State private var hoverLeaveTask: Task<Void, Never>?
-
-    public init(manager: MusicPlayerManager, hostedInNativeGlassPanel: Bool = false) {
-        self.manager = manager
-        self.hostedInNativeGlassPanel = hostedInNativeGlassPanel
-    }
-
-    private var accentColor: Color {
-        let rgb = manager.accentColorRGB
-        return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
-    }
-
-    private var isDarkSurface: Bool {
-        manager.settings.visualStyle == .midnight || colorScheme == .dark
-    }
-
-    private var primaryText: Color {
-        isDarkSurface ? .white : Color(white: 0.14)
-    }
-
-    private var secondaryText: Color {
-        isDarkSurface ? .white.opacity(0.68) : Color(white: 0.42)
-    }
-
-    private var miniBands: [Double] {
-        let bands = manager.waveformBands
-        guard bands.count >= 5 else { return bands }
-        return [bands[2], bands[5], bands[8], bands[11], bands[13]]
-    }
-
-    private var progressFraction: Double {
-        guard manager.track.duration > 0 else { return 0 }
-        return min(max(manager.liveElapsed / manager.track.duration, 0), 1)
-    }
-
-    public var body: some View {
-        ZStack(alignment: .bottom) {
-            HStack(spacing: 10) {
-                Button {
-                    manager.openActiveSourceApp()
-                } label: {
-                    MusicArtworkThumbnail(
-                        image: manager.artworkImage,
-                        sourceApp: manager.track.sourceApp,
-                        accent: accentColor,
-                        size: 32,
-                        cornerRadius: 8,
-                        glowStrength: manager.soundGlowStrength,
-                        isPlaying: manager.track.playbackState.isPlaying
-                    )
-                }
-                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.92))
-                .help(L("Open Source App", "開啟音樂應用程式"))
-
-                ZStack {
-                    HStack(spacing: 8) {
-                        HStack(spacing: 10) {
-                            Button { manager.performHaptic(); manager.previousTrack() } label: {
-                                Image(systemName: "backward.fill")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(primaryText.opacity(0.86))
-                                    .frame(width: 24, height: 24)
-                            }
-                            .buttonStyle(LiqoriaPressButtonStyle())
-
-                            Button { manager.performHaptic(); manager.playPause() } label: {
-                                Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(primaryText)
-                                    .contentTransition(.symbolEffect(.replace))
-                                    .frame(width: 28, height: 28)
-                                    .background(Circle().fill(primaryText.opacity(0.10)))
-                            }
-                            .buttonStyle(LiqoriaPressButtonStyle())
-
-                            Button { manager.performHaptic(); manager.nextTrack() } label: {
-                                Image(systemName: "forward.fill")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(primaryText.opacity(0.86))
-                                    .frame(width: 24, height: 24)
-                            }
-                            .buttonStyle(LiqoriaPressButtonStyle())
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        Button {
-                            manager.performHaptic()
-                            manager.toggleLike()
-                        } label: {
-                            Image(systemName: manager.track.isLiked ? "heart.fill" : "heart")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(manager.track.isLiked ? Color.pink : secondaryText)
-                                .contentTransition(.symbolEffect(.replace))
-                                .frame(width: 24, height: 24)
-                                .background(Circle().fill(primaryText.opacity(0.08)))
-                        }
-                        .buttonStyle(LiqoriaPressButtonStyle())
-                        .help(L("Like Track", "喜愛曲目"))
-
-                        Button {
-                            manager.performHaptic()
-                            if manager.settings.isSurfaceEnabled(.floating) {
-                                manager.isLyricsDrawerOpen.toggle()
-                            } else {
-                                manager.refreshLyrics(force: true)
-                            }
-                        } label: {
-                            Image(systemName: manager.isLyricsDrawerOpen ? "quote.bubble.fill" : "quote.bubble")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(manager.isLyricsDrawerOpen ? accentColor : secondaryText)
-                                .frame(width: 24, height: 24)
-                                .background(Circle().fill(primaryText.opacity(0.08)))
-                        }
-                        .buttonStyle(LiqoriaPressButtonStyle())
-                        .help(L("Lyrics", "同步歌詞"))
-                    }
-                    .opacity(isHovered ? 1.0 : 0.0)
-                    .scaleEffect(isHovered ? 1.0 : 0.94)
-                    .allowsHitTesting(isHovered)
-
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(primaryText)
-                                .lineLimit(1)
-                                .contentTransition(.opacity)
-                            Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(secondaryText)
-                                .lineLimit(1)
-                                .contentTransition(.opacity)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .animation(.easeInOut(duration: 0.22), value: manager.track.id)
-
-                        Group {
-                            if manager.settings.waveformEnabled && manager.track.playbackState.isPlaying {
-                                MusicWaveformView(
-                                    bands: miniBands,
-                                    accent: accentColor.opacity(0.92),
-                                    height: 14,
-                                    barWidth: 2,
-                                    spacing: 1.8
-                                )
-                            } else {
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(secondaryText.opacity(0.75))
-                            }
-                        }
-                        .padding(.trailing, 2)
-                    }
-                    .opacity(isHovered ? 0.0 : 1.0)
-                    .scaleEffect(isHovered ? 0.96 : 1.0)
-                    .allowsHitTesting(false)
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .padding(.horizontal, 10)
-            .frame(width: MusicPlayerWindowCoordinator.dockSize.width, height: MusicPlayerWindowCoordinator.dockSize.height)
-
-            if manager.track.duration > 0 {
-                GeometryReader { geo in
-                    let w = max(0, geo.size.width * progressFraction)
-                    Capsule(style: .continuous)
-                        .fill(accentColor.opacity(isHovered ? 0.85 : 0.55))
-                        .frame(width: w, height: 2)
-                        .animation(.linear(duration: 0.1), value: progressFraction)
-                }
-                .frame(height: 2)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 1.5)
-                .allowsHitTesting(false)
-            }
-        }
-        .frame(width: MusicPlayerWindowCoordinator.dockSize.width, height: MusicPlayerWindowCoordinator.dockSize.height)
-        .liquidGlassSurface(
-            style: manager.settings.visualStyle,
-            accentRGB: manager.accentColorRGB,
-            glowStrength: manager.soundGlowStrength,
-            cornerRadius: 16,
-            interactive: true,
-            draggable: true,
-            hostedInNativeGlassPanel: hostedInNativeGlassPanel
-        )
-        .contextMenu {
-            Button(L("Reset Window Positions", "重設視窗位置")) {
-                MusicPlayerWindowCoordinator.shared.resetSavedPositions()
-            }
-        }
-        .onHover { hovering in
-            hoverLeaveTask?.cancel()
-            hoverLeaveTask = nil
-            if hovering {
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
-                    isHovered = true
-                }
-            } else {
-                hoverLeaveTask = Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(140))
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
-                        isHovered = false
-                    }
-                }
-            }
         }
     }
 }

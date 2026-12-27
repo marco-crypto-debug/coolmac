@@ -105,7 +105,7 @@ final class MusicPlayerTests: XCTestCase {
         XCTAssertEqual(MusicSourceApp.from(bundleIdentifier: "com.apple.Safari", windowTitle: "SoundCloud"), .browser)
     }
 
-    func testWaveformSmoothingAndDockGeometryMath() {
+    func testWaveformSmoothingMath() {
         let smoothed = WaveformSmoothingMath.smooth(current: [0.0, 1.0], target: [1.0, 0.0], attack: 0.5, release: 0.25)
         XCTAssertEqual(smoothed[0], 0.5, accuracy: 0.001)
         XCTAssertEqual(smoothed[1], 0.75, accuracy: 0.001)
@@ -117,25 +117,12 @@ final class MusicPlayerTests: XCTestCase {
         let pausedBands = WaveformSmoothingMath.reactiveBands(phase: 1.0, barCount: 8, playing: false)
         XCTAssertEqual(pausedBands.count, 8)
         XCTAssertTrue(pausedBands.allSatisfy { $0 <= 0.1 })
-
-        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
-        let bottomDockVisible = CGRect(x: 0, y: 70, width: 1512, height: 880)
-        let leftDockVisible = CGRect(x: 68, y: 0, width: 1444, height: 950)
-        let rightDockVisible = CGRect(x: 0, y: 0, width: 1444, height: 950)
-
-        XCTAssertEqual(DockGeometryMath.detectOrientation(screenFrame: screen, visibleFrame: bottomDockVisible), .bottom)
-        XCTAssertEqual(DockGeometryMath.detectOrientation(screenFrame: screen, visibleFrame: leftDockVisible), .left)
-        XCTAssertEqual(DockGeometryMath.detectOrientation(screenFrame: screen, visibleFrame: rightDockVisible), .right)
-
-        let dockFrame = DockGeometryMath.dockPlayerFrame(panelSize: CGSize(width: 310, height: 62), screenFrame: screen, visibleFrame: bottomDockVisible)
-        XCTAssertEqual(dockFrame.minY, 82, accuracy: 0.5)
-        XCTAssertEqual(dockFrame.midX, screen.midX, accuracy: 0.5)
     }
 
     func testMusicPlayerSettingsCodableRoundTripAndClamping() throws {
         var settings = MusicPlayerSettings(
             isEnabled: true,
-            enabledSurfaces: [.floating, .dock, .menuBar],
+            enabledSurfaces: [.floating, .menuBar],
             visualStyle: .liquidGlass,
             soundGlowEnabled: true,
             soundGlowIntensity: 2.5,
@@ -146,17 +133,17 @@ final class MusicPlayerTests: XCTestCase {
         XCTAssertEqual(settings.soundGlowIntensity, 1.0, accuracy: 0.001)
         XCTAssertTrue(settings.isSurfaceEnabled(.floating))
         XCTAssertFalse(settings.isSurfaceEnabled(.lockScreen))
-        XCTAssertEqual(MusicPlayerSurface.allCases.count, 4)
+        XCTAssertEqual(MusicPlayerSurface.allCases.count, 3)
 
         settings.setSurface(.lockScreen, enabled: true)
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(MusicPlayerSettings.self, from: data)
         XCTAssertEqual(decoded, settings)
 
-        // Legacy settings containing removed compact/lyrics/notch surfaces decode cleanly
+        // Legacy settings containing removed compact/lyrics/notch/dock surfaces decode cleanly
         let legacyWithRemoved = #"{"isEnabled":true,"enabledSurfaces":["floating","compact","lyrics","notch","dock"]}"#
         let migrated = try JSONDecoder().decode(MusicPlayerSettings.self, from: Data(legacyWithRemoved.utf8))
-        XCTAssertEqual(migrated.enabledSurfaces, [.floating, .dock])
+        XCTAssertEqual(migrated.enabledSurfaces, [.floating])
 
         let partial = try JSONDecoder().decode(MusicPlayerSettings.self, from: Data("{}".utf8))
         XCTAssertEqual(partial, .default)
@@ -250,8 +237,7 @@ final class MusicPlayerTests: XCTestCase {
                 (AnyView(MusicPlayerDashboardView(viewModel: viewModel, musicManager: manager)), NSSize(width: 680, height: 700)),
                 (AnyView(PopoverMusicPlayerPage(musicManager: manager, onBack: {}, onOpenDashboard: {})), NSSize(width: 332, height: 420)),
                 (AnyView(MenuBarMusicMiniCard(musicManager: manager, onOpenDetail: {})), NSSize(width: 304, height: 56)),
-                (AnyView(FloatingMusicPlayerView(manager: manager)), NSSize(width: 340, height: 280)),
-                (AnyView(DockMusicPlayerView(manager: manager)), NSSize(width: 310, height: 62))
+                (AnyView(FloatingMusicPlayerView(manager: manager)), NSSize(width: 340, height: 280))
             ]
             for (root, size) in views {
                 let host = NSHostingView(rootView: root)
@@ -357,11 +343,6 @@ final class MusicPlayerTests: XCTestCase {
             floatingHost.frame = NSRect(x: 0, y: 0, width: 264, height: 386)
             floatingHost.layoutSubtreeIfNeeded()
             XCTAssertGreaterThan(floatingHost.frame.height, 0)
-
-            let dockHost = NSHostingView(rootView: DockMusicPlayerView(manager: manager))
-            dockHost.frame = NSRect(x: 0, y: 0, width: 256, height: 50)
-            dockHost.layoutSubtreeIfNeeded()
-            XCTAssertGreaterThan(dockHost.frame.width, 0)
         }
     }
 
@@ -445,12 +426,11 @@ final class MusicPlayerTests: XCTestCase {
         combinedLyricsHost.layoutSubtreeIfNeeded()
         XCTAssertEqual(combinedLyricsHost.frame.height, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
 
-        // Verify coordinator creates draggable panels for floating and dock
+        // Verify coordinator creates draggable panel for floating
         let coordinator = MusicPlayerWindowCoordinator(manager: manager)
         manager.setSurface(.floating, enabled: true)
-        manager.setSurface(.dock, enabled: true)
         coordinator.syncPanels()
-        XCTAssertGreaterThanOrEqual(coordinator.activePanelWindows.count, 2)
+        XCTAssertGreaterThanOrEqual(coordinator.activePanelWindows.count, 1)
         for window in coordinator.activePanelWindows {
             XCTAssertTrue(window.isMovableByWindowBackground)
         }
@@ -559,10 +539,9 @@ final class MusicPlayerTests: XCTestCase {
         lockHost.layoutSubtreeIfNeeded()
         XCTAssertEqual(lockHost.frame.width, 1280)
 
-        // Verify AppKit RoundedGlassPanelContainerView enforces continuous rounded clipping on floating & dock panels
+        // Verify AppKit RoundedGlassPanelContainerView enforces continuous rounded clipping on floating panel
         let coordinator = MusicPlayerWindowCoordinator(manager: manager)
         manager.setSurface(.floating, enabled: true)
-        manager.setSurface(.dock, enabled: true)
         manager.setFloatingLayout(.compact)
         coordinator.syncPanels()
         for window in coordinator.activePanelWindows {

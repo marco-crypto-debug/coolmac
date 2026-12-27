@@ -192,7 +192,6 @@ public struct MusicSourceStatus: Equatable, Sendable, Identifiable {
 
 public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case floating
-    case dock
     case lockScreen
     case menuBar
 
@@ -201,7 +200,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var title: String {
         switch self {
         case .floating: return L("Floating Player", "懸浮播放器")
-        case .dock: return L("Dock Player", "Dock 播放器")
         case .lockScreen: return L("Lock Screen Player", "鎖定畫面播放器")
         case .menuBar: return L("Menu Bar Player", "選單列播放器")
         }
@@ -210,7 +208,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var subtitle: String {
         switch self {
         case .floating: return L("Full Liquid Glass desktop player with lyrics & queue", "完整液態玻璃桌面播放器，含歌詞與待播清單")
-        case .dock: return L("Draggable Liquid Glass pill anchored near macOS Dock", "可自由拖移的 Dock 液態玻璃播放膠囊")
         case .lockScreen: return L("Notification-style bar, click-to-expand artwork, lyrics & queue on Lock Screen", "鎖定畫面顯示通知播放列，可點擊展開全螢幕封面、同步歌詞與待播清單")
         case .menuBar: return L("Now Playing card inside the CoolMac menu bar popover", "顯示於 CoolMac 選單列彈出視窗內的現正播放卡片")
         }
@@ -219,7 +216,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var symbolName: String {
         switch self {
         case .floating: return "macwindow"
-        case .dock: return "dock.rectangle"
         case .lockScreen: return "lock.rectangle.on.rectangle.fill"
         case .menuBar: return "menubar.rectangle"
         }
@@ -235,12 +231,6 @@ public enum LockScreenDisplayMode: String, Equatable, Sendable {
     public var isSplitMode: Bool {
         self == .lyrics || self == .queue
     }
-}
-
-public enum DockOrientation: String, Codable, Equatable, Sendable {
-    case bottom
-    case left
-    case right
 }
 
 public struct TrackSnapshot: Codable, Equatable, Sendable {
@@ -682,44 +672,6 @@ public enum WaveformSmoothingMath {
             let waveB = cos(phase * 5.3 - Double(i) * 0.48)
             let combined = 0.42 + 0.34 * waveA + 0.20 * waveB
             return min(max(combined * centerWeight, 0.10), 0.98)
-        }
-    }
-}
-
-public enum DockGeometryMath {
-    public static func detectOrientation(screenFrame: CGRect, visibleFrame: CGRect) -> DockOrientation {
-        let leftInset = max(0, visibleFrame.minX - screenFrame.minX)
-        let rightInset = max(0, screenFrame.maxX - visibleFrame.maxX)
-        let bottomInset = max(0, visibleFrame.minY - screenFrame.minY)
-        if leftInset > bottomInset && leftInset > rightInset && leftInset >= 24 {
-            return .left
-        }
-        if rightInset > bottomInset && rightInset > leftInset && rightInset >= 24 {
-            return .right
-        }
-        return .bottom
-    }
-
-    public static func dockPlayerFrame(
-        panelSize: CGSize,
-        screenFrame: CGRect,
-        visibleFrame: CGRect,
-        margin: CGFloat = 12
-    ) -> CGRect {
-        let orientation = detectOrientation(screenFrame: screenFrame, visibleFrame: visibleFrame)
-        switch orientation {
-        case .bottom:
-            let x = visibleFrame.midX - panelSize.width / 2
-            let y = visibleFrame.minY + margin
-            return CGRect(x: x, y: y, width: panelSize.width, height: panelSize.height)
-        case .left:
-            let x = visibleFrame.minX + margin
-            let y = visibleFrame.midY - panelSize.height / 2
-            return CGRect(x: x, y: y, width: panelSize.width, height: panelSize.height)
-        case .right:
-            let x = visibleFrame.maxX - panelSize.width - margin
-            let y = visibleFrame.midY - panelSize.height / 2
-            return CGRect(x: x, y: y, width: panelSize.width, height: panelSize.height)
         }
     }
 }

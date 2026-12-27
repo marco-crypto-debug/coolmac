@@ -1287,7 +1287,6 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public var hasActiveDesktopSurface: Bool {
         guard settings.isEnabled else { return false }
         return settings.enabledSurfaces.contains(.floating)
-            || settings.enabledSurfaces.contains(.dock)
             || shouldShowLockScreenPlayer
     }
 
