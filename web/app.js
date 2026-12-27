@@ -25,6 +25,7 @@
       'nav.powerTelemetry': '電源監測與機型',
       'nav.capabilities': '核心工藝',
       'nav.trackpad': '觸控板邊緣',
+      'nav.musicPlayer': '音樂播放器',
       'nav.architecture': '安全與 SMC',
       'nav.install': '安裝步驟',
       'nav.faq': '常見問題',
@@ -282,8 +283,8 @@
       'dl.copy': '複製',
       'dl.termTitle1': '終端機 · 驗證 SHA-256 雜湊值',
       'dl.termComment1': '# 驗證下載完成的安裝檔',
-      'footer.dlDmg': '下載 CoolMac v1.3.4 (DMG)',
-      'footer.ghRelease': 'GitHub Release v1.3.4',
+      'footer.dlDmg': '下載 CoolMac v1.6.0 (DMG)',
+      'footer.ghRelease': 'GitHub Release v1.6.0',
       'faq.title': '安裝前常見問題。',
       'faq.sub': '關於 Apple 晶片安全性、權限分離、無風扇 MacBook Air 以及首次開啟步驟的完整說明。',
       'faq.contact': '聯絡 @marco.tsk_smile',
@@ -2043,6 +2044,24 @@
         let step = (tpShowcaseDir === 'up' || tpShowcaseDir === 'right') ? 1 : -1;
         if (tpInvertDrag) step = -step;
         applyZoneStep(zone, step);
+      });
+    });
+  })();
+
+  /* Music Player Showcase Mode Switcher */
+  (() => {
+    const card = document.getElementById('mpGlassCard');
+    if (!card) return;
+    const buttons = document.querySelectorAll('.mp-mode-btn[data-mp-mode]');
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-mp-mode') || 'expanded';
+        card.setAttribute('data-mode', mode);
+        buttons.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
       });
     });
   })();
