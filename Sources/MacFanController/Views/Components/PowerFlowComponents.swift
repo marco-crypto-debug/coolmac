@@ -737,6 +737,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
     @State private var hoveredLevelIndex: Int? = nil
     @State private var hoveredTempIndex: Int? = nil
     @State private var hoveredPowerIndex: Int? = nil
+    @State private var hoveredInputIndex: Int? = nil
 
     public init(viewModel: FanViewModel) {
         self.viewModel = viewModel
@@ -771,6 +772,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
     private static let greenStroke = Color(red: 0.42, green: 0.85, blue: 0.50)
     private static let blueStroke = Color(red: 0.25, green: 0.62, blue: 0.98)
     private static let purpleStroke = Color(red: 0.64, green: 0.31, blue: 0.97)
+    private static let tealStroke = Color(red: 0.14, green: 0.74, blue: 0.78)
     private static let orangeStroke = Color(red: 0.98, green: 0.65, blue: 0.18)
     private static let dashedRefOrange = Color(red: 0.92, green: 0.52, blue: 0.20)
 
@@ -788,7 +790,7 @@ public struct BatteryTelemetryQuadGraphsView: View {
                 powerConsumptionPanel
                     .frame(maxWidth: .infinity)
 
-                powerHistoryPanel
+                powerInputRecordPanel
                     .frame(maxWidth: .infinity)
             }
         }
@@ -1310,28 +1312,160 @@ public struct BatteryTelemetryQuadGraphsView: View {
         }
     }
 
-    // MARK: 4. Bottom-Right: Power History (Last 60 Seconds)
+    // MARK: 4. Bottom-Right: Power Input Record (W & Wh)
 
-    private var powerHistoryPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom, spacing: 12) {
+    private var powerInputRecordPanel: some View {
+        let activeIdx = hoveredInputIndex ?? max(0, points.count - 1)
+        let activePt = points.indices.contains(activeIdx) ? points[activeIdx] : nil
+        let shownInputWatts = activePt?.inputWatts ?? snapshot.currentInputWatts
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L("Power History", "功耗歷史"))
+                    Text(L("Power Input", "電源輸入"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
-                    Text(L("Last 60 Seconds", "最近 60 秒"))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(PowerFormatters.watts(shownInputWatts))
                         .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
-                Spacer()
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("Energy In", "累計輸入"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Self.tealStroke)
+                        Text(String(format: "%.1f Wh", snapshot.totalInputWh))
+                            .font(.system(size: 18.5, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+
+                Spacer(minLength: 2)
+
+                if let pt = activePt, hoveredInputIndex != nil {
+                    Text(Self.formatClock(pt.timestamp))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Self.tealStroke)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Self.tealStroke.opacity(0.14), in: Capsule())
+                        .padding(.bottom, 2)
+                } else if snapshot.peakInputWatts >= 0.5 {
+                    Text(L("Peak \(PowerFormatters.watts(snapshot.peakInputWatts))", "峰值 \(PowerFormatters.watts(snapshot.peakInputWatts))"))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Self.tealStroke)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Self.tealStroke.opacity(0.14), in: Capsule())
+                        .padding(.bottom, 2)
+                }
             }
             .padding(.horizontal, 2)
 
-            PowerHistoryChartView(points: viewModel.powerHistory, chartHeight: 108)
-                .padding(12)
-                .background(chartSurface)
-                .frame(height: 178)
+            GeometryReader { geo in
+                let w = max(1, geo.size.width)
+                let h = max(1, geo.size.height)
+                let topY: CGFloat = 24
+                let botY: CGFloat = h - 22
+                let midY: CGFloat = (topY + botY) * 0.5
+                let vals = points.map(\.inputWatts)
+                let minV = 0.0
+                let maxV = max(10.0, ceil((vals.max() ?? 10.0) / 5.0) * 5.0 + 5.0)
+
+                ZStack(alignment: .topLeading) {
+                    chartSurface
+
+                    Path { p in
+                        for y in [topY, midY, botY] {
+                            p.move(to: CGPoint(x: 0, y: y))
+                            p.addLine(to: CGPoint(x: w, y: y))
+                        }
+                    }
+                    .stroke(gridLineStroke, lineWidth: 1)
+
+                    if points.count >= 2 {
+                        timeSeriesAreaPath(
+                            points: points,
+                            value: \.inputWatts,
+                            minVal: minV,
+                            maxVal: maxV,
+                            leftX: 8,
+                            rightX: w - 8,
+                            topY: topY,
+                            bottomY: botY,
+                            areaBottomY: h
+                        )
+                        .fill(
+                            LinearGradient(
+                                colors: [Self.tealStroke.opacity(0.36), Self.tealStroke.opacity(0.03)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
+                        timeSeriesLinePath(
+                            points: points,
+                            value: \.inputWatts,
+                            minVal: minV,
+                            maxVal: maxV,
+                            leftX: 8,
+                            rightX: w - 8,
+                            topY: topY,
+                            bottomY: botY
+                        )
+                        .stroke(Self.tealStroke, style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+                    } else {
+                        collectingBadge
+                            .position(x: w * 0.5, y: midY)
+                    }
+
+                    if let pt = activePt {
+                        let ptX = xForTimestamp(pt.timestamp, leftX: 8, rightX: w - 8)
+                        let ratio = (pt.inputWatts - minV) / max(0.001, maxV - minV)
+                        let ptY = botY - CGFloat(max(0, min(1, ratio))) * (botY - topY)
+
+                        if hoveredInputIndex != nil {
+                            Path { p in
+                                p.move(to: CGPoint(x: ptX, y: topY))
+                                p.addLine(to: CGPoint(x: ptX, y: botY))
+                            }
+                            .stroke(Self.tealStroke.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        }
+
+                        Circle()
+                            .fill(Self.tealStroke)
+                            .frame(width: 8.5, height: 8.5)
+                            .position(x: ptX, y: ptY)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let loc):
+                        hoveredInputIndex = nearestPointIndex(forX: loc.x, leftX: 8, rightX: w - 8)
+                    case .ended:
+                        hoveredInputIndex = nil
+                    }
+                }
+            }
+            .frame(height: 178)
         }
     }
 

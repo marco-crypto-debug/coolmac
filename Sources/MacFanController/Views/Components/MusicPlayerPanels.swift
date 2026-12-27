@@ -245,8 +245,8 @@ private final class RoundedGlassPanelContainerView: NSView {
                 let anim = CABasicAnimation(keyPath: "cornerRadius")
                 anim.fromValue = previousRadius
                 anim.toValue = cornerRadius
-                anim.duration = 0.28
-                anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                anim.duration = 0.40
+                anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
                 targetLayer.add(anim, forKey: "coolmacCornerRadius")
             }
             targetLayer.cornerRadius = cornerRadius
@@ -274,8 +274,8 @@ private final class RoundedGlassPanelContainerView: NSView {
             glass.enforceActiveGlass()
             if shouldAnimateCorner {
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.32
-                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.20, 1.0, 0.32, 1.0)
+                    ctx.duration = 0.40
+                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
                     glass.animator().cornerRadius = cornerRadius
                 }
             } else {
@@ -381,12 +381,16 @@ private final class SkyLightLockScreenBridge {
         }
     }
 
-    func attachToLockScreen(windowNumbers: [Int]) {
-        guard !windowNumbers.isEmpty,
-              let mainConnection, let spaceCreate, let spaceSetLevel, let showSpaces else {
+    func syncAttachedWindows(_ windowNumbers: [Int]) {
+        let unique = Array(Set(windowNumbers.filter { $0 > 0 })).sorted()
+        guard !unique.isEmpty else {
+            detachLockScreenSpace()
             return
         }
-        if activeSpaceID != 0 && attachedWindowNumbers == windowNumbers {
+        guard let mainConnection, let spaceCreate, let spaceSetLevel, let showSpaces else {
+            return
+        }
+        if activeSpaceID != 0 && attachedWindowNumbers == unique {
             return
         }
         let cid = mainConnection()
@@ -396,15 +400,20 @@ private final class SkyLightLockScreenBridge {
             _ = spaceSetLevel(cid, sid, lockScreenSpaceLevel)
             activeSpaceID = sid
         }
-        let winArray = windowNumbers.map { NSNumber(value: $0) } as CFArray
         let spaceArray = [NSNumber(value: activeSpaceID)] as CFArray
+        let removed = attachedWindowNumbers.filter { !unique.contains($0) }
+        if !removed.isEmpty, let removeWindowsFromSpaces {
+            let remArray = removed.map { NSNumber(value: $0) } as CFArray
+            removeWindowsFromSpaces(cid, remArray, spaceArray)
+        }
+        let winArray = unique.map { NSNumber(value: $0) } as CFArray
         if let addWindowsToSpaces {
             addWindowsToSpaces(cid, winArray, spaceArray)
         } else {
             spaceAddWindows?(cid, activeSpaceID, winArray, 7)
         }
         showSpaces(cid, spaceArray)
-        attachedWindowNumbers = windowNumbers
+        attachedWindowNumbers = unique
     }
 
     func detachLockScreenSpace() {
@@ -464,9 +473,26 @@ public final class MusicPlayerWindowCoordinator {
                 self?.syncPanels()
             }
         }
+        self.manager.onLockScreenWillExpand = { [weak self] in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.updateLockScreenPanelFrames(forceExpanded: true)
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.updateLockScreenPanelFrames(forceExpanded: true)
+                }
+            }
+        }
         self.manager.onLockScreenExpansionChanged = { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.updateLockScreenPanelFrames()
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.updateLockScreenPanelFrames()
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.updateLockScreenPanelFrames()
+                }
             }
         }
         self.manager.onTrackChangedNotification = { [weak self] snapshot in
@@ -492,7 +518,9 @@ public final class MusicPlayerWindowCoordinator {
     }
 
     public var activePanelWindows: [NSWindow] {
-        panels.values.filter { $0.isVisible } + lockScreenPanels.filter { $0.isVisible } + lockScreenDoubleButtonPanels.filter { $0.isVisible }
+        panels.values.filter { $0.isVisible }
+            + lockScreenPanels.filter { $0.isVisible }
+            + lockScreenDoubleButtonPanels.filter { $0.isVisible }
     }
 
     public func resetSavedPositions() {
@@ -561,8 +589,8 @@ public final class MusicPlayerWindowCoordinator {
         max(248, height * 0.26)
     }
 
-    private func lockScreenPanelFrame(for screen: NSScreen, isPreview: Bool) -> NSRect {
-        if isPreview || manager.isLockScreenExpanded {
+    private func lockScreenPanelFrame(for screen: NSScreen, isPreview: Bool, forceExpanded: Bool = false) -> NSRect {
+        if isPreview || forceExpanded || manager.isLockScreenExpanded {
             return screen.frame
         }
         let size = Self.lockScreenCompactSize
@@ -580,13 +608,13 @@ public final class MusicPlayerWindowCoordinator {
         return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
-    private func updateLockScreenPanelFrames() {
+    private func updateLockScreenPanelFrames(forceExpanded: Bool = false) {
         guard !lockScreenPanels.isEmpty else { return }
         lockScreenCollapseTask?.cancel()
         lockScreenCollapseTask = nil
 
         let isPreview = manager.isLockScreenPreviewActive && !manager.isScreenLocked
-        let isExpanded = isPreview || manager.isLockScreenExpanded
+        let isExpanded = isPreview || forceExpanded || manager.isLockScreenExpanded
         let screens: [NSScreen] = isPreview
             ? [NSScreen.main ?? NSScreen.screens.first].compactMap { $0 }
             : NSScreen.screens
@@ -595,10 +623,11 @@ public final class MusicPlayerWindowCoordinator {
         let applyFrames = { [weak self] in
             guard let self else { return }
             for (panel, screen) in zip(self.lockScreenPanels, screens) {
-                let target = self.lockScreenPanelFrame(for: screen, isPreview: isPreview)
-                panel.allowsKeyWindow = isPreview || self.manager.isLockScreenExpanded
+                let target = self.lockScreenPanelFrame(for: screen, isPreview: isPreview, forceExpanded: forceExpanded)
+                panel.allowsKeyWindow = isPreview || forceExpanded || self.manager.isLockScreenExpanded
                 if panel.frame != target {
                     panel.setFrame(target, display: true)
+                    panel.contentView?.layoutSubtreeIfNeeded()
                 }
                 if self.manager.isScreenLocked {
                     panel.orderFrontRegardless()
@@ -731,18 +760,27 @@ public final class MusicPlayerWindowCoordinator {
         }
 
         if manager.isScreenLocked {
-            let numbers = (lockScreenPanels + lockScreenDoubleButtonPanels).map { $0.windowNumber }.filter { $0 > 0 }
-            skyLightBridge.attachToLockScreen(windowNumbers: numbers)
+            syncLockScreenSpaceWindows()
         } else if isPreview {
             installLockPreviewKeyMonitor()
         }
+    }
+
+    private func syncLockScreenSpaceWindows() {
+        guard manager.isScreenLocked || LiveDisplayControlBackend.querySystemScreenLocked(bypassCache: true) else {
+            skyLightBridge.detachLockScreenSpace()
+            return
+        }
+        let numbers = (lockScreenPanels + lockScreenDoubleButtonPanels)
+            .map { $0.windowNumber }
+            .filter { $0 > 0 }
+        skyLightBridge.syncAttachedWindows(numbers)
     }
 
     private func closeLockScreenPanels() {
         lockScreenCollapseTask?.cancel()
         lockScreenCollapseTask = nil
         removeLockPreviewKeyMonitor()
-        skyLightBridge.detachLockScreenSpace()
         for panel in lockScreenPanels {
             panel.orderOut(nil)
             panel.close()
@@ -753,6 +791,7 @@ public final class MusicPlayerWindowCoordinator {
             pillPanel.close()
         }
         lockScreenDoubleButtonPanels.removeAll()
+        skyLightBridge.detachLockScreenSpace()
     }
 
     private func installLockPreviewKeyMonitor() {
@@ -1183,9 +1222,9 @@ public final class MusicPlayerWindowCoordinator {
         }
         NSAnimationContext.runAnimationGroup({
             context in
-            context.duration = 0.32
+            context.duration = 0.40
             context.allowsImplicitAnimation = false
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.20, 1.0, 0.32, 1.0)
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.30, 1.0)
             panel.animator().setFrame(newFrame, display: true)
         }, completionHandler: { [weak self, weak panel] in
             Task { @MainActor [weak self, weak panel] in
@@ -1250,14 +1289,156 @@ private struct LiqoriaPressButtonStyle: ButtonStyle {
     }
 }
 
+private struct SoundGlowLayerView: View {
+    let visuals: MusicPlaybackVisualState?
+    let staticGlowStrength: Double
+    let glowMultiplier: Double
+    let accentRGB: (Double, Double, Double)
+    let cornerRadius: CGFloat
+    let isDark: Bool
+    let multiplier: Double
+
+    private var accentColor: Color {
+        Color(red: accentRGB.0, green: accentRGB.1, blue: accentRGB.2)
+    }
+
+    var body: some View {
+        let rawGlow = (visuals?.soundGlowStrength ?? staticGlowStrength) * glowMultiplier
+        let clampedGlow = min(max(rawGlow.isFinite ? rawGlow : 0, 0), 1)
+        let strength = min(1.0, clampedGlow * multiplier)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let warmHighlight = Color(
+            red: min(1.0, accentRGB.0 * 1.18 + 0.08),
+            green: min(1.0, accentRGB.1 * 1.05 + 0.04),
+            blue: min(1.0, accentRGB.2 * 0.92 + 0.10)
+        )
+        let deepAccent = Color(
+            red: accentRGB.0 * 0.65,
+            green: accentRGB.1 * 0.65,
+            blue: min(1.0, accentRGB.2 * 0.85 + 0.12)
+        )
+
+        ZStack {
+            if #available(macOS 15.0, *) {
+                MeshGradient(
+                    width: 3,
+                    height: 3,
+                    points: [
+                        [0.0, 0.0], [0.5, 0.0], [1.0, 0.0],
+                        [0.0, 0.5], [0.50, 0.50], [1.0, 0.5],
+                        [0.0, 1.0], [0.5, 1.0], [1.0, 1.0]
+                    ],
+                    colors: [
+                        .clear, warmHighlight.opacity(isDark ? 0.16 : 0.10), accentColor.opacity(isDark ? 0.24 : 0.14),
+                        deepAccent.opacity(isDark ? 0.18 : 0.10), accentColor.opacity(isDark ? 0.34 : 0.20), .clear,
+                        accentColor.opacity(isDark ? 0.38 : 0.22), warmHighlight.opacity(isDark ? 0.42 : 0.24), deepAccent.opacity(isDark ? 0.22 : 0.12)
+                    ]
+                )
+            } else {
+                RadialGradient(
+                    colors: [
+                        accentColor.opacity(isDark ? 0.44 : 0.28),
+                        accentColor.opacity(isDark ? 0.18 : 0.10),
+                        .clear
+                    ],
+                    center: .bottom,
+                    startRadius: 2,
+                    endRadius: 230
+                )
+            }
+            RadialGradient(
+                colors: [
+                    warmHighlight.opacity(isDark ? 0.26 : 0.16),
+                    .clear
+                ],
+                center: .topTrailing,
+                startRadius: 4,
+                endRadius: 190
+            )
+        }
+        .blendMode(isDark ? .plusLighter : .normal)
+        .clipShape(shape)
+        .opacity(strength > 0.008 ? strength : 0.0)
+        .animation(.linear(duration: 0.06), value: strength)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct GlassSpecularRimView: View {
+    let visuals: MusicPlaybackVisualState?
+    let staticGlowStrength: Double
+    let glowMultiplier: Double
+    let accentRGB: (Double, Double, Double)
+    let cornerRadius: CGFloat
+    let isDark: Bool
+
+    private var accentColor: Color {
+        Color(red: accentRGB.0, green: accentRGB.1, blue: accentRGB.2)
+    }
+
+    var body: some View {
+        let rawGlow = (visuals?.soundGlowStrength ?? staticGlowStrength) * glowMultiplier
+        let clampedGlow = min(max(rawGlow.isFinite ? rawGlow : 0, 0), 1)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
+        ZStack {
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(isDark ? 0.42 : 0.78),
+                        accentColor.opacity(0.18),
+                        Color.white.opacity(isDark ? 0.10 : 0.24),
+                        Color.white.opacity(isDark ? 0.24 : 0.50)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.0
+            )
+            shape.inset(by: 1.0)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(isDark ? 0.16 : 0.34),
+                            .clear,
+                            accentColor.opacity(0.08)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.5
+                )
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(isDark ? 0.22 : 0.20),
+                        accentColor.opacity(0.42),
+                        .clear,
+                        Color.white.opacity(isDark ? 0.14 : 0.16)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.0
+            )
+            .opacity(clampedGlow > 0.01 ? clampedGlow : 0.0)
+            .animation(.linear(duration: 0.06), value: clampedGlow)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 private struct LiquidGlassSurfaceModifier: ViewModifier {
     let style: PlayerVisualStyle
     let accentRGB: (Double, Double, Double)
     let glowStrength: Double
+    let visuals: MusicPlaybackVisualState?
+    let glowMultiplier: Double
     let cornerRadius: CGFloat
     let interactive: Bool
     let draggable: Bool
     let ambientArtwork: NSImage?
+    let ambientArtworkPreBlurred: Bool
     let richArtworkBackdrop: Bool
     let hostedInNativeGlassPanel: Bool
 
@@ -1265,10 +1446,6 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
 
     private var accentColor: Color {
         Color(red: accentRGB.0, green: accentRGB.1, blue: accentRGB.2)
-    }
-
-    private var clampedGlow: Double {
-        min(max(glowStrength.isFinite ? glowStrength : 0, 0), 1)
     }
 
     func body(content: Content) -> some View {
@@ -1281,25 +1458,31 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                     .background {
                         ZStack {
                             ambientBackdropLayer(shape: shape, isDark: isDark, nativeGlass: true)
-                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.45 : 0.65)
-                                .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
+                            SoundGlowLayerView(
+                                visuals: visuals,
+                                staticGlowStrength: glowStrength,
+                                glowMultiplier: glowMultiplier,
+                                accentRGB: accentRGB,
+                                cornerRadius: cornerRadius,
+                                isDark: isDark || richArtworkBackdrop,
+                                multiplier: style == .clearGlass ? 0.45 : 0.65
+                            )
                         }
                     }
                     .overlay {
-                        glassSpecularRim(shape: shape, isDark: isDark || richArtworkBackdrop)
+                        GlassSpecularRimView(
+                            visuals: visuals,
+                            staticGlowStrength: glowStrength,
+                            glowMultiplier: glowMultiplier,
+                            accentRGB: accentRGB,
+                            cornerRadius: cornerRadius,
+                            isDark: isDark || richArtworkBackdrop
+                        )
                     }
                     .clipShape(shape)
             } else {
                 let baseGlass: Glass = .clear
-                let glassTint: Color? = {
-                    if richArtworkBackdrop {
-                        return Color.black.opacity(isDark ? 0.12 : 0.16)
-                    }
-                    let tintOpacity: Double = style == .clearGlass
-                        ? (clampedGlow > 0.04 ? 0.06 * clampedGlow : 0.0)
-                        : (clampedGlow > 0.03 ? (isDark ? 0.10 : 0.06) * clampedGlow : 0.0)
-                    return tintOpacity > 0.005 ? accentColor.opacity(tintOpacity) : nil
-                }()
+                let glassTint: Color? = richArtworkBackdrop ? Color.black.opacity(isDark ? 0.12 : 0.16) : nil
                 let tintedGlass: Glass = glassTint.map { baseGlass.tint($0) } ?? baseGlass
                 let finalGlass: Glass = interactive ? tintedGlass.interactive() : tintedGlass
 
@@ -1307,13 +1490,27 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                     .background {
                         ZStack {
                             ambientBackdropLayer(shape: shape, isDark: isDark, nativeGlass: true)
-                            soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop, multiplier: style == .clearGlass ? 0.55 : 0.75)
-                                .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
+                            SoundGlowLayerView(
+                                visuals: visuals,
+                                staticGlowStrength: glowStrength,
+                                glowMultiplier: glowMultiplier,
+                                accentRGB: accentRGB,
+                                cornerRadius: cornerRadius,
+                                isDark: isDark || richArtworkBackdrop,
+                                multiplier: style == .clearGlass ? 0.55 : 0.75
+                            )
                         }
                     }
                     .glassEffect(finalGlass, in: shape)
                     .overlay {
-                        glassSpecularRim(shape: shape, isDark: isDark || richArtworkBackdrop)
+                        GlassSpecularRimView(
+                            visuals: visuals,
+                            staticGlowStrength: glowStrength,
+                            glowMultiplier: glowMultiplier,
+                            accentRGB: accentRGB,
+                            cornerRadius: cornerRadius,
+                            isDark: isDark || richArtworkBackdrop
+                        )
                     }
                     .clipShape(shape)
             }
@@ -1324,7 +1521,7 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                         LiquidGlassBackground(
                             style: style,
                             accentRGB: accentRGB,
-                            glowStrength: glowStrength,
+                            glowStrength: visuals == nil ? glowStrength : 0.25,
                             cornerRadius: cornerRadius,
                             interactive: interactive
                         )
@@ -1333,12 +1530,26 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
                                 .clipShape(shape)
                         }
                         ambientBackdropLayer(shape: shape, isDark: isDark || style == .midnight, nativeGlass: false)
-                        soundGlowAnimationLayer(shape: shape, isDark: isDark || richArtworkBackdrop || style == .midnight, multiplier: 0.72)
-                            .opacity(clampedGlow > 0.01 ? 1.0 : 0.0)
+                        SoundGlowLayerView(
+                            visuals: visuals,
+                            staticGlowStrength: glowStrength,
+                            glowMultiplier: glowMultiplier,
+                            accentRGB: accentRGB,
+                            cornerRadius: cornerRadius,
+                            isDark: isDark || richArtworkBackdrop || style == .midnight,
+                            multiplier: 0.72
+                        )
                     }
                 }
                 .overlay {
-                    glassSpecularRim(shape: shape, isDark: isDark || richArtworkBackdrop || style == .midnight)
+                    GlassSpecularRimView(
+                        visuals: visuals,
+                        staticGlowStrength: glowStrength,
+                        glowMultiplier: glowMultiplier,
+                        accentRGB: accentRGB,
+                        cornerRadius: cornerRadius,
+                        isDark: isDark || richArtworkBackdrop || style == .midnight
+                    )
                 }
                 .clipShape(shape)
         }
@@ -1350,14 +1561,23 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
             GeometryReader { geo in
                 ZStack {
                     if let artwork = ambientArtwork {
-                        Image(nsImage: artwork)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .blur(radius: nativeGlass ? 56 : 46)
-                            .scaleEffect(1.38)
-                            .saturation(1.25)
-                            .opacity(nativeGlass ? (isDark ? 0.12 : 0.10) : (isDark ? 0.34 : 0.38))
+                        if ambientArtworkPreBlurred {
+                            Image(nsImage: artwork)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .scaleEffect(1.22)
+                                .opacity(nativeGlass ? (isDark ? 0.12 : 0.10) : (isDark ? 0.34 : 0.38))
+                        } else {
+                            Image(nsImage: artwork)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .blur(radius: nativeGlass ? 56 : 46)
+                                .scaleEffect(1.38)
+                                .saturation(1.25)
+                                .opacity(nativeGlass ? (isDark ? 0.12 : 0.10) : (isDark ? 0.34 : 0.38))
+                        }
                     } else {
                         LinearGradient(
                             colors: [accentColor.opacity(nativeGlass ? 0.10 : 0.28), Color.black.opacity(nativeGlass ? 0.10 : 0.36)],
@@ -1382,112 +1602,29 @@ private struct LiquidGlassSurfaceModifier: ViewModifier {
             .allowsHitTesting(false)
         } else if let artwork = ambientArtwork, style != .clearGlass {
             GeometryReader { geo in
-                Image(nsImage: artwork)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .blur(radius: 52)
-                    .scaleEffect(1.28)
-                    .saturation(1.15)
-                    .opacity(nativeGlass ? (isDark ? 0.06 : 0.04) : (isDark ? 0.14 : 0.08))
-                    .clipped()
+                if ambientArtworkPreBlurred {
+                    Image(nsImage: artwork)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .scaleEffect(1.18)
+                        .opacity(nativeGlass ? (isDark ? 0.06 : 0.04) : (isDark ? 0.14 : 0.08))
+                        .clipped()
+                } else {
+                    Image(nsImage: artwork)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .blur(radius: 52)
+                        .scaleEffect(1.28)
+                        .saturation(1.15)
+                        .opacity(nativeGlass ? (isDark ? 0.06 : 0.04) : (isDark ? 0.14 : 0.08))
+                        .clipped()
+                }
             }
             .clipShape(shape)
             .allowsHitTesting(false)
         }
-    }
-
-    @ViewBuilder
-    private func soundGlowAnimationLayer(shape: RoundedRectangle, isDark: Bool, multiplier: Double) -> some View {
-        let strength = min(1.0, clampedGlow * multiplier)
-        let warmHighlight = Color(
-            red: min(1.0, accentRGB.0 * 1.18 + 0.08),
-            green: min(1.0, accentRGB.1 * 1.05 + 0.04),
-            blue: min(1.0, accentRGB.2 * 0.92 + 0.10)
-        )
-        let deepAccent = Color(
-            red: accentRGB.0 * 0.65,
-            green: accentRGB.1 * 0.65,
-            blue: min(1.0, accentRGB.2 * 0.85 + 0.12)
-        )
-        ZStack {
-            if #available(macOS 15.0, *) {
-                MeshGradient(
-                    width: 3,
-                    height: 3,
-                    points: [
-                        [0.0, 0.0], [0.5, 0.0], [1.0, 0.0],
-                        [0.0, 0.5], [Float(0.46 + 0.08 * strength), Float(0.54 - 0.06 * strength)], [1.0, 0.5],
-                        [0.0, 1.0], [0.5, 1.0], [1.0, 1.0]
-                    ],
-                    colors: [
-                        .clear, warmHighlight.opacity((isDark ? 0.16 : 0.10) * strength), accentColor.opacity((isDark ? 0.24 : 0.14) * strength),
-                        deepAccent.opacity((isDark ? 0.18 : 0.10) * strength), accentColor.opacity((isDark ? 0.34 : 0.20) * strength), .clear,
-                        accentColor.opacity((isDark ? 0.38 : 0.22) * strength), warmHighlight.opacity((isDark ? 0.42 : 0.24) * strength), deepAccent.opacity((isDark ? 0.22 : 0.12) * strength)
-                    ]
-                )
-            } else {
-                RadialGradient(
-                    colors: [
-                        accentColor.opacity((isDark ? 0.44 : 0.28) * strength),
-                        accentColor.opacity((isDark ? 0.18 : 0.10) * strength),
-                        .clear
-                    ],
-                    center: .bottom,
-                    startRadius: 2,
-                    endRadius: 230
-                )
-            }
-            RadialGradient(
-                colors: [
-                    warmHighlight.opacity((isDark ? 0.26 : 0.16) * strength),
-                    .clear
-                ],
-                center: .topTrailing,
-                startRadius: 4,
-                endRadius: 190
-            )
-        }
-        .blendMode(isDark ? .plusLighter : .normal)
-        .clipShape(shape)
-        .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.22), value: clampedGlow)
-    }
-
-    @ViewBuilder
-    private func glassSpecularRim(shape: RoundedRectangle, isDark: Bool) -> some View {
-        ZStack {
-            // Outer refractive specular edge (top-leading bright catchlight + chromatic accent edge)
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(isDark ? (0.42 + 0.18 * clampedGlow) : (0.78 + 0.16 * clampedGlow)),
-                        accentColor.opacity(0.18 + 0.38 * clampedGlow),
-                        Color.white.opacity(isDark ? 0.10 : 0.24),
-                        Color.white.opacity(isDark ? (0.24 + 0.12 * clampedGlow) : (0.50 + 0.14 * clampedGlow))
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.0
-            )
-            // Ultra-fine inner crystal bevel
-            shape.inset(by: 1.0)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(isDark ? 0.16 : 0.34),
-                            .clear,
-                            accentColor.opacity(0.08 + 0.16 * clampedGlow)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.5
-                )
-        }
-        .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.22), value: clampedGlow)
     }
 }
 
@@ -1495,11 +1632,14 @@ private extension View {
     func liquidGlassSurface(
         style: PlayerVisualStyle,
         accentRGB: (Double, Double, Double),
-        glowStrength: Double,
+        glowStrength: Double = 0,
+        visuals: MusicPlaybackVisualState? = nil,
+        glowMultiplier: Double = 1.0,
         cornerRadius: CGFloat = 24,
         interactive: Bool = true,
         draggable: Bool = true,
         ambientArtwork: NSImage? = nil,
+        ambientArtworkPreBlurred: Bool = false,
         richArtworkBackdrop: Bool = false,
         hostedInNativeGlassPanel: Bool = false
     ) -> some View {
@@ -1508,10 +1648,13 @@ private extension View {
                 style: style,
                 accentRGB: accentRGB,
                 glowStrength: glowStrength,
+                visuals: visuals,
+                glowMultiplier: glowMultiplier,
                 cornerRadius: cornerRadius,
                 interactive: interactive,
                 draggable: draggable,
                 ambientArtwork: ambientArtwork,
+                ambientArtworkPreBlurred: ambientArtworkPreBlurred,
                 richArtworkBackdrop: richArtworkBackdrop,
                 hostedInNativeGlassPanel: hostedInNativeGlassPanel
             )
@@ -1644,28 +1787,43 @@ public struct LiquidGlassBackground: View {
 
 public struct MusicWaveformView: View {
     public let bands: [Double]
+    public let visuals: MusicPlaybackVisualState?
+    public let bandIndices: [Int]?
     public let accent: Color
     public let height: CGFloat
     public let barWidth: CGFloat
     public let spacing: CGFloat
 
     public init(
-        bands: [Double],
+        bands: [Double] = [],
+        visuals: MusicPlaybackVisualState? = nil,
+        bandIndices: [Int]? = nil,
         accent: Color,
         height: CGFloat = 22,
         barWidth: CGFloat = 3,
         spacing: CGFloat = 2.5
     ) {
         self.bands = bands
+        self.visuals = visuals
+        self.bandIndices = bandIndices
         self.accent = accent
         self.height = height
         self.barWidth = barWidth
         self.spacing = spacing
     }
 
+    private var activeBands: [Double] {
+        let source = visuals?.waveformBands ?? bands
+        if let indices = bandIndices, !source.isEmpty {
+            return indices.compactMap { $0 < source.count ? source[$0] : nil }
+        }
+        return source
+    }
+
     public var body: some View {
+        let displayBands = activeBands
         HStack(alignment: .center, spacing: spacing) {
-            ForEach(Array(bands.enumerated()), id: \.offset) { _, level in
+            ForEach(Array(displayBands.enumerated()), id: \.offset) { _, level in
                 let clamped = min(max(level.isFinite ? level : 0.08, 0.08), 1.0)
                 Capsule(style: .continuous)
                     .fill(
@@ -1780,7 +1938,8 @@ private struct FloatingHeroArtworkView: View {
     let sourceApp: MusicSourceApp
     let accent: Color
     let cornerRadius: CGFloat
-    let glowStrength: Double
+    var glowStrength: Double = 0.2
+    var visuals: MusicPlaybackVisualState? = nil
     let showSourceBadge: Bool
     let badgeSize: CGFloat
     let badgePadding: CGFloat
@@ -1792,7 +1951,8 @@ private struct FloatingHeroArtworkView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let sourceTint = Color(red: sourceApp.accentRGB.0, green: sourceApp.accentRGB.1, blue: sourceApp.accentRGB.2)
-        let bloomStrength = min(max(glowStrength.isFinite ? glowStrength : 0, 0), 1)
+        let rawGlow = visuals?.soundGlowStrength ?? glowStrength
+        let bloomStrength = min(max(rawGlow.isFinite ? rawGlow : 0, 0), 1)
 
         ZStack(alignment: .bottomLeading) {
             Color.clear
@@ -1863,7 +2023,8 @@ private struct FloatingHeroArtworkView: View {
 }
 
 private struct MusicScrubberBar: View {
-    let elapsed: TimeInterval
+    var elapsed: TimeInterval = 0
+    var visuals: MusicPlaybackVisualState? = nil
     let duration: TimeInterval
     let accent: Color
     let trackBackground: Color
@@ -1880,15 +2041,19 @@ private struct MusicScrubberBar: View {
 
     private var isInteractiveActive: Bool { isDragging || isHovered }
 
+    private var effectiveElapsed: TimeInterval {
+        visuals?.liveElapsed ?? elapsed
+    }
+
     private var currentFraction: Double {
         if isDragging { return dragFraction }
         guard duration > 0 else { return 0 }
-        return min(max(elapsed / duration, 0), 1)
+        return min(max(effectiveElapsed / duration, 0), 1)
     }
 
     private var displayedElapsed: TimeInterval {
         if isDragging, duration > 0 { return dragFraction * duration }
-        return elapsed
+        return effectiveElapsed
     }
 
     private var trailingTimeText: String {
@@ -2077,15 +2242,19 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private var primaryText: Color {
-        isDarkSurface ? .white : Color(white: 0.14)
+        isDarkSurface ? .white : Color(white: 0.08)
     }
 
     private var secondaryText: Color {
-        isDarkSurface ? .white.opacity(0.65) : Color(white: 0.45)
+        isDarkSurface ? .white.opacity(0.78) : Color(white: 0.28)
     }
 
     private var iconTint: Color {
-        isDarkSurface ? .white.opacity(0.82) : Color(white: 0.36)
+        isDarkSurface ? .white.opacity(0.90) : Color(white: 0.22)
+    }
+
+    private var textContrastShadow: Color {
+        isDarkSurface ? Color.black.opacity(0.42) : Color.white.opacity(0.55)
     }
 
     private var compactWaveBands: [Double] {
@@ -2145,11 +2314,80 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private var cardAnimation: Animation? {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.34, dampingFraction: 0.84, blendDuration: 0)
+        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.40, dampingFraction: 0.90, blendDuration: 0)
     }
 
     private var cardTransition: AnyTransition {
-        .opacity
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.988, anchor: .top)),
+            removal: .opacity.combined(with: .offset(y: -5)).combined(with: .scale(scale: 0.992, anchor: .top))
+        )
+    }
+
+    private var drawerTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: -8)),
+            removal: .opacity.combined(with: .offset(y: -6))
+        )
+    }
+
+    private var heroTrackTitleFontSize: CGFloat {
+        switch cardVisualState {
+        case .expanded: return 14.5
+        case .lyrics, .queue: return 14
+        case .compact, .audioOutput: return 13.5
+        }
+    }
+
+    private var heroTrackSubtitleFontSize: CGFloat {
+        switch cardVisualState {
+        case .expanded, .lyrics, .queue: return 12
+        case .compact, .audioOutput: return 11.5
+        }
+    }
+
+    private var heroTrackPrimaryColor: Color {
+        usesRichDarkGlass ? .white : primaryText
+    }
+
+    private var heroTrackSecondaryColor: Color {
+        usesRichDarkGlass ? .white.opacity(0.72) : secondaryText
+    }
+
+    private var heroTrackTitleText: String {
+        if manager.track.hasTrack { return manager.track.title }
+        return cardVisualState == .audioOutput ? L("Audio Output", "音訊輸出") : L("Not Playing", "目前沒有播放")
+    }
+
+    private var heroTrackSubtitleText: String {
+        if manager.track.hasTrack {
+            return manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist
+        }
+        switch cardVisualState {
+        case .compact: return L("Spotify · Apple Music", "Spotify · Apple Music")
+        case .audioOutput: return L("Select Device", "選擇輸出裝置")
+        case .expanded, .lyrics, .queue: return manager.track.sourceApp.displayName
+        }
+    }
+
+    private var floatingTrackInfoOverlay: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(heroTrackTitleText)
+                .font(.system(size: heroTrackTitleFontSize, weight: .bold))
+                .foregroundStyle(heroTrackPrimaryColor)
+                .lineLimit(1)
+                .contentTransition(.opacity)
+            Text(heroTrackSubtitleText)
+                .font(.system(size: heroTrackSubtitleFontSize, weight: .medium))
+                .foregroundStyle(heroTrackSecondaryColor)
+                .lineLimit(1)
+                .contentTransition(.opacity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .animation(.easeInOut(duration: 0.22), value: manager.track.id)
+        .allowsHitTesting(false)
     }
 
     private var heroArtworkCornerRadius: CGFloat {
@@ -2203,23 +2441,37 @@ public struct FloatingMusicPlayerView: View {
             .overlay(alignment: .top) {
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
-                        switch cardVisualState {
-                        case .lyrics:
-                            combinedLyricsCardBody
-                                .transition(cardTransition)
-                        case .queue:
-                            combinedQueueCardBody
-                                .transition(cardTransition)
-                        case .audioOutput:
-                            audioOutputCardBody
-                                .transition(cardTransition)
-                        case .expanded:
-                            expandedCardBody
-                                .transition(cardTransition)
-                        case .compact:
-                            compactCardBody
-                                .transition(cardTransition)
+                        let usesGlassShadow = (manager.settings.visualStyle == .liquidGlass || manager.settings.visualStyle == .clearGlass)
+                        Group {
+                            switch cardVisualState {
+                            case .lyrics:
+                                combinedLyricsCardBody
+                                    .transition(cardTransition)
+                            case .queue:
+                                combinedQueueCardBody
+                                    .transition(cardTransition)
+                            case .audioOutput:
+                                audioOutputCardBody
+                                    .transition(cardTransition)
+                            case .expanded:
+                                expandedCardBody
+                                    .transition(cardTransition)
+                            case .compact:
+                                compactCardBody
+                                    .transition(cardTransition)
+                            }
                         }
+                        .shadow(color: usesGlassShadow ? textContrastShadow : .clear, radius: 2.2, x: 0, y: 0.7)
+
+                        floatingTrackInfoOverlay
+                            .shadow(color: usesGlassShadow ? textContrastShadow : .clear, radius: 2.2, x: 0, y: 0.7)
+                            .matchedGeometryEffect(
+                                id: "floatingTrackInfo",
+                                in: artworkHeroNamespace,
+                                properties: .frame,
+                                isSource: false
+                            )
+                            .zIndex(9)
 
                         Button {
                             handleHeroArtworkTap()
@@ -2229,7 +2481,8 @@ public struct FloatingMusicPlayerView: View {
                                 sourceApp: manager.track.sourceApp,
                                 accent: accentColor,
                                 cornerRadius: heroArtworkCornerRadius,
-                                glowStrength: cardVisualState == .audioOutput ? 0.2 : manager.soundGlowStrength,
+                                glowStrength: 0.2,
+                                visuals: cardVisualState == .audioOutput ? nil : manager.visuals,
                                 showSourceBadge: true,
                                 badgeSize: heroArtworkBadgeSize,
                                 badgePadding: heroArtworkBadgePadding,
@@ -2253,13 +2506,15 @@ public struct FloatingMusicPlayerView: View {
                     .animation(cardAnimation, value: cardVisualState)
 
                     if bottomDrawerState != .none {
+                        let usesGlassShadow = (manager.settings.visualStyle == .liquidGlass || manager.settings.visualStyle == .clearGlass)
                         VStack(spacing: 0) {
                             activeDrawerSection
                         }
+                        .shadow(color: usesGlassShadow ? textContrastShadow : .clear, radius: 2.0, x: 0, y: 0.6)
                         .id(bottomDrawerState)
                         .frame(width: MusicPlayerWindowCoordinator.floatingWidth, alignment: .top)
                         .clipped()
-                        .transition(.opacity)
+                        .transition(drawerTransition)
                     }
                 }
                 .frame(width: MusicPlayerWindowCoordinator.floatingWidth, alignment: .top)
@@ -2270,18 +2525,21 @@ public struct FloatingMusicPlayerView: View {
         .liquidGlassSurface(
             style: manager.settings.visualStyle,
             accentRGB: manager.accentColorRGB,
-            glowStrength: manager.soundGlowStrength,
+            visuals: manager.visuals,
             cornerRadius: cardCornerRadius,
             interactive: true,
             draggable: true,
-            ambientArtwork: isTallCardActive ? manager.artworkImage : nil,
+            ambientArtwork: isTallCardActive ? manager.blurredAmbientArtwork : nil,
+            ambientArtworkPreBlurred: true,
             richArtworkBackdrop: usesRichDarkGlass,
             hostedInNativeGlassPanel: hostedInNativeGlassPanel
         )
         .contextMenu {
             Button(manager.settings.floatingLayout == .expanded ? L("Compact Mini Player", "切換為精簡橫條") : L("Expanded Album Card", "展開大封面卡片")) {
                 manager.performHaptic()
-                manager.toggleFloatingLayout()
+                withAnimation(cardAnimation) {
+                    manager.toggleFloatingLayout()
+                }
             }
             Button(L("Preview Lock Screen Player", "預覽鎖定畫面播放器")) {
                 manager.toggleLockScreenPreview()
@@ -2321,24 +2579,20 @@ public struct FloatingMusicPlayerView: View {
                         isSource: cardVisualState == .compact
                     )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundStyle(primaryText)
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                    Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : L("Spotify · Apple Music", "Spotify · Apple Music"))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(secondaryText)
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .animation(.easeInOut(duration: 0.22), value: manager.track.id)
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .matchedGeometryEffect(
+                        id: "floatingTrackInfo",
+                        in: artworkHeroNamespace,
+                        properties: .frame,
+                        isSource: cardVisualState == .compact
+                    )
 
                 if manager.settings.waveformEnabled {
                     MusicWaveformView(
-                        bands: compactWaveBands,
+                        visuals: manager.visuals,
+                        bandIndices: [2, 5, 8, 11, 13, 15],
                         accent: accentColor.opacity(0.92),
                         height: 15,
                         barWidth: 2,
@@ -2348,7 +2602,7 @@ public struct FloatingMusicPlayerView: View {
             }
 
             MusicScrubberBar(
-                elapsed: manager.liveElapsed,
+                visuals: manager.visuals,
                 duration: manager.track.duration,
                 accent: isDarkSurface ? .white.opacity(0.90) : Color(white: 0.28),
                 trackBackground: primaryText.opacity(0.14),
@@ -2495,7 +2749,9 @@ public struct FloatingMusicPlayerView: View {
             }
 
             Button {
-                manager.toggleFloatingLayout()
+                withAnimation(cardAnimation) {
+                    manager.toggleFloatingLayout()
+                }
             } label: {
                 Label(
                     manager.settings.floatingLayout == .expanded ? L("Compact Mini Player", "切換精簡橫條") : L("Expanded Album Card", "展開大封面卡片"),
@@ -2541,20 +2797,15 @@ public struct FloatingMusicPlayerView: View {
                         isSource: cardVisualState == .lyrics
                     )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                    Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.72))
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .animation(.easeInOut(duration: 0.22), value: manager.track.id)
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .matchedGeometryEffect(
+                        id: "floatingTrackInfo",
+                        in: artworkHeroNamespace,
+                        properties: .frame,
+                        isSource: cardVisualState == .lyrics
+                    )
 
                 Button {
                     manager.toggleLike()
@@ -2583,7 +2834,7 @@ public struct FloatingMusicPlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             MusicScrubberBar(
-                elapsed: manager.liveElapsed,
+                visuals: manager.visuals,
                 duration: manager.track.duration,
                 accent: .white.opacity(0.92),
                 trackBackground: .white.opacity(0.20),
@@ -2719,17 +2970,15 @@ public struct FloatingMusicPlayerView: View {
                         isSource: cardVisualState == .queue
                     )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                    Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.72))
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .matchedGeometryEffect(
+                        id: "floatingTrackInfo",
+                        in: artworkHeroNamespace,
+                        properties: .frame,
+                        isSource: cardVisualState == .queue
+                    )
 
                 Button {
                     manager.toggleLike()
@@ -2927,7 +3176,7 @@ public struct FloatingMusicPlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             MusicScrubberBar(
-                elapsed: manager.liveElapsed,
+                visuals: manager.visuals,
                 duration: manager.track.duration,
                 accent: .white.opacity(0.92),
                 trackBackground: .white.opacity(0.20),
@@ -3075,7 +3324,7 @@ public struct FloatingMusicPlayerView: View {
                     accent: accentColor,
                     size: 262,
                     cornerRadius: 20,
-                    glowStrength: manager.soundGlowStrength,
+                    glowStrength: 0.22,
                     showSourceBadge: false,
                     isPlaying: manager.track.playbackState.isPlaying
                 )
@@ -3093,17 +3342,15 @@ public struct FloatingMusicPlayerView: View {
                                 properties: .frame,
                                 isSource: cardVisualState == .audioOutput
                             )
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(manager.track.hasTrack ? manager.track.title : L("Audio Output", "音訊輸出"))
-                                .font(.system(size: 13.5, weight: .bold))
-                                .foregroundStyle(primaryText)
-                                .lineLimit(1)
-                            Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : L("Select Device", "選擇輸出裝置"))
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(secondaryText)
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Color.clear
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                            .matchedGeometryEffect(
+                                id: "floatingTrackInfo",
+                                in: artworkHeroNamespace,
+                                properties: .frame,
+                                isSource: cardVisualState == .audioOutput
+                            )
                     }
 
                     Divider().opacity(0.16)
@@ -3238,20 +3485,15 @@ public struct FloatingMusicPlayerView: View {
                     )
 
                 HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
-                            .font(.system(size: 14.5, weight: .bold))
-                            .foregroundStyle(primaryText)
-                            .lineLimit(1)
-                            .contentTransition(.opacity)
-                        Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(secondaryText)
-                            .lineLimit(1)
-                            .contentTransition(.opacity)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .animation(.easeInOut(duration: 0.22), value: manager.track.id)
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                        .matchedGeometryEffect(
+                            id: "floatingTrackInfo",
+                            in: artworkHeroNamespace,
+                            properties: .frame,
+                            isSource: cardVisualState == .expanded
+                        )
 
                     Button {
                         manager.toggleLike()
@@ -3272,7 +3514,7 @@ public struct FloatingMusicPlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             MusicScrubberBar(
-                elapsed: manager.liveElapsed,
+                visuals: manager.visuals,
                 duration: manager.track.duration,
                 accent: isDarkSurface ? .white.opacity(0.90) : Color(white: 0.28),
                 trackBackground: primaryText.opacity(0.14),
@@ -3361,51 +3603,53 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private func toggleDrawer(_ kind: DrawerKind) {
-        switch kind {
-        case .sources:
-            let next = !manager.isSourcesDrawerOpen
-            manager.isSourcesDrawerOpen = next
-            if next {
-                manager.isLyricsDrawerOpen = false
-                manager.isQueueDrawerOpen = false
-                manager.isAudioOutputDrawerOpen = false
-                manager.isSearchDrawerOpen = false
-            }
-        case .lyrics:
-            let next = !manager.isLyricsDrawerOpen
-            manager.isLyricsDrawerOpen = next
-            if next {
-                manager.isSourcesDrawerOpen = false
-                manager.isQueueDrawerOpen = false
-                manager.isAudioOutputDrawerOpen = false
-                manager.isSearchDrawerOpen = false
-            }
-        case .queue:
-            let next = !manager.isQueueDrawerOpen
-            manager.isQueueDrawerOpen = next
-            if next {
-                manager.isSourcesDrawerOpen = false
-                manager.isLyricsDrawerOpen = false
-                manager.isAudioOutputDrawerOpen = false
-                manager.isSearchDrawerOpen = false
-            }
-        case .audioOutput:
-            let next = !manager.isAudioOutputDrawerOpen
-            manager.isAudioOutputDrawerOpen = next
-            if next {
-                manager.isSourcesDrawerOpen = false
-                manager.isLyricsDrawerOpen = false
-                manager.isQueueDrawerOpen = false
-                manager.isSearchDrawerOpen = false
-            }
-        case .search:
-            let next = !manager.isSearchDrawerOpen
-            manager.isSearchDrawerOpen = next
-            if next {
-                manager.isSourcesDrawerOpen = false
-                manager.isLyricsDrawerOpen = false
-                manager.isQueueDrawerOpen = false
-                manager.isAudioOutputDrawerOpen = false
+        withAnimation(cardAnimation) {
+            switch kind {
+            case .sources:
+                let next = !manager.isSourcesDrawerOpen
+                manager.isSourcesDrawerOpen = next
+                if next {
+                    manager.isLyricsDrawerOpen = false
+                    manager.isQueueDrawerOpen = false
+                    manager.isAudioOutputDrawerOpen = false
+                    manager.isSearchDrawerOpen = false
+                }
+            case .lyrics:
+                let next = !manager.isLyricsDrawerOpen
+                manager.isLyricsDrawerOpen = next
+                if next {
+                    manager.isSourcesDrawerOpen = false
+                    manager.isQueueDrawerOpen = false
+                    manager.isAudioOutputDrawerOpen = false
+                    manager.isSearchDrawerOpen = false
+                }
+            case .queue:
+                let next = !manager.isQueueDrawerOpen
+                manager.isQueueDrawerOpen = next
+                if next {
+                    manager.isSourcesDrawerOpen = false
+                    manager.isLyricsDrawerOpen = false
+                    manager.isAudioOutputDrawerOpen = false
+                    manager.isSearchDrawerOpen = false
+                }
+            case .audioOutput:
+                let next = !manager.isAudioOutputDrawerOpen
+                manager.isAudioOutputDrawerOpen = next
+                if next {
+                    manager.isSourcesDrawerOpen = false
+                    manager.isLyricsDrawerOpen = false
+                    manager.isQueueDrawerOpen = false
+                    manager.isSearchDrawerOpen = false
+                }
+            case .search:
+                let next = !manager.isSearchDrawerOpen
+                manager.isSearchDrawerOpen = next
+                if next {
+                    manager.isSourcesDrawerOpen = false
+                    manager.isLyricsDrawerOpen = false
+                    manager.isQueueDrawerOpen = false
+                    manager.isAudioOutputDrawerOpen = false
+                }
             }
         }
     }
@@ -3557,7 +3801,7 @@ private struct SyncedLyricsContentView: View {
         let scale = min(max(fontScale.isFinite ? fontScale : 1.0, 0.75), 1.50)
         switch manager.lyricsState {
         case .synced(let lines):
-            let activeIdx = LRCParser.activeLineIndex(for: manager.effectiveLyricsElapsed, in: lines)
+            let activeIdx = manager.activeLyricIndex
             ZStack(alignment: .bottomTrailing) {
                 ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
@@ -4183,7 +4427,7 @@ public struct LockScreenMusicPlayerView: View {
             let splitPanelMaxWidth: CGFloat = isNarrowSplit
                 ? max(220, geo.size.width - splitArtSize - splitSpacing - splitHorizontalPadding * 2)
                 : 520
-            let isCompactWindow = (manager.lockScreenDisplayMode == .collapsed && !isPreview && geo.size.height <= MusicPlayerWindowCoordinator.lockScreenCompactSize.height + 24)
+            let isCompactWindow = !isPreview && geo.size.height <= MusicPlayerWindowCoordinator.lockScreenCompactSize.height + 24
             let topSafeInset = max(geo.safeAreaInsets.top, Self.topSafeAreaInset(for: geo.size))
             let compactClockTopPadding = max(48, topSafeInset + 14)
 
@@ -4193,7 +4437,7 @@ public struct LockScreenMusicPlayerView: View {
                         previewWallpaperBackdrop(size: geo.size)
                             .transition(.opacity)
                     }
-                } else {
+                } else if !isCompactWindow {
                     lockScreenBackdrop(size: geo.size, isSplitMode: isSplitMode)
                         .transition(.opacity)
                 }
@@ -4400,9 +4644,10 @@ public struct LockScreenMusicPlayerView: View {
                         RoundedRectangle(cornerRadius: 24, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.85)
                     )
-                    .position(x: size.width * 0.5, y: size.height * 0.44)
+                    .offset(y: -size.height * 0.06)
+                    .frame(width: size.width, height: size.height, alignment: .center)
                     .allowsHitTesting(false)
-                    .transition(.opacity)
+                    .transition(.scale(scale: 0.90, anchor: .center).combined(with: .opacity))
             }
 
             if manager.soundGlowStrength > 0.01 && isSplitMode {
@@ -4531,7 +4776,7 @@ public struct LockScreenMusicPlayerView: View {
                 if showThumbnail {
                     Button {
                         manager.performHaptic(.generic)
-                        manager.lockScreenDisplayMode = .fullArtwork
+                        manager.transitionLockScreenDisplayMode(to: .fullArtwork)
                     } label: {
                         ZStack {
                             MusicArtworkThumbnail(
@@ -4597,7 +4842,7 @@ public struct LockScreenMusicPlayerView: View {
             }
 
             MusicScrubberBar(
-                elapsed: manager.liveElapsed,
+                visuals: manager.visuals,
                 duration: manager.track.duration,
                 accent: .white.opacity(0.92),
                 trackBackground: .white.opacity(0.24),
@@ -4750,7 +4995,7 @@ public struct LockScreenMusicPlayerView: View {
                 }
 
                 MusicScrubberBar(
-                    elapsed: manager.liveElapsed,
+                    visuals: manager.visuals,
                     duration: manager.track.duration,
                     accent: .white.opacity(0.92),
                     trackBackground: .white.opacity(0.22),
@@ -4812,13 +5057,19 @@ public struct LockScreenMusicPlayerView: View {
 
                 if manager.settings.lockScreenShowVolumeBar {
                     HStack(spacing: 10) {
-                        Image(systemName: "speaker.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.62))
+                        Button {
+                            manager.toggleSystemMute()
+                        } label: {
+                            Image(systemName: (manager.isSystemMuted || manager.systemVolume <= 0.001) ? "speaker.slash.fill" : "speaker.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.68))
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        .buttonStyle(.plain)
                         Slider(
                             value: Binding(
-                                get: { manager.track.volume },
-                                set: { manager.setVolume($0) }
+                                get: { manager.isSystemMuted ? 0.0 : manager.systemVolume },
+                                set: { manager.setSystemVolume($0) }
                             ),
                             in: 0...1
                         )
@@ -5064,9 +5315,10 @@ public struct LockScreenDoubleButtonsView: View {
         let pillContent = HStack(spacing: 4) {
             Button {
                 manager.performHaptic(.generic)
+                let nextMode: LockScreenDisplayMode = isLyrics ? .collapsed : .lyrics
                 withAnimation(anim) {
-                    manager.lockScreenDisplayMode = isLyrics ? .collapsed : .lyrics
-                    if manager.lockScreenDisplayMode == .lyrics {
+                    manager.transitionLockScreenDisplayMode(to: nextMode)
+                    if nextMode == .lyrics {
                         manager.refreshLyrics()
                     }
                 }
@@ -5090,7 +5342,7 @@ public struct LockScreenDoubleButtonsView: View {
             Button {
                 manager.performHaptic(.generic)
                 withAnimation(anim) {
-                    manager.lockScreenDisplayMode = isQueue ? .collapsed : .queue
+                    manager.transitionLockScreenDisplayMode(to: isQueue ? .collapsed : .queue)
                 }
             } label: {
                 Image(systemName: "list.bullet")
@@ -5293,7 +5545,7 @@ private struct AudioReactiveLiquidWaveView: View {
     @State private var isAnimating = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isAnimating)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { timeline in
             Canvas { context, size in
                 guard size.width > 1, size.height > 1 else { return }
                 physics.step(

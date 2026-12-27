@@ -892,7 +892,10 @@ public final class FanViewModel: @unchecked Sendable {
                 includeThermalSensors: needsBackgroundThermals,
                 onlyPrimaryThermalCategories: true
             )
-            let light = powerService.readLightweightMenuBarState(needsSystemWatts: needsMenuWatts)
+            let light = powerService.readLightweightMenuBarState(
+                needsSystemWatts: needsMenuWatts,
+                needsHistoryTelemetry: shouldRecordBackgroundHistory
+            )
 
             self.latestSnapshot = snapshot
             self.latestSnapshotIsSimulated = false
@@ -946,19 +949,27 @@ public final class FanViewModel: @unchecked Sendable {
             }
             if shouldRecordBackgroundHistory {
                 lastBackgroundHistorySampleAt = now
+                if let bgTemp = light.batteryTemperatureCelsius, bgTemp.isFinite, bgTemp > 0 {
+                    self.batteryHealth.temperatureCelsius = bgTemp
+                }
+                if let bgInput = light.adapterInputWatts, bgInput.isFinite {
+                    self.powerTelemetry.adapterInputWatts = bgInput
+                }
                 let bgWatts = light.systemWatts ?? self.powerTelemetry.systemWatts ?? self.powerTelemetry.dischargingWatts ?? 0.0
+                let bgInputW = light.adapterInputWatts ?? (light.battery.isConnectedToPower ? (self.powerTelemetry.adapterInputWatts ?? 0.0) : 0.0)
+                let bgTempC = light.batteryTemperatureCelsius ?? self.batteryTemperature
                 let bgMaxCap = self.batteryHealth.healthPercent
                     ?? self.batteryHealth.maximumCapacityPercent
                     ?? Double(self.batteryHealth.displayMaximumCapacityPercent ?? 100)
                 appendPowerHistoryPoint(
                     PowerHistoryPoint(
                         timestamp: now,
-                        inputWatts: self.powerTelemetry.adapterInputWatts ?? 0.0,
+                        inputWatts: bgInputW,
                         systemWatts: bgWatts,
                         batteryWatts: self.powerTelemetry.signedBatteryWatts ?? 0.0,
                         displayWatts: self.powerTelemetry.displayWatts ?? 0.0,
                         batteryPercentage: Double(light.battery.percentage),
-                        batteryTemperatureCelsius: self.batteryTemperature,
+                        batteryTemperatureCelsius: bgTempC,
                         maximumCapacityPercent: bgMaxCap,
                         isCharging: light.battery.isCharging
                     )

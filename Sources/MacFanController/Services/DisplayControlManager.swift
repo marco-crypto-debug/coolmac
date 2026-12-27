@@ -150,29 +150,50 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
         Self.querySystemScreenLocked()
     }
 
-    public static func querySystemScreenLocked() -> Bool {
-        guard let dict = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+    private nonisolated static let screenLockCacheLock = NSLock()
+    private nonisolated(unsafe) static var cachedScreenLocked: Bool = false
+    private nonisolated(unsafe) static var cachedScreenLockTimestamp: CFAbsoluteTime = 0
+
+    public nonisolated static func querySystemScreenLocked(bypassCache: Bool = false) -> Bool {
+        let now = CFAbsoluteTimeGetCurrent()
+        if !bypassCache {
+            screenLockCacheLock.lock()
+            let age = now - cachedScreenLockTimestamp
+            let cached = cachedScreenLocked
+            screenLockCacheLock.unlock()
+            if age >= 0 && age < 0.4 {
+                return cached
+            }
+        }
+        let resolved: Bool = {
+            guard let dict = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+                return false
+            }
+            if let locked = dict["CGSSessionScreenIsLocked"] as? Bool, locked {
+                return true
+            }
+            if let lockedNum = dict["CGSSessionScreenIsLocked"] as? NSNumber, lockedNum.boolValue {
+                return true
+            }
+            if let onConsole = dict["kCGSSessionOnConsoleKey"] as? Bool, !onConsole {
+                return true
+            }
+            if let onConsole = dict["kCGSSessionOnConsoleKey"] as? NSNumber, !onConsole.boolValue {
+                return true
+            }
+            if let loginDone = dict["kCGSessionLoginDoneKey"] as? Bool, !loginDone {
+                return true
+            }
+            if let loginDone = dict["kCGSessionLoginDoneKey"] as? NSNumber, !loginDone.boolValue {
+                return true
+            }
             return false
-        }
-        if let locked = dict["CGSSessionScreenIsLocked"] as? Bool, locked {
-            return true
-        }
-        if let lockedNum = dict["CGSSessionScreenIsLocked"] as? NSNumber, lockedNum.boolValue {
-            return true
-        }
-        if let onConsole = dict["kCGSSessionOnConsoleKey"] as? Bool, !onConsole {
-            return true
-        }
-        if let onConsole = dict["kCGSSessionOnConsoleKey"] as? NSNumber, !onConsole.boolValue {
-            return true
-        }
-        if let loginDone = dict["kCGSessionLoginDoneKey"] as? Bool, !loginDone {
-            return true
-        }
-        if let loginDone = dict["kCGSessionLoginDoneKey"] as? NSNumber, !loginDone.boolValue {
-            return true
-        }
-        return false
+        }()
+        screenLockCacheLock.lock()
+        cachedScreenLocked = resolved
+        cachedScreenLockTimestamp = now
+        screenLockCacheLock.unlock()
+        return resolved
     }
 
     /// Converts linear `NSScreen` EDR headroom (`currentEDRHeadroom`) into the maximum
@@ -1193,7 +1214,7 @@ public final class DisplayControlManager {
         if colorWatchdogTimer != nil {
             return
         }
-        let timer = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let liveLocked = self.backend.isScreenLocked
@@ -1204,7 +1225,7 @@ public final class DisplayControlManager {
                 }
             }
         }
-        timer.tolerance = 0.5
+        timer.tolerance = 0.8
         RunLoop.main.add(timer, forMode: .common)
         colorWatchdogTimer = timer
     }

@@ -1,8 +1,8 @@
 {
-  "version": "1.6.3",
-  "build": 23,
-  "publishedAt": "2026-12-27T10:29:12Z",
+  "version": "1.6.4",
+  "build": 24,
+  "publishedAt": "2026-12-27T16:32:38Z",
   "downloadURL": "https://coolmac.pages.dev/CoolMac.dmg",
-  "sha256": "8a4c66797ea829f8d9a1238a0514b50eb3d25ccf9e2ffeaadade6286e60f6705",
-  "releaseNotes": "CoolMac v1.6.3 (Build 23): Native macOS fan control, AppleSMC power telemetry, Force Touch Trackpad Edges, and Liquid Glass Music Player with live Spotify/MediaRemote queue & synced lyrics."
+  "sha256": "1a26a16ef275a570c80d27a709ea4eaef047712317eea1c2769077a06bdb9cae",
+  "releaseNotes": "CoolMac v1.6.4 (Build 24): Native macOS fan control, AppleSMC power telemetry, Force Touch Trackpad Edges, and Liquid Glass Music Player with live Spotify/MediaRemote queue & synced lyrics."
 }

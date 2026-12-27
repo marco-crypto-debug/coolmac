@@ -178,10 +178,10 @@ final class MusicPlayerTests: XCTestCase {
         // Default only has .menuBar surface enabled, no UI visible => 0 poll interval
         XCTAssertEqual(manager.desiredPollInterval, 0)
         manager.setUIConsumerVisible(true)
-        XCTAssertEqual(manager.desiredPollInterval, 4.0)
+        XCTAssertEqual(manager.desiredPollInterval, 8.0)
         manager.applyPollResult(MusicPollResult(track: track))
         XCTAssertEqual(manager.track.title, "Midnight City")
-        XCTAssertEqual(manager.desiredPollInterval, 1.5)
+        XCTAssertEqual(manager.desiredPollInterval, 6.0)
 
         // Wait briefly for async lyrics task
         let exp = expectation(description: "Lyrics loaded")
@@ -190,6 +190,7 @@ final class MusicPlayerTests: XCTestCase {
         }
         wait(for: [exp], timeout: 1.0)
         XCTAssertEqual(manager.activeLyricLine()?.text, "Second line")
+        XCTAssertEqual(manager.activeLyricIndex, 1)
 
         manager.playPause()
         XCTAssertEqual(manager.track.playbackState, .paused)
@@ -1036,6 +1037,21 @@ final class MusicPlayerTests: XCTestCase {
         manager.isScreenLocked = false
         XCTAssertEqual(manager.lockScreenDisplayMode, .collapsed)
         XCTAssertFalse(manager.isLockScreenExpanded)
+
+        // Pre-expansion hook fires while still collapsed so the panel snaps to full screen before SwiftUI animates
+        manager.isScreenLocked = true
+        var modeDuringWillExpand: LockScreenDisplayMode?
+        manager.onLockScreenWillExpand = {
+            modeDuringWillExpand = manager.lockScreenDisplayMode
+        }
+        manager.transitionLockScreenDisplayMode(to: .fullArtwork)
+        XCTAssertEqual(modeDuringWillExpand, .collapsed)
+        XCTAssertEqual(manager.lockScreenDisplayMode, .collapsed)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(manager.lockScreenDisplayMode, .fullArtwork)
+        XCTAssertTrue(manager.isLockScreenExpanded)
+        manager.onLockScreenWillExpand = nil
+        manager.isScreenLocked = false
 
         // Floating island states render cleanly
         let floatingSizes: [(FloatingPlayerLayout, Bool, Bool, Bool, CGFloat)] = [

@@ -302,6 +302,7 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
         public let batteryPercentage: Double
         public let temperatureCelsius: Double
         public let powerWatts: Double
+        public let inputWatts: Double
         public let maximumCapacityPercent: Double
     }
 
@@ -314,6 +315,9 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
     public let chargeHeaderValue: String
     public let currentTemperatureCelsius: Double
     public let averagePowerWatts: Double
+    public let currentInputWatts: Double
+    public let peakInputWatts: Double
+    public let totalInputWh: Double
     public let timeRemainingText: String
     public let currentMaximumCapacityPercent: Int
     public let batteryChargeLimitLinePercent: Double
@@ -360,6 +364,11 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
             return 0.0
         }()
 
+        let liveInputWatts: Double = {
+            if let inp = power.adapterInputWatts, inp.isFinite, inp >= 0 { return inp }
+            return 0.0
+        }()
+
         let liveMaxCap: Double = {
             if let pct = health.healthPercent, pct.isFinite, pct > 0 { return pct }
             if let pct = health.maximumCapacityPercent, pct.isFinite, pct > 0 { return pct }
@@ -383,6 +392,7 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
                     batteryPercentage: max(0, min(100, sample.batteryPercentage)),
                     temperatureCelsius: sample.batteryTemperatureCelsius,
                     powerWatts: max(0, watts),
+                    inputWatts: max(0, sample.inputWatts),
                     maximumCapacityPercent: sample.maximumCapacityPercent
                 )
             )
@@ -397,6 +407,7 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
                     batteryPercentage: livePct,
                     temperatureCelsius: liveTemp,
                     powerWatts: max(0, liveWatts),
+                    inputWatts: max(0, liveInputWatts),
                     maximumCapacityPercent: liveMaxCap
                 )
             )
@@ -413,6 +424,7 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
                     batteryPercentage: pt.batteryPercentage,
                     temperatureCelsius: pt.temperatureCelsius,
                     powerWatts: pt.powerWatts,
+                    inputWatts: pt.inputWatts,
                     maximumCapacityPercent: pt.maximumCapacityPercent
                 )
             }
@@ -436,6 +448,7 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
                 let avgPct = group.reduce(0.0) { $0 + $1.batteryPercentage } / count
                 let avgTemp = group.reduce(0.0) { $0 + $1.temperatureCelsius } / count
                 let avgPower = group.reduce(0.0) { $0 + $1.powerWatts } / count
+                let avgInput = group.reduce(0.0) { $0 + $1.inputWatts } / count
                 let avgCap = group.reduce(0.0) { $0 + $1.maximumCapacityPercent } / count
                 reduced.append(
                     Point(
@@ -444,6 +457,7 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
                         batteryPercentage: avgPct,
                         temperatureCelsius: avgTemp,
                         powerWatts: avgPower,
+                        inputWatts: avgInput,
                         maximumCapacityPercent: avgCap
                     )
                 )
@@ -456,6 +470,7 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
                     batteryPercentage: pt.batteryPercentage,
                     temperatureCelsius: pt.temperatureCelsius,
                     powerWatts: pt.powerWatts,
+                    inputWatts: pt.inputWatts,
                     maximumCapacityPercent: pt.maximumCapacityPercent
                 )
             }
@@ -464,6 +479,20 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
         let avgW: Double = {
             guard !rawPoints.isEmpty else { return liveWatts }
             return rawPoints.reduce(0.0) { $0 + $1.powerWatts } / Double(rawPoints.count)
+        }()
+        let peakInW: Double = rawPoints.map(\.inputWatts).max() ?? liveInputWatts
+        let totalInWh: Double = {
+            guard rawPoints.count >= 2 else { return 0.0 }
+            var wh = 0.0
+            for idx in 1..<rawPoints.count {
+                let prev = rawPoints[idx - 1]
+                let curr = rawPoints[idx]
+                let dt = curr.timestamp.timeIntervalSince(prev.timestamp)
+                if dt > 0, dt <= 600.0 {
+                    wh += 0.5 * (prev.inputWatts + curr.inputWatts) * (dt / 3600.0)
+                }
+            }
+            return wh
         }()
         let estimateWatts = max(2.5, avgW > 0.5 ? avgW : liveWatts)
 
@@ -514,6 +543,9 @@ public struct BatteryQuadTelemetrySnapshot: Sendable, Equatable {
             chargeHeaderValue: chargeVal,
             currentTemperatureCelsius: liveTemp,
             averagePowerWatts: avgW,
+            currentInputWatts: liveInputWatts,
+            peakInputWatts: peakInW,
+            totalInputWh: totalInWh,
             timeRemainingText: timeRemainingText,
             currentMaximumCapacityPercent: Int(round(liveMaxCap)),
             batteryChargeLimitLinePercent: clampedLimit

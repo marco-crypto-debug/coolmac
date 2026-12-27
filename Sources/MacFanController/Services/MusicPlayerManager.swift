@@ -1,7 +1,159 @@
 import AppKit
+import AudioToolbox
 import CoreAudio
+import CoreImage
 import Foundation
 import Observation
+
+public enum SystemAudioVolumeControl {
+    public static func defaultOutputDeviceID() -> AudioDeviceID {
+        var deviceID = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &addr,
+            0,
+            nil,
+            &size,
+            &deviceID
+        )
+        return status == noErr ? deviceID : AudioDeviceID(kAudioObjectUnknown)
+    }
+
+    public static func readVolume(deviceID: AudioDeviceID? = nil) -> (volume: Double, isMuted: Bool) {
+        let dev = deviceID ?? defaultOutputDeviceID()
+        guard dev != kAudioObjectUnknown else { return (0.5, false) }
+
+        var volumeScalar: Float32 = 0.5
+        var volSize = UInt32(MemoryLayout<Float32>.size)
+        var vmAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        if AudioObjectHasProperty(dev, &vmAddr),
+           AudioObjectGetPropertyData(dev, &vmAddr, 0, nil, &volSize, &volumeScalar) == noErr {
+            // Read virtual main volume
+        } else {
+            for channel: UInt32 in [0, 1, 2] {
+                var chAddr = AudioObjectPropertyAddress(
+                    mSelector: kAudioDevicePropertyVolumeScalar,
+                    mScope: kAudioDevicePropertyScopeOutput,
+                    mElement: channel
+                )
+                if AudioObjectHasProperty(dev, &chAddr),
+                   AudioObjectGetPropertyData(dev, &chAddr, 0, nil, &volSize, &volumeScalar) == noErr {
+                    break
+                }
+            }
+        }
+
+        var mutedVal: UInt32 = 0
+        var muteSize = UInt32(MemoryLayout<UInt32>.size)
+        var muteAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        if AudioObjectHasProperty(dev, &muteAddr) {
+            _ = AudioObjectGetPropertyData(dev, &muteAddr, 0, nil, &muteSize, &mutedVal)
+        } else {
+            var ch1Mute = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyMute,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: 1
+            )
+            if AudioObjectHasProperty(dev, &ch1Mute) {
+                _ = AudioObjectGetPropertyData(dev, &ch1Mute, 0, nil, &muteSize, &mutedVal)
+            }
+        }
+
+        let clamped = min(max(Double(volumeScalar), 0.0), 1.0)
+        return (clamped, mutedVal != 0)
+    }
+
+    @discardableResult
+    public static func setVolume(_ volume: Double, unmuteIfPositive: Bool = true) -> (volume: Double, isMuted: Bool) {
+        let dev = defaultOutputDeviceID()
+        let clamped = min(max(volume.isFinite ? volume : 0.5, 0.0), 1.0)
+        guard dev != kAudioObjectUnknown else { return (clamped, clamped <= 0.001) }
+
+        var scalar = Float32(clamped)
+        let volSize = UInt32(MemoryLayout<Float32>.size)
+        var vmAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var settable: DarwinBoolean = false
+        if AudioObjectHasProperty(dev, &vmAddr),
+           AudioObjectIsPropertySettable(dev, &vmAddr, &settable) == noErr,
+           settable.boolValue {
+            _ = AudioObjectSetPropertyData(dev, &vmAddr, 0, nil, volSize, &scalar)
+        } else {
+            for channel: UInt32 in [0, 1, 2] {
+                var chAddr = AudioObjectPropertyAddress(
+                    mSelector: kAudioDevicePropertyVolumeScalar,
+                    mScope: kAudioDevicePropertyScopeOutput,
+                    mElement: channel
+                )
+                var chSettable: DarwinBoolean = false
+                if AudioObjectHasProperty(dev, &chAddr),
+                   AudioObjectIsPropertySettable(dev, &chAddr, &chSettable) == noErr,
+                   chSettable.boolValue {
+                    _ = AudioObjectSetPropertyData(dev, &chAddr, 0, nil, volSize, &scalar)
+                }
+            }
+        }
+
+        if unmuteIfPositive && clamped > 0.001 {
+            setMute(false, on: dev)
+        }
+        return readVolume(deviceID: dev)
+    }
+
+    @discardableResult
+    public static func toggleMute() -> (volume: Double, isMuted: Bool) {
+        let dev = defaultOutputDeviceID()
+        guard dev != kAudioObjectUnknown else { return (0.5, false) }
+        let current = readVolume(deviceID: dev)
+        setMute(!current.isMuted, on: dev)
+        return readVolume(deviceID: dev)
+    }
+
+    private static func setMute(_ muted: Bool, on dev: AudioDeviceID) {
+        var val: UInt32 = muted ? 1 : 0
+        let size = UInt32(MemoryLayout<UInt32>.size)
+        for element: UInt32 in [kAudioObjectPropertyElementMain, 1, 2] {
+            var muteAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyMute,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: element
+            )
+            var settable: DarwinBoolean = false
+            if AudioObjectHasProperty(dev, &muteAddr),
+               AudioObjectIsPropertySettable(dev, &muteAddr, &settable) == noErr,
+               settable.boolValue {
+                _ = AudioObjectSetPropertyData(dev, &muteAddr, 0, nil, size, &val)
+                if element == kAudioObjectPropertyElementMain { break }
+            }
+        }
+    }
+}
+
+@Observable
+public final class MusicPlaybackVisualState: @unchecked Sendable {
+    public var waveformBands: [Double] = Array(repeating: 0.08, count: 16)
+    public var soundGlowStrength: Double = 0.0
+    public var liveElapsed: TimeInterval = 0
+
+    public init() {}
+}
 
 public protocol MusicLyricsFetching: Sendable {
     func fetchLyrics(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsState
@@ -315,16 +467,31 @@ public final class MusicPlayerManager: @unchecked Sendable {
     }
 
     public private(set) var track: TrackSnapshot = .empty
-    public private(set) var artworkImage: NSImage?
+    public private(set) var artworkImage: NSImage? {
+        didSet {
+            if oldValue !== artworkImage {
+                rebuildBlurredAmbientArtwork(from: artworkImage)
+            }
+        }
+    }
+    public private(set) var blurredAmbientArtwork: NSImage?
     public private(set) var accentColorRGB: (Double, Double, Double) = (0.58, 0.46, 0.98)
-    public private(set) var lyricsState: LyricsState = .idle
+    public private(set) var lyricsState: LyricsState = .idle {
+        didSet {
+            refreshActiveLyricIndex()
+        }
+    }
+    public private(set) var activeLyricIndex: Int? = nil
     public private(set) var queue: [MusicQueueItem] = []
     public private(set) var recentlyPlayed: [MusicQueueItem] = []
     public private(set) var isQueueLoading: Bool = false
     public private(set) var availableSources: [MusicSourceStatus] = []
-    public private(set) var waveformBands: [Double] = Array(repeating: 0.08, count: 16)
-    public private(set) var soundGlowStrength: Double = 0.0
-    public private(set) var liveElapsed: TimeInterval = 0
+    public let visuals = MusicPlaybackVisualState()
+    public var waveformBands: [Double] { visuals.waveformBands }
+    public var soundGlowStrength: Double { visuals.soundGlowStrength }
+    public var liveElapsed: TimeInterval { visuals.liveElapsed }
+    public private(set) var systemVolume: Double = 0.5
+    public private(set) var isSystemMuted: Bool = false
     public private(set) var lyricsOffsetsByTrackID: [String: TimeInterval] = [:]
 
     public var searchQuery: String = ""
@@ -352,7 +519,14 @@ public final class MusicPlayerManager: @unchecked Sendable {
             }
         }
     }
-    public var isSourcesDrawerOpen: Bool = false
+    public var isSourcesDrawerOpen: Bool = false {
+        didSet {
+            if isSourcesDrawerOpen && !oldValue {
+                backend.requestFullSourceScan()
+                pollNow()
+            }
+        }
+    }
     public var isSearchDrawerOpen: Bool = false
     public private(set) var audioOutputDevices: [AudioOutputDeviceInfo] = []
     public var isScreenLocked: Bool = false {
@@ -361,6 +535,8 @@ public final class MusicPlayerManager: @unchecked Sendable {
             if !isScreenLocked {
                 lockScreenDisplayMode = .collapsed
                 isLockScreenExpanded = false
+            } else if allowAutomaticTimers {
+                refreshSystemVolume()
             }
             if isScreenLocked && settings.isSurfaceEnabled(.lockScreen) && settings.lockScreenShowLyrics {
                 refreshLyrics()
@@ -377,6 +553,8 @@ public final class MusicPlayerManager: @unchecked Sendable {
             if !isLockScreenPreviewActive {
                 lockScreenDisplayMode = .collapsed
                 isLockScreenExpanded = false
+            } else if allowAutomaticTimers {
+                refreshSystemVolume()
             }
             if isLockScreenPreviewActive && settings.lockScreenShowLyrics {
                 refreshLyrics()
@@ -407,15 +585,34 @@ public final class MusicPlayerManager: @unchecked Sendable {
             if !isLockScreenExpanded && lockScreenDisplayMode != .collapsed {
                 lockScreenDisplayMode = .collapsed
             }
-            DispatchQueue.main.async { [weak self] in
-                self?.onLockScreenExpansionChanged?()
+            if isLockScreenExpanded && Thread.isMainThread {
+                onLockScreenExpansionChanged?()
+            } else {
+                DispatchQueue.main.async { [weak self] in
+                    self?.onLockScreenExpansionChanged?()
+                }
             }
         }
     }
 
     public var onSurfacesChanged: (() -> Void)?
+    public var onLockScreenWillExpand: (() -> Void)?
     public var onLockScreenExpansionChanged: (() -> Void)?
     public var onTrackChangedNotification: ((TrackSnapshot) -> Void)?
+
+    public func transitionLockScreenDisplayMode(to targetMode: LockScreenDisplayMode) {
+        guard lockScreenDisplayMode != targetMode else { return }
+        let isExpandingFromCollapsed = (lockScreenDisplayMode == .collapsed && targetMode != .collapsed)
+        if isExpandingFromCollapsed, let onLockScreenWillExpand {
+            onLockScreenWillExpand()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, (self.isScreenLocked || self.isLockScreenPreviewActive) else { return }
+                self.lockScreenDisplayMode = targetMode
+            }
+            return
+        }
+        lockScreenDisplayMode = targetMode
+    }
 
     private let backend: MusicPlayerBackend
     private let lyricsFetcher: MusicLyricsFetching
@@ -447,6 +644,10 @@ public final class MusicPlayerManager: @unchecked Sendable {
     private var lastStepHapticAt: TimeInterval = 0
     private var screenObservers: [NSObjectProtocol] = []
     private var lockObservers: [NSObjectProtocol] = []
+    private var observedVolumeDeviceID: AudioDeviceID = AudioDeviceID(kAudioObjectUnknown)
+    private var defaultOutputListenerBlock: AudioObjectPropertyListenerBlock?
+    private var deviceVolumeListenerBlock: AudioObjectPropertyListenerBlock?
+    private var deviceMuteListenerBlock: AudioObjectPropertyListenerBlock?
     private let allowAutomaticTimers: Bool
 
     public init(
@@ -469,6 +670,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
         if startPolling {
             installScreenSleepObservers()
+            installSystemVolumeObservers()
             backend.startObservingChanges { [weak self] in
                 DispatchQueue.main.async { [weak self] in
                     self?.pollNow()
@@ -634,7 +836,8 @@ public final class MusicPlayerManager: @unchecked Sendable {
         optimistic.elapsed = clamped
         optimistic.capturedAt = Date()
         track = optimistic
-        liveElapsed = clamped
+        visuals.liveElapsed = clamped
+        refreshActiveLyricIndex()
         let source = resolvedActiveSource()
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.seek(clamped), activeSource: source)
@@ -650,6 +853,133 @@ public final class MusicPlayerManager: @unchecked Sendable {
         track = optimistic
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.setVolume(clamped), activeSource: source)
+        }
+    }
+
+    public func setSystemVolume(_ volume: Double) {
+        let clamped = min(max(volume.isFinite ? volume : 0.5, 0.0), 1.0)
+        systemVolume = clamped
+        if clamped > 0.001 && isSystemMuted {
+            isSystemMuted = false
+        }
+        let applied = SystemAudioVolumeControl.setVolume(clamped, unmuteIfPositive: true)
+        systemVolume = applied.volume
+        isSystemMuted = applied.isMuted
+    }
+
+    public func toggleSystemMute() {
+        let applied = SystemAudioVolumeControl.toggleMute()
+        systemVolume = applied.volume
+        isSystemMuted = applied.isMuted
+    }
+
+    public func refreshSystemVolume() {
+        let current = SystemAudioVolumeControl.readVolume()
+        systemVolume = current.volume
+        isSystemMuted = current.isMuted
+    }
+
+    private func installSystemVolumeObservers() {
+        removeSystemVolumeObservers()
+        refreshSystemVolume()
+
+        var defaultAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let defaultBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.attachDeviceVolumeListeners(for: SystemAudioVolumeControl.defaultOutputDeviceID())
+                self.refreshSystemVolume()
+            }
+        }
+        defaultOutputListenerBlock = defaultBlock
+        _ = AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &defaultAddr,
+            DispatchQueue.main,
+            defaultBlock
+        )
+        attachDeviceVolumeListeners(for: SystemAudioVolumeControl.defaultOutputDeviceID())
+    }
+
+    private func attachDeviceVolumeListeners(for deviceID: AudioDeviceID) {
+        removeDeviceVolumeListeners()
+        guard deviceID != kAudioObjectUnknown else { return }
+        observedVolumeDeviceID = deviceID
+
+        var volAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let volBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            self?.refreshSystemVolume()
+        }
+        deviceVolumeListenerBlock = volBlock
+        if AudioObjectHasProperty(deviceID, &volAddr) {
+            _ = AudioObjectAddPropertyListenerBlock(deviceID, &volAddr, DispatchQueue.main, volBlock)
+        }
+
+        var muteAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let muteBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            self?.refreshSystemVolume()
+        }
+        deviceMuteListenerBlock = muteBlock
+        if AudioObjectHasProperty(deviceID, &muteAddr) {
+            _ = AudioObjectAddPropertyListenerBlock(deviceID, &muteAddr, DispatchQueue.main, muteBlock)
+        }
+    }
+
+    private func removeDeviceVolumeListeners() {
+        let dev = observedVolumeDeviceID
+        observedVolumeDeviceID = AudioDeviceID(kAudioObjectUnknown)
+        guard dev != kAudioObjectUnknown else {
+            deviceVolumeListenerBlock = nil
+            deviceMuteListenerBlock = nil
+            return
+        }
+        if let volBlock = deviceVolumeListenerBlock {
+            var volAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            _ = AudioObjectRemovePropertyListenerBlock(dev, &volAddr, DispatchQueue.main, volBlock)
+            deviceVolumeListenerBlock = nil
+        }
+        if let muteBlock = deviceMuteListenerBlock {
+            var muteAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyMute,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            _ = AudioObjectRemovePropertyListenerBlock(dev, &muteAddr, DispatchQueue.main, muteBlock)
+            deviceMuteListenerBlock = nil
+        }
+    }
+
+    private func removeSystemVolumeObservers() {
+        removeDeviceVolumeListeners()
+        if let defaultBlock = defaultOutputListenerBlock {
+            var defaultAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            _ = AudioObjectRemovePropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject),
+                &defaultAddr,
+                DispatchQueue.main,
+                defaultBlock
+            )
+            defaultOutputListenerBlock = nil
         }
     }
 
@@ -1051,12 +1381,14 @@ public final class MusicPlayerManager: @unchecked Sendable {
             lyricsOffsetsByTrackID[track.id] = rounded
         }
         Self.saveLyricsOffsets(lyricsOffsetsByTrackID, to: userDefaults, key: "\(storageKey).lyricsOffsets")
+        refreshActiveLyricIndex()
     }
 
     public func resetLyricsOffset() {
         guard track.hasTrack else { return }
         lyricsOffsetsByTrackID.removeValue(forKey: track.id)
         Self.saveLyricsOffsets(lyricsOffsetsByTrackID, to: userDefaults, key: "\(storageKey).lyricsOffsets")
+        refreshActiveLyricIndex()
     }
 
     public func activeLyricLine(at date: Date = Date()) -> LyricLine? {
@@ -1167,11 +1499,12 @@ public final class MusicPlayerManager: @unchecked Sendable {
                 volume: result.track.volume,
                 capturedAt: Date()
             )
-            liveElapsed = smoothedElapsed
+            visuals.liveElapsed = smoothedElapsed
         } else {
             track = result.track
-            liveElapsed = incomingElapsed
+            visuals.liveElapsed = incomingElapsed
         }
+        refreshActiveLyricIndex()
 
         let removedQueueIDs = removedQueueItemIDsByContext[queueContextKey(for: result.track)] ?? []
         let filteredQueue = result.queue.filter { !removedQueueIDs.contains($0.id) }
@@ -1262,6 +1595,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
     public func shutdown() {
         backend.stopObservingChanges()
+        removeSystemVolumeObservers()
         pollTimer?.invalidate()
         pollTimer = nil
         visualTimer?.invalidate()
@@ -1295,9 +1629,11 @@ public final class MusicPlayerManager: @unchecked Sendable {
         return hasActiveDesktopSurface || isUIConsumerVisible
     }
 
+    private var visualTickCounter: Int = 0
+
     public var desiredPollInterval: TimeInterval {
         if !shouldPoll { return 0 }
-        return track.playbackState == .playing ? 1.5 : 4.0
+        return track.playbackState == .playing ? 6.0 : 8.0
     }
 
     private func reconfigureTimers() {
@@ -1321,45 +1657,108 @@ public final class MusicPlayerManager: @unchecked Sendable {
 
         let isPlaying = track.playbackState == .playing
         let wantsVisuals = shouldPoll && (settings.waveformEnabled || settings.soundGlowEnabled || settings.syncedLyricsEnabled)
-        let needsDecayTail = shouldPoll && !isPlaying && (waveformBands.contains(where: { $0 > 0.085 }) || soundGlowStrength > 0.008)
+        let needsDecayTail = shouldPoll && !isPlaying && (visuals.waveformBands.contains(where: { $0 > 0.085 }) || visuals.soundGlowStrength > 0.008)
         if (wantsVisuals && isPlaying) || needsDecayTail {
-            let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
                 self?.stepVisuals()
             }
-            timer.tolerance = 0.008
+            timer.tolerance = 0.012
             RunLoop.main.add(timer, forMode: .common)
             visualTimer = timer
         } else if !shouldPoll {
-            waveformBands = Array(repeating: 0.08, count: 16)
-            soundGlowStrength = 0.0
+            visuals.waveformBands = Array(repeating: 0.08, count: 16)
+            visuals.soundGlowStrength = 0.0
         }
     }
 
     public func stepVisuals() {
         let isPlaying = track.playbackState == .playing
+        visualTickCounter &+= 1
         if isPlaying {
-            visualPhase += 0.075
-            liveElapsed = track.estimatedElapsed()
+            visualPhase += 0.1125
+            let est = track.estimatedElapsed()
+            if visualTickCounter % 4 == 0 || abs(est - visuals.liveElapsed) >= 0.4 {
+                visuals.liveElapsed = est
+            }
+            refreshActiveLyricIndex(elapsedOverride: est)
         }
         let target = isPlaying
             ? WaveformSmoothingMath.reactiveBands(phase: visualPhase, barCount: 16, playing: true)
             : Array(repeating: 0.08, count: 16)
         let releaseCoeff = isPlaying ? 0.16 : 0.10
-        waveformBands = WaveformSmoothingMath.smooth(current: waveformBands, target: target, attack: 0.34, release: releaseCoeff)
+        let nextBands = WaveformSmoothingMath.smooth(current: visuals.waveformBands, target: target, attack: 0.34, release: releaseCoeff)
+        if settings.waveformEnabled || settings.soundGlowEnabled || !isPlaying {
+            visuals.waveformBands = nextBands
+        }
         let targetGlow = (settings.soundGlowEnabled && isPlaying)
-            ? WaveformSmoothingMath.glowStrength(from: waveformBands, intensity: settings.soundGlowIntensity)
+            ? WaveformSmoothingMath.glowStrength(from: nextBands, intensity: settings.soundGlowIntensity)
             : 0.0
         if isPlaying {
-            soundGlowStrength = targetGlow
+            if abs(targetGlow - visuals.soundGlowStrength) > 0.002 {
+                visuals.soundGlowStrength = targetGlow
+            }
         } else {
-            soundGlowStrength = soundGlowStrength * 0.86
-            if soundGlowStrength < 0.004 { soundGlowStrength = 0.0 }
-            let settled = !waveformBands.contains(where: { $0 > 0.084 }) && soundGlowStrength == 0.0
+            let decayed = visuals.soundGlowStrength * 0.86
+            visuals.soundGlowStrength = decayed < 0.004 ? 0.0 : decayed
+            let settled = !visuals.waveformBands.contains(where: { $0 > 0.084 }) && visuals.soundGlowStrength == 0.0
             if settled {
-                waveformBands = Array(repeating: 0.08, count: 16)
+                visuals.waveformBands = Array(repeating: 0.08, count: 16)
                 visualTimer?.invalidate()
                 visualTimer = nil
             }
+        }
+    }
+
+    private func refreshActiveLyricIndex(elapsedOverride: TimeInterval? = nil) {
+        guard case .synced(let lines) = lyricsState else {
+            if activeLyricIndex != nil {
+                activeLyricIndex = nil
+            }
+            return
+        }
+        let baseElapsed = elapsedOverride ?? visuals.liveElapsed
+        let lead: TimeInterval = (track.playbackState == .playing) ? Self.naturalLyricsLeadSeconds : 0.0
+        let effective = max(0, baseElapsed + currentLyricsOffset + lead)
+        let nextIdx = LRCParser.activeLineIndex(for: effective, in: lines)
+        if activeLyricIndex != nextIdx {
+            activeLyricIndex = nextIdx
+        }
+    }
+
+    private static let blurCIContext = CIContext(options: [.useSoftwareRenderer: false])
+
+    private func rebuildBlurredAmbientArtwork(from image: NSImage?) {
+        guard let image else {
+            blurredAmbientArtwork = nil
+            return
+        }
+        guard let tiff = image.tiffRepresentation, let ciInput = CIImage(data: tiff) else {
+            blurredAmbientArtwork = image
+            return
+        }
+        let targetSide: CGFloat = 140
+        let scaleX = targetSide / max(1, ciInput.extent.width)
+        let scaleY = targetSide / max(1, ciInput.extent.height)
+        let scaled = ciInput.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+        let clamped = scaled.clampedToExtent()
+        guard let blurFilter = CIFilter(name: "CIGaussianBlur") else {
+            blurredAmbientArtwork = image
+            return
+        }
+        blurFilter.setValue(clamped, forKey: kCIInputImageKey)
+        blurFilter.setValue(18.0, forKey: kCIInputRadiusKey)
+        guard let blurred = blurFilter.outputImage?.cropped(to: scaled.extent) else {
+            blurredAmbientArtwork = image
+            return
+        }
+        let satFilter = CIFilter(name: "CIColorControls")
+        satFilter?.setValue(blurred, forKey: kCIInputImageKey)
+        satFilter?.setValue(1.22, forKey: kCIInputSaturationKey)
+        let finalCI = satFilter?.outputImage ?? blurred
+        if let cgImage = Self.blurCIContext.createCGImage(finalCI, from: scaled.extent) {
+            blurredAmbientArtwork = NSImage(cgImage: cgImage, size: NSSize(width: targetSide, height: targetSide))
+        } else {
+            blurredAmbientArtwork = image
         }
     }
 

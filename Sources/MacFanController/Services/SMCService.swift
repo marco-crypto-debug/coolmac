@@ -1095,6 +1095,30 @@ public final class SMCService: @unchecked Sendable {
         return nil
     }
 
+    public func readLightweightPowerSample() -> (systemWatts: Double?, adapterInputWatts: Double?, batteryTemperatureCelsius: Double?) {
+        lock.lock()
+        defer { lock.unlock() }
+        let sysW: Double? = {
+            if let pstr = decodePowerScalarUnlocked(key: "PSTR").value, pstr > 0, pstr <= 1_000 {
+                return pstr
+            }
+            return nil
+        }()
+        let inW: Double? = {
+            if let pdtr = decodePowerScalarUnlocked(key: "PDTR").value, (0...1_000).contains(pdtr) {
+                return pdtr
+            }
+            return nil
+        }()
+        let batTemp: Double? = {
+            if let temp = decodePowerScalarUnlocked(key: "TB0T").value, (-20.0...80.0).contains(temp) {
+                return temp
+            }
+            return nil
+        }()
+        return (sysW, inW, batTemp)
+    }
+
     public func readSnapshot(includeThermalSensors: Bool = true, onlyPrimaryThermalCategories: Bool = false) -> TelemetrySnapshot {
         let fans = readFans()
         let sensors = includeThermalSensors ? readThermalSensors(onlyPrimaryCategories: onlyPrimaryThermalCategories) : []

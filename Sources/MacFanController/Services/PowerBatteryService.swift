@@ -101,7 +101,7 @@ public enum BatteryTelemetryParser {
 
     private static func capacities(in dict: [String: Any]) -> CapacityResult? {
         let design = milliampHours(dict["DesignCapacity"])
-        let maximum = ["AppleRawMaxCapacity", "FullChargeCapacity", "NominalChargeCapacity"]
+        let maximum = ["NominalChargeCapacity", "AppleRawMaxCapacity", "FullChargeCapacity"]
             .compactMap { milliampHours(dict[$0]) }
             .first
         guard design != nil || maximum != nil else { return nil }
@@ -473,7 +473,10 @@ public final class PowerBatteryService: @unchecked Sendable {
     /// Ultra-lightweight menu bar poll used when both the Popover and Dashboard windows are closed.
     /// Reads kernel-live `ExternalConnected`/`IsCharging` via single-property IORegistry lookups
     /// so unplugging AC never lags behind `IOPowerSources`, while avoiding 150-key dictionary copies.
-    public func readLightweightMenuBarState(needsSystemWatts: Bool) -> (battery: BatteryStateSnapshot, systemWatts: Double?) {
+    public func readLightweightMenuBarState(
+        needsSystemWatts: Bool,
+        needsHistoryTelemetry: Bool = false
+    ) -> (battery: BatteryStateSnapshot, systemWatts: Double?, adapterInputWatts: Double?, batteryTemperatureCelsius: Double?) {
         let iops = readIOPowerSourceDescription()
         let fastFlags = readSmartBatteryFastFlags()
         let isPresent = BatteryTelemetryParser.boolValue(iops?[kIOPSIsPresentKey]) ?? (fastFlags.externalConnected != nil)
@@ -519,8 +522,19 @@ public final class PowerBatteryService: @unchecked Sendable {
             chargeTime: chargeTime
         )
 
+        if needsHistoryTelemetry {
+            let sample = SMCService.shared.readLightweightPowerSample()
+            let inputW: Double? = {
+                if let pdtr = sample.adapterInputWatts {
+                    return isConnected || pdtr >= 1.0 ? pdtr : 0.0
+                }
+                return isConnected ? nil : 0.0
+            }()
+            return (battery, sample.systemWatts, inputW, sample.batteryTemperatureCelsius)
+        }
+
         let sysWatts = needsSystemWatts ? SMCService.shared.readSystemWattsOnly() : nil
-        return (battery, sysWatts)
+        return (battery, sysWatts, nil, nil)
     }
 
     public func readAll(

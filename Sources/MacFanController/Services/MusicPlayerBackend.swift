@@ -72,16 +72,22 @@ public protocol MusicPlayerBackend: AnyObject, Sendable {
     func playSearchResult(_ result: MusicSearchResult)
     func startObservingChanges(_ onChange: @escaping @Sendable () -> Void)
     func stopObservingChanges()
+    func requestFullSourceScan()
 }
 
 public extension MusicPlayerBackend {
     func startObservingChanges(_ onChange: @escaping @Sendable () -> Void) {}
     func stopObservingChanges() {}
+    func requestFullSourceScan() {}
 }
 
 public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Sendable {
     private let lock = NSLock()
     private var distributedObservers: [NSObjectProtocol] = []
+    private var compiledAppleScriptCache: [String: NSAppleScript] = [:]
+    private var lastFullSourceScanTimestamp: CFAbsoluteTime = 0
+    private var lastCachedSources: [MusicSourceStatus] = []
+    private var lastActiveNativeSource: MusicSourceApp? = nil
     private var cachedAppleMusicQueueTrackID: String? = nil
     private var cachedAppleMusicQueueAt: Date = .distantPast
     private var cachedAppleMusicQueue: [MusicQueueItem] = []
@@ -215,68 +221,128 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         }
     }
 
+    public func requestFullSourceScan() {
+        lock.lock()
+        lastFullSourceScanTimestamp = 0
+        lock.unlock()
+    }
+
     // MARK: - Polling
 
     public func pollNowPlaying() -> MusicPollResult {
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let now = CFAbsoluteTimeGetCurrent()
+
+        lock.lock()
+        let preferredActive = lastActiveNativeSource
+        let needsFullScan = (now - lastFullSourceScanTimestamp) >= 20.0 || lastCachedSources.isEmpty
+        let cachedSources = lastCachedSources
+        lock.unlock()
 
         var spotifyResult: MusicPollResult?
-        if running.contains("com.spotify.client") {
-            spotifyResult = pollSpotify()
-        }
-
         var appleMusicResult: MusicPollResult?
-        if running.contains("com.apple.Music") {
+        var browserResult: MusicPollResult?
+        var mediaRemoteResult: MusicPollResult?
+        var didShortCircuit = false
+
+        if !needsFullScan, preferredActive == .spotify, running.contains("com.spotify.client") {
+            spotifyResult = pollSpotify()
+            if spotifyResult?.track.playbackState == .playing {
+                didShortCircuit = true
+            }
+        } else if !needsFullScan, preferredActive == .appleMusic, running.contains("com.apple.Music") {
             appleMusicResult = pollAppleMusic()
+            if appleMusicResult?.track.playbackState == .playing {
+                didShortCircuit = true
+            }
         }
 
-        let browserResult = pollBrowserMedia(running: running)
-        let mediaRemoteResult = pollMediaRemote()
+        if !didShortCircuit {
+            if spotifyResult == nil && running.contains("com.spotify.client") {
+                spotifyResult = pollSpotify()
+            }
+            if appleMusicResult == nil && running.contains("com.apple.Music") {
+                appleMusicResult = pollAppleMusic()
+            }
+            browserResult = pollBrowserMedia(running: running)
+            mediaRemoteResult = pollMediaRemote()
+        }
 
         var sources: [MusicSourceStatus] = []
-        if let sr = spotifyResult, sr.track.hasTrack {
-            sources.append(MusicSourceStatus(
-                sourceApp: .spotify,
-                title: sr.track.title,
-                artist: sr.track.artist,
-                isPlaying: sr.track.playbackState == .playing,
-                artworkURL: sr.track.artworkURL
-            ))
-        } else if running.contains("com.spotify.client") {
-            sources.append(MusicSourceStatus(sourceApp: .spotify))
-        }
+        if didShortCircuit {
+            sources = cachedSources
+            if let sr = spotifyResult, sr.track.hasTrack {
+                let updated = MusicSourceStatus(
+                    sourceApp: .spotify,
+                    title: sr.track.title,
+                    artist: sr.track.artist,
+                    isPlaying: sr.track.playbackState == .playing,
+                    artworkURL: sr.track.artworkURL
+                )
+                if let idx = sources.firstIndex(where: { $0.sourceApp == .spotify }) {
+                    sources[idx] = updated
+                } else {
+                    sources.insert(updated, at: 0)
+                }
+            } else if let am = appleMusicResult, am.track.hasTrack {
+                let updated = MusicSourceStatus(
+                    sourceApp: .appleMusic,
+                    title: am.track.title,
+                    artist: am.track.artist,
+                    isPlaying: am.track.playbackState == .playing,
+                    artworkURL: am.track.artworkURL
+                )
+                if let idx = sources.firstIndex(where: { $0.sourceApp == .appleMusic }) {
+                    sources[idx] = updated
+                } else {
+                    sources.insert(updated, at: 0)
+                }
+            }
+        } else {
+            if let sr = spotifyResult, sr.track.hasTrack {
+                sources.append(MusicSourceStatus(
+                    sourceApp: .spotify,
+                    title: sr.track.title,
+                    artist: sr.track.artist,
+                    isPlaying: sr.track.playbackState == .playing,
+                    artworkURL: sr.track.artworkURL
+                ))
+            } else if running.contains("com.spotify.client") {
+                sources.append(MusicSourceStatus(sourceApp: .spotify))
+            }
 
-        if let am = appleMusicResult, am.track.hasTrack {
-            sources.append(MusicSourceStatus(
-                sourceApp: .appleMusic,
-                title: am.track.title,
-                artist: am.track.artist,
-                isPlaying: am.track.playbackState == .playing,
-                artworkURL: am.track.artworkURL
-            ))
-        } else if running.contains("com.apple.Music") {
-            sources.append(MusicSourceStatus(sourceApp: .appleMusic))
-        }
+            if let am = appleMusicResult, am.track.hasTrack {
+                sources.append(MusicSourceStatus(
+                    sourceApp: .appleMusic,
+                    title: am.track.title,
+                    artist: am.track.artist,
+                    isPlaying: am.track.playbackState == .playing,
+                    artworkURL: am.track.artworkURL
+                ))
+            } else if running.contains("com.apple.Music") {
+                sources.append(MusicSourceStatus(sourceApp: .appleMusic))
+            }
 
-        if let br = browserResult, br.track.hasTrack {
-            sources.append(MusicSourceStatus(
-                sourceApp: br.track.sourceApp,
-                title: br.track.title,
-                artist: br.track.artist,
-                isPlaying: br.track.playbackState == .playing,
-                artworkURL: br.track.artworkURL
-            ))
-        }
+            if let br = browserResult, br.track.hasTrack {
+                sources.append(MusicSourceStatus(
+                    sourceApp: br.track.sourceApp,
+                    title: br.track.title,
+                    artist: br.track.artist,
+                    isPlaying: br.track.playbackState == .playing,
+                    artworkURL: br.track.artworkURL
+                ))
+            }
 
-        if let mr = mediaRemoteResult, mr.track.hasTrack,
-           !sources.contains(where: { $0.sourceApp == mr.track.sourceApp && $0.hasTrack }) {
-            sources.append(MusicSourceStatus(
-                sourceApp: mr.track.sourceApp,
-                title: mr.track.title,
-                artist: mr.track.artist,
-                isPlaying: mr.track.playbackState == .playing,
-                artworkURL: mr.track.artworkURL
-            ))
+            if let mr = mediaRemoteResult, mr.track.hasTrack,
+               !sources.contains(where: { $0.sourceApp == mr.track.sourceApp && $0.hasTrack }) {
+                sources.append(MusicSourceStatus(
+                    sourceApp: mr.track.sourceApp,
+                    title: mr.track.title,
+                    artist: mr.track.artist,
+                    isPlaying: mr.track.playbackState == .playing,
+                    artworkURL: mr.track.artworkURL
+                ))
+            }
         }
 
         if sources.isEmpty {
@@ -343,6 +409,18 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
                 resolvedHistory = mrQueue.history
             }
         }
+
+        lock.lock()
+        lastCachedSources = sources
+        if !didShortCircuit {
+            lastFullSourceScanTimestamp = now
+        }
+        if resolvedTrack.playbackState == .playing, (resolvedTrack.sourceApp == .spotify || resolvedTrack.sourceApp == .appleMusic) {
+            lastActiveNativeSource = resolvedTrack.sourceApp
+        } else if resolvedTrack.playbackState != .playing {
+            lastActiveNativeSource = nil
+        }
+        lock.unlock()
 
         return MusicPollResult(
             track: resolvedTrack,
@@ -1703,11 +1781,26 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     }
 
     private func executeAppleScript(_ source: String) -> NSAppleEventDescriptor? {
-        let run: () -> NSAppleEventDescriptor? = {
-            guard let script = NSAppleScript(source: source) else { return nil }
+        let run: () -> NSAppleEventDescriptor? = { [weak self] in
+            guard let self else { return nil }
+            let script: NSAppleScript
+            if let cached = self.compiledAppleScriptCache[source] {
+                script = cached
+            } else {
+                guard let fresh = NSAppleScript(source: source) else { return nil }
+                var compileError: NSDictionary?
+                if fresh.compileAndReturnError(&compileError) {
+                    if self.compiledAppleScriptCache.count >= 48 {
+                        self.compiledAppleScriptCache.removeAll(keepingCapacity: true)
+                    }
+                    self.compiledAppleScriptCache[source] = fresh
+                }
+                script = fresh
+            }
             var errorInfo: NSDictionary?
             let result = script.executeAndReturnError(&errorInfo)
             if errorInfo != nil {
+                self.compiledAppleScriptCache.removeValue(forKey: source)
                 return nil
             }
             return result
