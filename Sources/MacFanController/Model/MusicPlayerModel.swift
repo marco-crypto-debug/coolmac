@@ -192,7 +192,6 @@ public struct MusicSourceStatus: Equatable, Sendable, Identifiable {
 
 public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case floating
-    case notch
     case dock
     case lockScreen
     case menuBar
@@ -202,7 +201,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var title: String {
         switch self {
         case .floating: return L("Floating Player", "懸浮播放器")
-        case .notch: return L("Dynamic Island", "動態島瀏海")
         case .dock: return L("Dock Player", "Dock 播放器")
         case .lockScreen: return L("Lock Screen Player", "鎖定畫面播放器")
         case .menuBar: return L("Menu Bar Player", "選單列播放器")
@@ -212,7 +210,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var subtitle: String {
         switch self {
         case .floating: return L("Full Liquid Glass desktop player with lyrics & queue", "完整液態玻璃桌面播放器，含歌詞與待播清單")
-        case .notch: return L("Notch pill with live waveform, expands on hover", "瀏海膠囊即時波形，懸停展開完整控制")
         case .dock: return L("Draggable Liquid Glass pill anchored near macOS Dock", "可自由拖移的 Dock 液態玻璃播放膠囊")
         case .lockScreen: return L("Notification-style bar, click-to-expand artwork, lyrics & queue on Lock Screen", "鎖定畫面顯示通知播放列，可點擊展開全螢幕封面、同步歌詞與待播清單")
         case .menuBar: return L("Now Playing card inside the CoolMac menu bar popover", "顯示於 CoolMac 選單列彈出視窗內的現正播放卡片")
@@ -222,7 +219,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
     public var symbolName: String {
         switch self {
         case .floating: return "macwindow"
-        case .notch: return "capsule.portrait.tophalf.filled"
         case .dock: return "dock.rectangle"
         case .lockScreen: return "lock.rectangle.on.rectangle.fill"
         case .menuBar: return "menubar.rectangle"
@@ -239,14 +235,6 @@ public enum LockScreenDisplayMode: String, Equatable, Sendable {
     public var isSplitMode: Bool {
         self == .lyrics || self == .queue
     }
-}
-
-public enum NotchDrawerTab: String, Equatable, Sendable {
-    case none
-    case queue
-    case audioOutput
-    case sources
-    case lyrics
 }
 
 public enum DockOrientation: String, Codable, Equatable, Sendable {
@@ -439,9 +427,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
     public var waveformEnabled: Bool
     public var syncedLyricsEnabled: Bool
     public var lyricsFontScale: Double
-    public var notchOnExternalDisplays: Bool
-    public var notchOpenOnHover: Bool
-    public var notchShowOutline: Bool
     public var autoHideWhenStopped: Bool
     public var liveAudioTapEnabled: Bool
     public var lockScreenShowLyrics: Bool
@@ -463,9 +448,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
         waveformEnabled: true,
         syncedLyricsEnabled: true,
         lyricsFontScale: 1.0,
-        notchOnExternalDisplays: true,
-        notchOpenOnHover: true,
-        notchShowOutline: true,
         autoHideWhenStopped: false,
         liveAudioTapEnabled: false,
         lockScreenShowLyrics: true,
@@ -488,9 +470,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
         waveformEnabled: Bool = true,
         syncedLyricsEnabled: Bool = true,
         lyricsFontScale: Double = 1.0,
-        notchOnExternalDisplays: Bool = true,
-        notchOpenOnHover: Bool = true,
-        notchShowOutline: Bool = true,
         autoHideWhenStopped: Bool = false,
         liveAudioTapEnabled: Bool = false,
         lockScreenShowLyrics: Bool = true,
@@ -511,9 +490,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
         self.waveformEnabled = waveformEnabled
         self.syncedLyricsEnabled = syncedLyricsEnabled
         self.lyricsFontScale = min(max(lyricsFontScale.isFinite ? lyricsFontScale : 1.0, 0.75), 1.50)
-        self.notchOnExternalDisplays = notchOnExternalDisplays
-        self.notchOpenOnHover = notchOpenOnHover
-        self.notchShowOutline = notchShowOutline
         self.autoHideWhenStopped = autoHideWhenStopped
         self.liveAudioTapEnabled = liveAudioTapEnabled
         self.lockScreenShowLyrics = lockScreenShowLyrics
@@ -540,7 +516,7 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case isEnabled, enabledSurfaces, visualStyle, floatingLayout, soundGlowEnabled, soundGlowIntensity
-        case waveformEnabled, syncedLyricsEnabled, lyricsFontScale, notchOnExternalDisplays, notchOpenOnHover, notchShowOutline
+        case waveformEnabled, syncedLyricsEnabled, lyricsFontScale
         case autoHideWhenStopped, liveAudioTapEnabled
         case lockScreenShowLyrics, lockScreenShowClock, lockScreenCompactClock, lockScreenShowVolumeBar, lockScreenShowOnlyWhenPlaying
         case songChangeNotificationsEnabled, hapticFeedbackEnabled, snapToScreenEdges
@@ -565,9 +541,6 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
             waveformEnabled: (try? c.decode(Bool.self, forKey: .waveformEnabled)) ?? defaults.waveformEnabled,
             syncedLyricsEnabled: (try? c.decode(Bool.self, forKey: .syncedLyricsEnabled)) ?? defaults.syncedLyricsEnabled,
             lyricsFontScale: (try? c.decode(Double.self, forKey: .lyricsFontScale)) ?? defaults.lyricsFontScale,
-            notchOnExternalDisplays: (try? c.decode(Bool.self, forKey: .notchOnExternalDisplays)) ?? defaults.notchOnExternalDisplays,
-            notchOpenOnHover: (try? c.decode(Bool.self, forKey: .notchOpenOnHover)) ?? defaults.notchOpenOnHover,
-            notchShowOutline: (try? c.decode(Bool.self, forKey: .notchShowOutline)) ?? defaults.notchShowOutline,
             autoHideWhenStopped: (try? c.decode(Bool.self, forKey: .autoHideWhenStopped)) ?? defaults.autoHideWhenStopped,
             liveAudioTapEnabled: (try? c.decode(Bool.self, forKey: .liveAudioTapEnabled)) ?? defaults.liveAudioTapEnabled,
             lockScreenShowLyrics: (try? c.decode(Bool.self, forKey: .lockScreenShowLyrics)) ?? defaults.lockScreenShowLyrics,
@@ -748,15 +721,5 @@ public enum DockGeometryMath {
             let y = visibleFrame.midY - panelSize.height / 2
             return CGRect(x: x, y: y, width: panelSize.width, height: panelSize.height)
         }
-    }
-
-    public static func notchPlayerFrame(
-        panelSize: CGSize,
-        screenFrame: CGRect,
-        topInset: CGFloat = 0
-    ) -> CGRect {
-        let x = screenFrame.midX - panelSize.width / 2
-        let y = screenFrame.maxY - panelSize.height - max(0, topInset)
-        return CGRect(x: x, y: y, width: panelSize.width, height: panelSize.height)
     }
 }

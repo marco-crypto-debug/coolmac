@@ -47,7 +47,7 @@ public struct MusicPlayerDashboardView: View {
                         .foregroundStyle(.primary)
                     statusPill
                 }
-                Text(L("Liquid Glass player for Apple Music, Spotify, YouTube & Control Center with Floating, Notch, Dock, and Synced Lyrics", "支援 Apple Music、Spotify、YouTube 與控制中心的液態玻璃播放器，提供懸浮、動態島、Dock 與同步歌詞"))
+                Text(L("Liquid Glass player for Apple Music, Spotify, YouTube & Control Center with Floating, Dock, Lock Screen, and Synced Lyrics", "支援 Apple Music、Spotify、YouTube 與控制中心的液態玻璃播放器，提供懸浮、Dock、鎖定畫面與同步歌詞"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -320,7 +320,7 @@ public struct MusicPlayerDashboardView: View {
                 icon: "waveform",
                 tint: .cyan,
                 title: L("Real-Time Waveform", "即時音訊波形"),
-                subtitle: L("Animated equalizer bars in Floating, Notch, and Dock players", "於懸浮、動態島與 Dock 播放器顯示即時律動波形"),
+                subtitle: L("Animated equalizer bars in Floating and Dock players", "於懸浮與 Dock 播放器顯示即時律動波形"),
                 isOn: $musicManager.settings.waveformEnabled
             )
 
@@ -332,36 +332,6 @@ public struct MusicPlayerDashboardView: View {
                 title: L("Synced Lyrics", "同步滾動歌詞"),
                 subtitle: L("Automatically fetch time-synced LRC lyrics for the current track", "自動取得並同步捲動目前曲目的時間軸歌詞"),
                 isOn: $musicManager.settings.syncedLyricsEnabled
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "cursorarrow.motionlines",
-                tint: .indigo,
-                title: L("Open Notch on Hover", "滑鼠懸停展開動態島"),
-                subtitle: L("Automatically expand the Dynamic Island notch player on hover (click always toggles)", "滑鼠移上瀏海時自動展開播放器（點擊始終可切換）"),
-                isOn: $musicManager.settings.notchOpenOnHover
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "display",
-                tint: .blue,
-                title: L("Notch on External Displays", "外接顯示器顯示動態島"),
-                subtitle: L("Show the Dynamic Island pill even on screens without a hardware notch", "在沒有實體瀏海的外接螢幕上也顯示動態島"),
-                isOn: $musicManager.settings.notchOnExternalDisplays
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "square.dashed",
-                tint: .indigo,
-                title: L("Notch Border Outline", "動態島外框線"),
-                subtitle: L("Show or hide the subtle luminous border around the expanded Dynamic Island", "顯示或隱藏展開動態島周圍的微光邊框"),
-                isOn: $musicManager.settings.notchShowOutline
             )
 
             TrioSettingsDivider()
@@ -472,7 +442,7 @@ public struct MusicPlayerDashboardView: View {
                 icon: "eye.slash",
                 tint: .gray,
                 title: L("Auto-Hide When Stopped", "停止播放時自動隱藏"),
-                subtitle: L("Hide Floating, Compact, Notch, and Dock players when nothing is playing", "未播放音樂時自動隱藏懸浮、精簡、動態島與 Dock 播放器"),
+                subtitle: L("Hide Floating, Compact, and Dock players when nothing is playing", "未播放音樂時自動隱藏懸浮、精簡與 Dock 播放器"),
                 isOn: $musicManager.settings.autoHideWhenStopped
             )
         }
@@ -631,7 +601,6 @@ public struct MusicPlayerDashboardView: View {
     private func surfaceTint(_ surface: MusicPlayerSurface) -> Color {
         switch surface {
         case .floating: return .pink
-        case .notch: return .indigo
         case .dock: return .cyan
         case .lockScreen: return .mint
         case .menuBar: return .blue
@@ -686,7 +655,7 @@ public struct MenuBarMusicMiniCard: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(track.hasTrack ? (track.artist.isEmpty ? track.sourceApp.displayName : track.artist) : L("Floating · Notch · Dock · Lyrics", "懸浮 · 動態島 · Dock · 同步歌詞"))
+                    Text(track.hasTrack ? (track.artist.isEmpty ? track.sourceApp.displayName : track.artist) : L("Floating · Dock · Lock Screen · Lyrics", "懸浮 · Dock · 鎖定畫面 · 同步歌詞"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -900,7 +869,7 @@ public struct PopoverMusicPlayerPage: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                    ForEach([MusicPlayerSurface.floating, .notch, .dock, .lockScreen]) { surface in
+                    ForEach([MusicPlayerSurface.floating, .dock, .lockScreen]) { surface in
                         let active = musicManager.settings.isSurfaceEnabled(surface)
                         Button(action: { musicManager.toggleSurface(surface) }) {
                             HStack(spacing: 6) {

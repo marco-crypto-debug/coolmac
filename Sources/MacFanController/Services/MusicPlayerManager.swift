@@ -302,7 +302,6 @@ public final class MusicPlayerManager: @unchecked Sendable {
                 || oldValue.visualStyle != settings.visualStyle
                 || oldValue.floatingLayout != settings.floatingLayout
                 || oldValue.autoHideWhenStopped != settings.autoHideWhenStopped
-                || oldValue.notchOnExternalDisplays != settings.notchOnExternalDisplays
                 || oldValue.lockScreenShowOnlyWhenPlaying != settings.lockScreenShowOnlyWhenPlaying
             if surfacesChanged {
                 DispatchQueue.main.async { [weak self] in
@@ -321,6 +320,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public private(set) var lyricsState: LyricsState = .idle
     public private(set) var queue: [MusicQueueItem] = []
     public private(set) var recentlyPlayed: [MusicQueueItem] = []
+    public private(set) var isQueueLoading: Bool = false
     public private(set) var availableSources: [MusicSourceStatus] = []
     public private(set) var waveformBands: [Double] = Array(repeating: 0.08, count: 16)
     public private(set) var soundGlowStrength: Double = 0.0
@@ -331,24 +331,6 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public private(set) var searchResults: [MusicSearchResult] = []
     public private(set) var isSearching: Bool = false
 
-    public var isNotchExpanded: Bool = false {
-        didSet {
-            guard oldValue != isNotchExpanded else { return }
-            if !isNotchExpanded && activeNotchTab != .none {
-                activeNotchTab = .none
-            }
-        }
-    }
-    public var activeNotchTab: NotchDrawerTab = .none {
-        didSet {
-            guard oldValue != activeNotchTab else { return }
-            if activeNotchTab == .audioOutput {
-                refreshAudioOutputDevices()
-            } else if activeNotchTab == .lyrics {
-                refreshLyrics()
-            }
-        }
-    }
     public var isLyricsDrawerOpen: Bool = false {
         didSet {
             if isLyricsDrawerOpen {
@@ -356,7 +338,13 @@ public final class MusicPlayerManager: @unchecked Sendable {
             }
         }
     }
-    public var isQueueDrawerOpen: Bool = false
+    public var isQueueDrawerOpen: Bool = false {
+        didSet {
+            if isQueueDrawerOpen && track.hasTrack && queue.isEmpty {
+                triggerFallbackQueueFetchIfNeeded(for: track)
+            }
+        }
+    }
     public var isAudioOutputDrawerOpen: Bool = false {
         didSet {
             if isAudioOutputDrawerOpen {
@@ -405,6 +393,11 @@ public final class MusicPlayerManager: @unchecked Sendable {
             let expanded = lockScreenDisplayMode != .collapsed
             if isLockScreenExpanded != expanded {
                 isLockScreenExpanded = expanded
+            }
+            if lockScreenDisplayMode == .queue && track.hasTrack && queue.isEmpty {
+                triggerFallbackQueueFetchIfNeeded(for: track)
+            } else if lockScreenDisplayMode == .lyrics && track.hasTrack {
+                refreshLyrics()
             }
         }
     }
@@ -1022,6 +1015,16 @@ public final class MusicPlayerManager: @unchecked Sendable {
         }
     }
 
+    public func moveQueueItem(id: String, by delta: Int) {
+        guard delta != 0, let idx = queue.firstIndex(where: { $0.id == id }) else { return }
+        let target = min(max(idx + delta, 0), queue.count - 1)
+        guard target != idx else { return }
+        performHaptic(.alignment)
+        let item = queue.remove(at: idx)
+        queue.insert(item, at: target)
+        queueCache[track.id] = queue
+    }
+
     public static let naturalLyricsLeadSeconds: TimeInterval = 0.18
 
     public var currentLyricsOffset: TimeInterval {
@@ -1172,10 +1175,13 @@ public final class MusicPlayerManager: @unchecked Sendable {
             queue = filteredQueue
             queueCache[result.track.id] = filteredQueue
             lastQueueFetchTrackID = result.track.id
-        } else if !result.track.hasTrack || result.track.sourceApp != .appleMusic {
+        } else if !result.track.hasTrack {
             queue = []
-            lastQueueFetchTrackID = result.track.hasTrack ? result.track.id : nil
+            lastQueueFetchTrackID = nil
         } else if allowAutomaticTimers && (trackChanged || (queue.isEmpty && lastQueueFetchTrackID != result.track.id)) {
+            if trackChanged {
+                queue = []
+            }
             triggerFallbackQueueFetchIfNeeded(for: result.track)
         }
         if !result.availableSources.isEmpty {
@@ -1206,7 +1212,6 @@ public final class MusicPlayerManager: @unchecked Sendable {
         if trackChanged {
             let wantsLyrics = settings.syncedLyricsEnabled
                 || isLyricsDrawerOpen
-                || activeNotchTab == .lyrics
             if result.track.hasTrack && wantsLyrics {
                 triggerLyricsFetchIfNeeded(for: result.track)
             } else {
@@ -1278,7 +1283,6 @@ public final class MusicPlayerManager: @unchecked Sendable {
     public var hasActiveDesktopSurface: Bool {
         guard settings.isEnabled else { return false }
         return settings.enabledSurfaces.contains(.floating)
-            || settings.enabledSurfaces.contains(.notch)
             || settings.enabledSurfaces.contains(.dock)
             || shouldShowLockScreenPlayer
     }
@@ -1508,12 +1512,18 @@ public final class MusicPlayerManager: @unchecked Sendable {
         cacheLock.unlock()
 
         queueTask?.cancel()
+        isQueueLoading = true
         queueTask = Task { [weak self] in
             let resolved = await Self.fetchITunesUpNextQueue(for: snapshot)
-            let visible = resolved.filter { !removedIDs.contains($0.id) }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                await MainActor.run { [weak self] in
+                    self?.isQueueLoading = false
+                }
+                return
+            }
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                self.isQueueLoading = false
                 let latestRemoved = self.removedQueueItemIDsByContext[context] ?? []
                 let finalItems = resolved.filter { !latestRemoved.contains($0.id) }
                 if !finalItems.isEmpty {
@@ -1528,7 +1538,6 @@ public final class MusicPlayerManager: @unchecked Sendable {
                     self.queue = finalItems
                 }
             }
-            _ = visible
         }
     }
 

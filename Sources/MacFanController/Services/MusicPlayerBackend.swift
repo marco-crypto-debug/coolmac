@@ -301,7 +301,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         var resolvedHistory = primary.history
         if resolvedTrack.hasTrack {
             let mrQueue = fetchMediaRemotePlaybackQueueCached(trackID: resolvedTrack.id, sourceApp: resolvedTrack.sourceApp)
-            if resolvedQueue.isEmpty && !mrQueue.upNext.isEmpty {
+            if !mrQueue.upNext.isEmpty {
                 resolvedQueue = mrQueue.upNext
             }
             if resolvedHistory.isEmpty && !mrQueue.history.isEmpty {
@@ -477,6 +477,18 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     }
 
     private func removeQueueItem(_ item: MusicQueueItem, activeSource: MusicSourceApp) {
+        if let pid = item.persistentID, pid.hasPrefix("mr:"), let mrSendCommand {
+            let contentItemID = String(pid.dropFirst(3))
+            if !contentItemID.isEmpty {
+                let options: NSDictionary = ["kMRMediaRemoteOptionContentItemID": contentItemID]
+                mrSendCommand(129, options)
+                lock.lock()
+                cachedMRQueueAt = .distantPast
+                cachedMRQueueTrackID = nil
+                lock.unlock()
+                return
+            }
+        }
         let source = item.sourceApp == .other ? activeSource : item.sourceApp
         guard source == .appleMusic else { return }
         let pid = Self.escapeAppleScriptString(item.persistentID ?? "")

@@ -8,6 +8,7 @@ import SwiftUI
 public final class MusicPlayerOverlayPanel: NSPanel {
     public var allowsKeyWindow: Bool
     public var allowsUnconstrainedFrame: Bool
+    public var alwaysActiveAppearance: Bool
 
     public init(
         contentRect: NSRect,
@@ -15,10 +16,12 @@ public final class MusicPlayerOverlayPanel: NSPanel {
         panelLevel: NSWindow.Level = .floating,
         allowsKeyWindow: Bool = true,
         allowsUnconstrainedFrame: Bool = false,
+        alwaysActiveAppearance: Bool = true,
         extraStyleMask: NSWindow.StyleMask = []
     ) {
         self.allowsKeyWindow = allowsKeyWindow
         self.allowsUnconstrainedFrame = allowsUnconstrainedFrame
+        self.alwaysActiveAppearance = alwaysActiveAppearance
         let baseMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
         super.init(
             contentRect: contentRect,
@@ -44,6 +47,11 @@ public final class MusicPlayerOverlayPanel: NSPanel {
 
     public override var canBecomeKey: Bool { allowsKeyWindow }
     public override var canBecomeMain: Bool { false }
+
+    // Keep NSGlassEffectView's active SDF glass layer (opacity = 1.0) engaged on non-activating floating panels
+    // even before the user clicks the window or after it resigns key.
+    @objc private var _hasActiveAppearance: Bool { alwaysActiveAppearance }
+    @objc private var _hasKeyAppearance: Bool { alwaysActiveAppearance }
 
     public override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         allowsUnconstrainedFrame ? frameRect : super.constrainFrameRect(frameRect, to: screen)
@@ -321,23 +329,10 @@ private struct WindowDragHandleView: NSViewRepresentable {
     func updateNSView(_ nsView: DragThroughNSView, context: Context) {}
 }
 
-// MARK: - First-Mouse & Notch Pass-Through NSHostingViews
+// MARK: - First-Mouse NSHostingView
 
 private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
-public final class NotchPassThroughHostingView<Content: View>: NSHostingView<Content> {
-    public var activeInteractiveRectProvider: (() -> NSRect)?
-
-    public override func hitTest(_ point: NSPoint) -> NSView? {
-        let localPoint = superview.map { convert(point, from: $0) } ?? point
-        if let provider = activeInteractiveRectProvider {
-            let activeRect = provider()
-            guard activeRect.contains(localPoint) else { return nil }
-        }
-        return super.hitTest(point)
-    }
 }
 
 // MARK: - SkyLight Lock Screen Space Bridge
@@ -427,37 +422,6 @@ private final class SkyLightLockScreenBridge {
     }
 }
 
-// MARK: - Dynamic Notch Screen Metrics
-
-@MainActor
-@Observable
-public final class NotchScreenMetrics {
-    public var hardwareNotchWidth: CGFloat
-    public var hardwareNotchHeight: CGFloat
-    public var collapsedSize: CGSize
-    public var hasPhysicalNotch: Bool
-
-    public init(
-        hardwareNotchWidth: CGFloat = 185,
-        hardwareNotchHeight: CGFloat = 32,
-        collapsedSize: CGSize = CGSize(width: 260, height: 32),
-        hasPhysicalNotch: Bool = true
-    ) {
-        self.hardwareNotchWidth = hardwareNotchWidth
-        self.hardwareNotchHeight = hardwareNotchHeight
-        self.collapsedSize = collapsedSize
-        self.hasPhysicalNotch = hasPhysicalNotch
-    }
-
-    public func update(for screen: NSScreen?) {
-        let hw = MusicPlayerWindowCoordinator.hardwareNotchSize(for: screen)
-        self.hardwareNotchWidth = hw.width
-        self.hardwareNotchHeight = hw.height
-        self.collapsedSize = MusicPlayerWindowCoordinator.notchCollapsedSize(for: screen)
-        self.hasPhysicalNotch = (screen?.safeAreaInsets.top ?? 0) > 0
-    }
-}
-
 // MARK: - Multi-Surface Overlay Window Coordinator
 
 @MainActor
@@ -473,39 +437,9 @@ public final class MusicPlayerWindowCoordinator {
     public static let floatingDrawerHeight: CGFloat = 164
     public static let lockScreenCompactSize = CGSize(width: 416, height: 248)
     public static let lockScreenDoubleButtonsSize = CGSize(width: 112, height: 52)
-    public static let notchExpandedSize = CGSize(width: 580, height: 192)
-    public static let notchExpandedDrawerSize = CGSize(width: 580, height: 328)
-    public static let notchWindowSize = CGSize(width: 620, height: 356)
     public static let dockSize = CGSize(width: 256, height: 50)
 
-    public static func hardwareNotchSize(for screen: NSScreen?) -> CGSize {
-        guard let screen else { return CGSize(width: 185, height: 32) }
-        var width: CGFloat = 185
-        if let left = screen.auxiliaryTopLeftArea?.width,
-           let right = screen.auxiliaryTopRightArea?.width {
-            let computed = screen.frame.width - left - right + 4
-            if computed > 80 && computed < screen.frame.width * 0.6 {
-                width = computed
-            }
-        }
-        let height: CGFloat
-        if screen.safeAreaInsets.top > 0 {
-            height = screen.safeAreaInsets.top
-        } else {
-            let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
-            height = max(28, min(menuBar > 0 ? menuBar : 32, 38))
-        }
-        return CGSize(width: width, height: height)
-    }
-
-    public static func notchCollapsedSize(for screen: NSScreen?) -> CGSize {
-        let hw = hardwareNotchSize(for: screen)
-        let wing = max(30, hw.height)
-        return CGSize(width: hw.width + wing * 2 + 24, height: hw.height)
-    }
-
     private let manager: MusicPlayerManager
-    private let notchMetrics = NotchScreenMetrics()
     private var panels: [MusicPlayerSurface: MusicPlayerOverlayPanel] = [:]
     private var panelContainers: [MusicPlayerSurface: RoundedGlassPanelContainerView] = [:]
     private var lockScreenPanels: [MusicPlayerOverlayPanel] = []
@@ -582,13 +516,13 @@ public final class MusicPlayerWindowCoordinator {
         syncLockScreenPanels()
 
         if shouldAutoHide {
-            for surface in [MusicPlayerSurface.floating, .notch, .dock] {
+            for surface in [MusicPlayerSurface.floating, .dock] {
                 closePanel(for: surface)
             }
             return
         }
 
-        let managedSurfaces: [MusicPlayerSurface] = [.floating, .notch, .dock]
+        let managedSurfaces: [MusicPlayerSurface] = [.floating, .dock]
         for surface in managedSurfaces {
             if settings.enabledSurfaces.contains(surface) {
                 ensurePanel(for: surface)
@@ -605,9 +539,7 @@ public final class MusicPlayerWindowCoordinator {
         for (_, task) in snapTasks { task.cancel() }
         snapTasks.removeAll()
         for (surface, panel) in panels {
-            if surface != .notch {
-                recordOrigin(panel.frame.origin, for: surface)
-            }
+            recordOrigin(panel.frame.origin, for: surface)
             if let obs = moveObservers.removeValue(forKey: surface) {
                 NotificationCenter.default.removeObserver(obs)
             }
@@ -619,9 +551,6 @@ public final class MusicPlayerWindowCoordinator {
     }
 
     public func repositionAnchoredPanels() {
-        if let notchPanel = panels[.notch] {
-            positionNotchPanel(notchPanel)
-        }
         if let dockPanel = panels[.dock], savedOrigins[.dock] == nil {
             positionDockPanel(dockPanel, animated: false)
         }
@@ -954,11 +883,6 @@ public final class MusicPlayerWindowCoordinator {
     // MARK: - Panel Lifecycle
 
     private func ensurePanel(for surface: MusicPlayerSurface) {
-        if surface == .notch, targetScreen(for: .notch) == nil {
-            closePanel(for: .notch)
-            return
-        }
-
         if let existing = panels[surface] {
             updatePanelGeometry(existing, for: surface)
             if !existing.isVisible {
@@ -967,56 +891,31 @@ public final class MusicPlayerWindowCoordinator {
             return
         }
 
-        if surface == .notch {
-            notchMetrics.update(for: targetScreen(for: .notch))
-        }
-
         let initialRect = initialFrame(for: surface)
-        let movable = (surface != .notch)
-        let level: NSWindow.Level = (surface == .notch) ? NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3) : .floating
         let panel = MusicPlayerOverlayPanel(
             contentRect: initialRect,
-            movableByBackground: movable,
-            panelLevel: level,
-            allowsKeyWindow: surface != .notch,
-            allowsUnconstrainedFrame: surface == .notch,
-            extraStyleMask: surface == .notch ? [.utilityWindow, .hudWindow] : []
+            movableByBackground: true,
+            panelLevel: .floating,
+            allowsKeyWindow: true,
+            allowsUnconstrainedFrame: false
         )
-        if surface == .notch {
-            panel.hasShadow = false
-            panel.appearance = NSAppearance(named: .darkAqua)
-        }
         panel.contentView = makeHostingView(for: surface)
         panels[surface] = panel
-        if movable {
-            installMoveObserver(for: panel, surface: surface)
-        }
+        installMoveObserver(for: panel, surface: surface)
         updatePanelGeometry(panel, for: surface)
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || surface == .floating || surface == .dock {
-            panel.alphaValue = 1.0
-            panel.orderFrontRegardless()
-            panel.contentView?.layoutSubtreeIfNeeded()
-            panel.displayIfNeeded()
-            if surface == .floating || surface == .dock {
-                syncContainerAppearance(for: surface)
-            }
-        } else {
-            panel.alphaValue = 0.0
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.22
-                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-                panel.animator().alphaValue = 1.0
-            }
+        panel.alphaValue = 1.0
+        panel.orderFrontRegardless()
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
+        if surface == .floating || surface == .dock {
+            syncContainerAppearance(for: surface)
         }
     }
 
     private func closePanel(for surface: MusicPlayerSurface) {
         panelContainers.removeValue(forKey: surface)
         guard let panel = panels.removeValue(forKey: surface) else { return }
-        if surface != .notch {
-            recordOrigin(panel.frame.origin, for: surface)
-        }
+        recordOrigin(panel.frame.origin, for: surface)
         if let obs = moveObservers.removeValue(forKey: surface) {
             NotificationCenter.default.removeObserver(obs)
         }
@@ -1140,7 +1039,7 @@ public final class MusicPlayerWindowCoordinator {
             return isTall ? 34 : 26
         case .dock:
             return 16
-        case .notch, .lockScreen, .menuBar:
+        case .lockScreen, .menuBar:
             return 0
         }
     }
@@ -1174,13 +1073,6 @@ public final class MusicPlayerWindowCoordinator {
                     self?.updateFloatingPanelHeight()
                 }
             )
-        case .notch:
-            rootView = AnyView(
-                NotchMusicPlayerView(
-                    manager: manager,
-                    metrics: notchMetrics
-                )
-            )
         case .dock:
             rootView = AnyView(
                 DockMusicPlayerView(manager: manager, hostedInNativeGlassPanel: true)
@@ -1189,32 +1081,6 @@ public final class MusicPlayerWindowCoordinator {
             rootView = AnyView(LockScreenMusicPlayerView(manager: manager, isPreview: false))
         case .menuBar:
             rootView = AnyView(EmptyView())
-        }
-
-        if surface == .notch {
-            let notchHosting = NotchPassThroughHostingView(rootView: rootView)
-            notchHosting.sizingOptions = []
-            notchHosting.safeAreaRegions = []
-            notchHosting.wantsLayer = true
-            notchHosting.layer?.backgroundColor = NSColor.clear.cgColor
-            notchHosting.activeInteractiveRectProvider = { [weak self, weak notchHosting] in
-                guard let self, let hosting = notchHosting else { return .zero }
-                let liveSize: CGSize
-                if self.manager.isNotchExpanded {
-                    liveSize = self.manager.activeNotchTab != .none
-                        ? Self.notchExpandedDrawerSize
-                        : Self.notchExpandedSize
-                } else {
-                    liveSize = self.notchMetrics.collapsedSize
-                }
-                let collapsedHoverChin: CGFloat = self.manager.isNotchExpanded ? 0 : 8
-                let width = min(hosting.bounds.width, liveSize.width)
-                let height = min(hosting.bounds.height, liveSize.height + collapsedHoverChin)
-                let originX = (hosting.bounds.width - width) * 0.5
-                let originY: CGFloat = hosting.isFlipped ? 0 : (hosting.bounds.height - height)
-                return NSRect(x: originX, y: originY, width: width, height: height)
-            }
-            return notchHosting
         }
 
         let hosting = NSHostingView(rootView: rootView)
@@ -1234,7 +1100,7 @@ public final class MusicPlayerWindowCoordinator {
             )
             panelContainers[surface] = container
             return container
-        case .notch, .lockScreen, .menuBar:
+        case .lockScreen, .menuBar:
             return hosting
         }
     }
@@ -1252,8 +1118,6 @@ public final class MusicPlayerWindowCoordinator {
                 y: visible.maxY - height - 28
             )
             return NSRect(origin: origin, size: CGSize(width: Self.floatingWidth, height: height))
-        case .notch:
-            return DockGeometryMath.notchPlayerFrame(panelSize: Self.notchWindowSize, screenFrame: full, topInset: 0)
         case .dock:
             if let saved = savedOrigins[.dock] {
                 return NSRect(origin: saved, size: Self.dockSize)
@@ -1275,8 +1139,6 @@ public final class MusicPlayerWindowCoordinator {
         switch surface {
         case .floating:
             updateFloatingPanelHeight()
-        case .notch:
-            positionNotchPanel(panel)
         case .dock:
             if savedOrigins[.dock] == nil {
                 positionDockPanel(panel, animated: false)
@@ -1361,23 +1223,6 @@ public final class MusicPlayerWindowCoordinator {
         })
     }
 
-    private func positionNotchPanel(_ panel: MusicPlayerOverlayPanel) {
-        guard let screen = targetScreen(for: .notch) else {
-            panel.orderOut(nil)
-            return
-        }
-        notchMetrics.update(for: screen)
-        let frame = DockGeometryMath.notchPlayerFrame(panelSize: Self.notchWindowSize, screenFrame: screen.frame, topInset: 0)
-        if abs(panel.frame.origin.x - frame.origin.x) > 0.5
-            || abs(panel.frame.origin.y - frame.origin.y) > 0.5
-            || abs(panel.frame.width - frame.width) > 0.5
-            || abs(panel.frame.height - frame.height) > 0.5 {
-            isProgrammaticMove = true
-            panel.setFrame(frame, display: true, animate: false)
-            isProgrammaticMove = false
-        }
-    }
-
     private func positionDockPanel(_ panel: MusicPlayerOverlayPanel, animated: Bool) {
         guard let screen = targetScreen(for: .dock) else { return }
         let frame = DockGeometryMath.dockPlayerFrame(
@@ -1392,19 +1237,7 @@ public final class MusicPlayerWindowCoordinator {
     }
 
     private func targetScreen(for surface: MusicPlayerSurface) -> NSScreen? {
-        if surface == .notch {
-            if !manager.settings.notchOnExternalDisplays {
-                if let notched = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) {
-                    return notched
-                }
-                return nil
-            }
-            if let notched = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) {
-                return notched
-            }
-            return NSScreen.screens.first ?? NSScreen.main
-        }
-        return NSScreen.main ?? NSScreen.screens.first
+        NSScreen.main ?? NSScreen.screens.first
     }
 }
 
@@ -2904,29 +2737,25 @@ public struct FloatingMusicPlayerView: View {
 
                 let activeItems = showQueueHistory ? manager.recentlyPlayed : manager.queue
                 if activeItems.isEmpty {
-                    let isUnsupportedLiveQueue = !showQueueHistory && manager.track.hasTrack && manager.track.sourceApp != .appleMusic
                     VStack(spacing: 6) {
-                        Image(systemName: showQueueHistory ? "clock.arrow.circlepath" : (isUnsupportedLiveQueue ? "rectangle.stack" : "list.bullet"))
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.45))
-                        Text(
-                            showQueueHistory
-                                ? L("No listening history yet", "尚無播放記錄")
-                                : (isUnsupportedLiveQueue
-                                    ? L("Does Not Support Queue", "此播放器不支援讀取待播清單")
-                                    : L("Queue is empty", "待播清單為空"))
-                        )
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.68))
-                        if isUnsupportedLiveQueue {
-                            Text(L(
-                                "\(manager.track.sourceApp.displayName) does not share its live Up Next queue with macOS.",
-                                "\(manager.track.sourceApp.displayName) 未向 macOS 公開即時待播清單。"
-                            ))
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.48))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 12)
+                        if !showQueueHistory && manager.isQueueLoading {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white.opacity(0.8))
+                            Text(L("Loading Playing Next…", "正在載入接下來播放…"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.68))
+                        } else {
+                            Image(systemName: showQueueHistory ? "clock.arrow.circlepath" : "list.bullet")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.45))
+                            Text(
+                                showQueueHistory
+                                    ? L("No listening history yet", "尚無播放記錄")
+                                    : L("Queue is empty", "待播清單為空")
+                            )
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.68))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2980,6 +2809,23 @@ public struct FloatingMusicPlayerView: View {
                                                 .foregroundStyle(Color.white.opacity(0.55))
                                         }
                                         .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.88, hoverScale: 1.08))
+                                    }
+                                }
+                                .contextMenu {
+                                    if !showQueueHistory {
+                                        Button(L("Play Now", "立即播放")) {
+                                            manager.playQueueOrHistoryItem(item)
+                                        }
+                                        Button(L("Move Up", "上移")) {
+                                            manager.moveQueueItem(id: item.id, by: -1)
+                                        }
+                                        Button(L("Move Down", "下移")) {
+                                            manager.moveQueueItem(id: item.id, by: 1)
+                                        }
+                                        Divider()
+                                        Button(L("Remove from Queue", "從待播清單移除"), role: .destructive) {
+                                            manager.removeFromQueue(id: item.id)
+                                        }
                                     }
                                 }
                             }
@@ -3863,61 +3709,173 @@ private struct FloatingQueueDrawer: View {
     let accentColor: Color
     let primaryText: Color
     let secondaryText: Color
+    @State private var showHistory = false
+    @Namespace private var compactQueueTabNS
 
     var body: some View {
-        if manager.queue.isEmpty {
-            VStack(spacing: 4) {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 16))
-                    .foregroundStyle(secondaryText)
-                Text(L("Queue is empty", "待播清單為空"))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(secondaryText)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 6) {
-                    ForEach(manager.queue) { item in
-                        HStack(spacing: 8) {
-                            Image(systemName: item.sourceApp.symbolName)
-                                .font(.system(size: 11))
-                                .foregroundStyle(accentColor)
-                                .frame(width: 18)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.title)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(primaryText)
-                                    .lineLimit(1)
-                                Text(item.artist)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(secondaryText)
-                                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.80)) {
+                        showHistory = false
+                    }
+                } label: {
+                    Text(L("Playing Next", "接下來播放"))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(!showHistory ? primaryText : secondaryText)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3.5)
+                        .background {
+                            if !showHistory {
+                                Capsule(style: .continuous)
+                                    .fill(primaryText.opacity(0.14))
+                                    .matchedGeometryEffect(id: "compactQueuePill", in: compactQueueTabNS)
                             }
-                            Spacer()
-                            if item.duration > 0 {
-                                Text(MusicTimeFormatter.format(item.duration))
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundStyle(secondaryText)
-                            }
-                            Button {
-                                manager.removeFromQueue(id: item.id)
-                            } label: {
-                                Image(systemName: "minus.circle")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(secondaryText)
-                            }
-                            .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(primaryText.opacity(0.06))
-                        )
+                }
+                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.94, hoverScale: 1.02))
+
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.80)) {
+                        showHistory = true
+                    }
+                } label: {
+                    Text(L("History", "播放記錄"))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(showHistory ? primaryText : secondaryText)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3.5)
+                        .background {
+                            if showHistory {
+                                Capsule(style: .continuous)
+                                    .fill(primaryText.opacity(0.14))
+                                    .matchedGeometryEffect(id: "compactQueuePill", in: compactQueueTabNS)
+                            }
+                        }
+                }
+                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.94, hoverScale: 1.02))
+                Spacer()
+            }
+            .padding(2)
+            .background(Capsule(style: .continuous).fill(primaryText.opacity(0.06)))
+
+            let activeItems = showHistory ? manager.recentlyPlayed : manager.queue
+            if activeItems.isEmpty {
+                VStack(spacing: 4) {
+                    if !showHistory && manager.isQueueLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(L("Loading Playing Next…", "正在載入接下來播放…"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(secondaryText)
+                    } else {
+                        Image(systemName: showHistory ? "clock.arrow.circlepath" : "list.bullet")
+                            .font(.system(size: 15))
+                            .foregroundStyle(secondaryText)
+                        Text(showHistory ? L("No listening history yet", "尚無播放記錄") : L("Queue is empty", "待播清單為空"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(secondaryText)
                     }
                 }
-                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 5) {
+                        ForEach(activeItems) { item in
+                            HStack(spacing: 8) {
+                                Button {
+                                    manager.playQueueOrHistoryItem(item)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Group {
+                                            if let urlStr = item.artworkURL, let url = URL(string: urlStr) {
+                                                AsyncImage(url: url) { phase in
+                                                    switch phase {
+                                                    case .success(let image):
+                                                        image.resizable().aspectRatio(contentMode: .fill)
+                                                    default:
+                                                        ZStack {
+                                                            primaryText.opacity(0.08)
+                                                            Image(systemName: item.sourceApp.symbolName)
+                                                                .font(.system(size: 10.5))
+                                                                .foregroundStyle(accentColor)
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                ZStack {
+                                                    primaryText.opacity(0.08)
+                                                    Image(systemName: item.sourceApp.symbolName)
+                                                        .font(.system(size: 10.5))
+                                                        .foregroundStyle(accentColor)
+                                                }
+                                            }
+                                        }
+                                        .frame(width: 26, height: 26)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(item.title)
+                                                .font(.system(size: 11.5, weight: .semibold))
+                                                .foregroundStyle(primaryText)
+                                                .lineLimit(1)
+                                            Text(item.artist)
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(secondaryText)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        if item.duration > 0 {
+                                            Text(MusicTimeFormatter.format(item.duration))
+                                                .font(.system(size: 9.5, design: .monospaced))
+                                                .foregroundStyle(secondaryText)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.97, hoverScale: 1.015))
+
+                                if !showHistory {
+                                    Button {
+                                        withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
+                                            manager.removeFromQueue(id: item.id)
+                                        }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(secondaryText)
+                                    }
+                                    .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.88, hoverScale: 1.08))
+                                }
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(primaryText.opacity(0.06))
+                            )
+                            .contextMenu {
+                                if !showHistory {
+                                    Button(L("Play Now", "立即播放")) {
+                                        manager.playQueueOrHistoryItem(item)
+                                    }
+                                    Button(L("Move Up", "上移")) {
+                                        manager.moveQueueItem(id: item.id, by: -1)
+                                    }
+                                    Button(L("Move Down", "下移")) {
+                                        manager.moveQueueItem(id: item.id, by: 1)
+                                    }
+                                    Divider()
+                                    Button(L("Remove from Queue", "從待播清單移除"), role: .destructive) {
+                                        manager.removeFromQueue(id: item.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
             }
         }
     }
@@ -4104,921 +4062,6 @@ private struct FloatingSearchDrawer: View {
     }
 }
 
-// MARK: - 3. Dynamic Island / Notch Music Player
-
-private struct CoolMacNotchShape: Shape {
-    var topCornerRadius: CGFloat
-    var bottomCornerRadius: CGFloat
-
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(topCornerRadius, bottomCornerRadius) }
-        set {
-            topCornerRadius = newValue.first
-            bottomCornerRadius = newValue.second
-        }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let topR = min(topCornerRadius, rect.width * 0.2, rect.height * 0.45)
-        let botR = min(bottomCornerRadius, rect.width * 0.25, rect.height * 0.5)
-
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.minX + topR, y: rect.minY + topR),
-            control: CGPoint(x: rect.minX + topR, y: rect.minY)
-        )
-        path.addLine(to: CGPoint(x: rect.minX + topR, y: rect.maxY - botR))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.minX + topR + botR, y: rect.maxY),
-            control: CGPoint(x: rect.minX + topR, y: rect.maxY)
-        )
-        path.addLine(to: CGPoint(x: rect.maxX - topR - botR, y: rect.maxY))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.maxX - topR, y: rect.maxY - botR),
-            control: CGPoint(x: rect.maxX - topR, y: rect.maxY)
-        )
-        path.addLine(to: CGPoint(x: rect.maxX - topR, y: rect.minY + topR))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.maxX, y: rect.minY),
-            control: CGPoint(x: rect.maxX - topR, y: rect.minY)
-        )
-        path.closeSubpath()
-        return path
-    }
-}
-
-private final class BoringAudioSpectrumNSView: NSView {
-    private var barLayers: [CAShapeLayer] = []
-    private var barScales: [CGFloat] = []
-    private var isPlaying: Bool = false
-    private var tintCGColor: CGColor = NSColor.white.cgColor
-    private nonisolated(unsafe) var animationTimer: Timer?
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        setupBars()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    deinit {
-        animationTimer?.invalidate()
-    }
-
-    private func setupBars() {
-        let barWidth: CGFloat = 2.2
-        let barCount = 4
-        let spacing: CGFloat = 2.0
-        let totalHeight: CGFloat = 14
-        for i in 0 ..< barCount {
-            let x = CGFloat(i) * (barWidth + spacing)
-            let bar = CAShapeLayer()
-            bar.frame = CGRect(x: x, y: 0, width: barWidth, height: totalHeight)
-            bar.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            bar.position = CGPoint(x: x + barWidth * 0.5, y: totalHeight * 0.5)
-            bar.fillColor = tintCGColor
-            bar.path = NSBezierPath(roundedRect: CGRect(x: 0, y: 0, width: barWidth, height: totalHeight), xRadius: barWidth * 0.5, yRadius: barWidth * 0.5).cgPath
-            bar.transform = CATransform3DMakeScale(1, 0.35, 1)
-            barLayers.append(bar)
-            barScales.append(0.35)
-            layer?.addSublayer(bar)
-        }
-    }
-
-    func update(isPlaying: Bool, color: NSColor) {
-        let cg = color.cgColor
-        tintCGColor = cg
-        for bar in barLayers {
-            bar.fillColor = cg
-        }
-        guard self.isPlaying != isPlaying else { return }
-        self.isPlaying = isPlaying
-        if isPlaying {
-            startAnimating()
-        } else {
-            stopAnimating()
-        }
-    }
-
-    private func startAnimating() {
-        guard animationTimer == nil else { return }
-        updateBars()
-        animationTimer = Timer.scheduledTimer(withTimeInterval: 0.28, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.updateBars()
-            }
-        }
-    }
-
-    private func stopAnimating() {
-        animationTimer?.invalidate()
-        animationTimer = nil
-        for (i, bar) in barLayers.enumerated() {
-            bar.removeAllAnimations()
-            bar.transform = CATransform3DMakeScale(1, 0.35, 1)
-            barScales[i] = 0.35
-        }
-    }
-
-    private func updateBars() {
-        for (i, bar) in barLayers.enumerated() {
-            let current = barScales[i]
-            let target = CGFloat.random(in: 0.32 ... 1.0)
-            barScales[i] = target
-            let anim = CABasicAnimation(keyPath: "transform.scale.y")
-            anim.fromValue = current
-            anim.toValue = target
-            anim.duration = 0.28
-            anim.autoreverses = true
-            anim.fillMode = .forwards
-            anim.isRemovedOnCompletion = false
-            anim.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
-            bar.add(anim, forKey: "scaleY")
-        }
-    }
-}
-
-private struct BoringAudioSpectrumView: NSViewRepresentable {
-    let isPlaying: Bool
-    let tintColor: Color
-
-    func makeNSView(context: Context) -> BoringAudioSpectrumNSView {
-        let v = BoringAudioSpectrumNSView(frame: NSRect(x: 0, y: 0, width: 16, height: 14))
-        v.update(isPlaying: isPlaying, color: NSColor(tintColor))
-        return v
-    }
-
-    func updateNSView(_ nsView: BoringAudioSpectrumNSView, context: Context) {
-        nsView.update(isPlaying: isPlaying, color: NSColor(tintColor))
-    }
-}
-
-private struct BoringHoverButton: View {
-    let icon: String
-    var iconColor: Color = .white
-    var isLarge: Bool = false
-    var helpText: String = ""
-    let action: () -> Void
-
-    @State private var isHovering = false
-
-    var body: some View {
-        let size: CGFloat = isLarge ? 38 : 30
-        Button(action: action) {
-            ZStack {
-                Capsule(style: .continuous)
-                    .fill(isHovering ? Color.white.opacity(0.16) : Color.clear)
-                    .frame(width: size, height: size)
-                Image(systemName: icon)
-                    .font(.system(size: isLarge ? 22 : 14.5, weight: isLarge ? .bold : .semibold))
-                    .foregroundStyle(iconColor)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .frame(width: size, height: size)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.88, hoverScale: 1.04))
-        .onHover { hovering in
-            withAnimation(.smooth(duration: 0.24)) {
-                isHovering = hovering
-            }
-        }
-        .help(helpText)
-    }
-}
-
-public struct NotchMusicPlayerView: View {
-    @Bindable public var manager: MusicPlayerManager
-    @Bindable public var metrics: NotchScreenMetrics
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var notchArtworkNamespace
-    @State private var isHoveringNotch = false
-    @State private var hoverTask: Task<Void, Never>?
-    @State private var showQueueHistory = false
-    @State private var gestureProgress: CGFloat = 0
-
-    public init(
-        manager: MusicPlayerManager,
-        metrics: NotchScreenMetrics = NotchScreenMetrics()
-    ) {
-        self.manager = manager
-        self.metrics = metrics
-    }
-
-    private var accentColor: Color {
-        let rgb = manager.accentColorRGB
-        return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
-    }
-
-    private var openSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.42, dampingFraction: 0.80, blendDuration: 0)
-    }
-
-    private var closeSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.45, dampingFraction: 1.0, blendDuration: 0)
-    }
-
-    private var drawerSpring: Animation {
-        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.38, dampingFraction: 0.84, blendDuration: 0)
-    }
-
-    private var hasInlineDrawer: Bool {
-        manager.activeNotchTab != .none
-    }
-
-    private var gestureScale: CGFloat {
-        guard !reduceMotion, gestureProgress != 0 else { return 1.0 }
-        return min(1.06, max(0.88, 1.0 + gestureProgress * 0.01))
-    }
-
-    public var body: some View {
-        let expanded = manager.isNotchExpanded
-        let collapsedSize = metrics.collapsedSize
-        let expandedBaseSize = MusicPlayerWindowCoordinator.notchExpandedSize
-        let expandedSize = hasInlineDrawer ? MusicPlayerWindowCoordinator.notchExpandedDrawerSize : expandedBaseSize
-        let targetSize = expanded ? expandedSize : collapsedSize
-        let topR: CGFloat = expanded ? 19 : 6
-        let botR: CGFloat = expanded ? 24 : 14
-        let shape = CoolMacNotchShape(topCornerRadius: topR, bottomCornerRadius: botR)
-
-        ZStack(alignment: .top) {
-            VStack(spacing: 0) {
-                notchLayout(expanded: expanded, collapsedSize: collapsedSize, expandedSize: expandedSize)
-                    .frame(width: targetSize.width, height: targetSize.height, alignment: .top)
-                    .background(Color.black)
-                    .clipShape(shape)
-                    .overlay(alignment: .top) {
-                        Rectangle()
-                            .fill(Color.black)
-                            .frame(height: 1)
-                            .padding(.horizontal, topR)
-                            .allowsHitTesting(false)
-                    }
-                    .overlay {
-                        if expanded && manager.settings.notchShowOutline {
-                            shape.stroke(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(0.18),
-                                        accentColor.opacity(0.26 + 0.28 * manager.soundGlowStrength),
-                                        Color.white.opacity(0.06)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 0.9
-                            )
-                            .allowsHitTesting(false)
-                        }
-                    }
-                    .shadow(
-                        color: (expanded || isHoveringNotch) ? Color.black.opacity(0.68) : .clear,
-                        radius: expanded ? 8 : 4,
-                        y: expanded ? 4 : 1
-                    )
-                    .contentShape(Rectangle())
-                    .onHover { hovering in
-                        handleHover(hovering)
-                    }
-                    .onTapGesture {
-                        if !manager.isNotchExpanded {
-                            hoverTask?.cancel()
-                            manager.performHaptic(.alignment)
-                            withAnimation(openSpring) {
-                                manager.isNotchExpanded = true
-                            }
-                        }
-                    }
-                    .gesture(
-                        DragGesture(minimumDistance: 8)
-                            .onChanged { value in
-                                let dy = value.translation.height
-                                guard abs(dy) > abs(value.translation.width) else { return }
-                                if !manager.isNotchExpanded && dy > 0 {
-                                    gestureProgress = min(5.0, dy / 12.0)
-                                } else if manager.isNotchExpanded && dy < 0 {
-                                    gestureProgress = max(-5.0, dy / 12.0)
-                                }
-                            }
-                            .onEnded { value in
-                                let dy = value.translation.height
-                                withAnimation(.smooth(duration: 0.22)) {
-                                    gestureProgress = 0
-                                }
-                                guard abs(dy) > abs(value.translation.width) else { return }
-                                if !manager.isNotchExpanded && dy > 18 {
-                                    hoverTask?.cancel()
-                                    manager.performHaptic(.alignment)
-                                    withAnimation(openSpring) {
-                                        manager.isNotchExpanded = true
-                                    }
-                                } else if manager.isNotchExpanded && dy < -18 {
-                                    hoverTask?.cancel()
-                                    manager.performHaptic(.alignment)
-                                    withAnimation(closeSpring) {
-                                        manager.isNotchExpanded = false
-                                    }
-                                }
-                            }
-                    )
-                    .onChange(of: manager.activeNotchTab) { _, newTab in
-                        if newTab == .none && !isHoveringNotch && manager.isNotchExpanded {
-                            handleHover(false)
-                        }
-                    }
-                    .animation(expanded ? openSpring : closeSpring, value: expanded)
-                    .animation(drawerSpring, value: manager.activeNotchTab)
-            }
-        }
-        .frame(
-            width: MusicPlayerWindowCoordinator.notchWindowSize.width,
-            height: MusicPlayerWindowCoordinator.notchWindowSize.height,
-            alignment: .top
-        )
-        .compositingGroup()
-        .scaleEffect(x: gestureScale, y: gestureScale, anchor: .top)
-        .animation(.smooth(duration: 0.20), value: gestureProgress)
-        .preferredColorScheme(.dark)
-    }
-
-    private func handleHover(_ hovering: Bool) {
-        isHoveringNotch = hovering
-        hoverTask?.cancel()
-        hoverTask = nil
-
-        if hovering {
-            guard manager.settings.notchOpenOnHover, !manager.isNotchExpanded else { return }
-            hoverTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(160))
-                guard !Task.isCancelled, isHoveringNotch, !manager.isNotchExpanded else { return }
-                manager.performHaptic(.alignment)
-                withAnimation(openSpring) {
-                    manager.isNotchExpanded = true
-                }
-            }
-        } else {
-            guard manager.isNotchExpanded, manager.activeNotchTab == .none else { return }
-            hoverTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled, !isHoveringNotch, manager.isNotchExpanded, manager.activeNotchTab == .none else { return }
-                withAnimation(closeSpring) {
-                    manager.isNotchExpanded = false
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func notchLayout(expanded: Bool, collapsedSize: CGSize, expandedSize: CGSize) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if expanded {
-                boringHeader
-                    .frame(height: max(28, metrics.hardwareNotchHeight))
-                    .padding(.horizontal, 24)
-                    .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.08, 0.3) : 1.0)
-                    .transition(.opacity)
-            } else {
-                collapsedContent
-                    .frame(width: collapsedSize.width, height: collapsedSize.height, alignment: .center)
-                    .padding(.horizontal, 6)
-            }
-
-            if expanded {
-                expandedContent
-                    .padding(.horizontal, 26)
-                    .padding(.top, 6)
-                    .padding(.bottom, 14)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .scale(scale: 0.82, anchor: .top)
-                                .combined(with: .opacity)
-                                .animation(.smooth(duration: 0.35))
-                    )
-                    .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.08, 0.3) : 1.0)
-            }
-        }
-    }
-
-    private var boringHeader: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                notchTabButton(.queue, symbol: "list.bullet", label: L("Queue", "待播"))
-                notchTabButton(.lyrics, symbol: "quote.bubble", label: L("Lyrics", "歌詞"))
-                notchTabButton(.audioOutput, symbol: "airplayaudio", label: L("Output", "輸出"))
-                notchTabButton(.sources, symbol: "rectangle.stack", label: L("Sources", "來源"))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Rectangle()
-                .fill(metrics.hasPhysicalNotch ? Color.black : Color.clear)
-                .frame(width: metrics.hardwareNotchWidth)
-
-            HStack(spacing: 6) {
-                Button {
-                    manager.openActiveSourceApp()
-                } label: {
-                    Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.10))
-                        .frame(width: 26, height: 22)
-                        .overlay {
-                            Image(systemName: "arrow.up.forward.app")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.84))
-                        }
-                }
-                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.06))
-                .help(L("Open Source App", "開啟音樂應用程式"))
-
-                Button {
-                    hoverTask?.cancel()
-                    manager.performHaptic(.alignment)
-                    withAnimation(closeSpring) {
-                        manager.activeNotchTab = .none
-                        manager.isNotchExpanded = false
-                    }
-                } label: {
-                    Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.10))
-                        .frame(width: 26, height: 22)
-                        .overlay {
-                            Image(systemName: "chevron.up")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.80))
-                        }
-                }
-                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.06))
-                .help(L("Collapse Notch", "收合動態島"))
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-
-    private var collapsedContent: some View {
-        let artSide = max(18, min(22, metrics.collapsedSize.height - 10))
-        return HStack(spacing: 0) {
-            notchAlbumArt(size: artSide, cornerRadius: 4.5, showSourceBadge: false, showGlow: false)
-                .matchedGeometryEffect(id: "boringAlbumArt", in: notchArtworkNamespace)
-                .padding(.leading, 8)
-
-            Spacer(minLength: max(120, metrics.hardwareNotchWidth - 6))
-
-            Group {
-                if manager.settings.waveformEnabled {
-                    BoringAudioSpectrumView(
-                        isPlaying: manager.track.playbackState.isPlaying,
-                        tintColor: accentColor.opacity(0.96)
-                    )
-                    .frame(width: 16, height: 14)
-                } else {
-                    Image(systemName: manager.track.playbackState.isPlaying ? "waveform" : "music.note")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.88))
-                }
-            }
-            .padding(.trailing, 8)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var expandedContent: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 16) {
-                Button {
-                    manager.openActiveSourceApp()
-                } label: {
-                    notchAlbumArt(size: 92, cornerRadius: 13, showSourceBadge: true, showGlow: true)
-                        .matchedGeometryEffect(id: "boringAlbumArt", in: notchArtworkNamespace)
-                }
-                .buttonStyle(.plain)
-                .scaleEffect(manager.track.playbackState.isPlaying ? 1.0 : 0.88)
-                .animation(.spring(response: 0.42, dampingFraction: 0.80), value: manager.track.playbackState.isPlaying)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .top, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .contentTransition(.opacity)
-                            Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(Color.gray)
-                                .lineLimit(1)
-                                .contentTransition(.opacity)
-                            if let lyric = manager.activeLyricLine(), manager.activeNotchTab != .lyrics {
-                                Text(lyric.text)
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(accentColor.opacity(0.95))
-                                    .lineLimit(1)
-                                    .contentTransition(.opacity)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .animation(.easeInOut(duration: 0.22), value: manager.track.id)
-
-                        if manager.settings.waveformEnabled {
-                            BoringAudioSpectrumView(
-                                isPlaying: manager.track.playbackState.isPlaying,
-                                tintColor: accentColor.opacity(0.96)
-                            )
-                            .frame(width: 16, height: 14)
-                            .padding(.top, 4)
-                        }
-                    }
-
-                    MusicScrubberBar(
-                        elapsed: manager.liveElapsed,
-                        duration: manager.track.duration,
-                        accent: accentColor.opacity(0.95),
-                        trackBackground: Color.white.opacity(0.20),
-                        showTimestamps: true,
-                        timestampColor: Color.gray,
-                        showRemainingTime: true,
-                        timestampsAbove: true
-                    ) { seconds in
-                        manager.seek(to: seconds)
-                    }
-
-                    HStack(spacing: 8) {
-                        BoringHoverButton(
-                            icon: "shuffle",
-                            iconColor: manager.track.shuffleEnabled ? accentColor : .white.opacity(0.72),
-                            helpText: L("Shuffle", "隨機播放")
-                        ) {
-                            manager.toggleShuffle()
-                        }
-
-                        BoringHoverButton(
-                            icon: manager.track.isLiked ? "heart.fill" : "heart",
-                            iconColor: manager.track.isLiked ? .pink : .white.opacity(0.76),
-                            helpText: L("Like Track", "喜愛曲目")
-                        ) {
-                            manager.toggleLike()
-                        }
-
-                        Spacer(minLength: 4)
-
-                        HStack(spacing: 10) {
-                            BoringHoverButton(icon: "backward.fill", helpText: L("Previous", "上一首")) {
-                                manager.previousTrack()
-                            }
-                            BoringHoverButton(
-                                icon: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill",
-                                isLarge: true,
-                                helpText: L("Play / Pause", "播放 / 暫停")
-                            ) {
-                                manager.playPause()
-                            }
-                            BoringHoverButton(icon: "forward.fill", helpText: L("Next", "下一首")) {
-                                manager.nextTrack()
-                            }
-                        }
-
-                        Spacer(minLength: 4)
-
-                        BoringHoverButton(
-                            icon: manager.track.repeatMode.symbolName,
-                            iconColor: manager.track.repeatMode != .off ? accentColor : .white.opacity(0.72),
-                            helpText: L("Repeat", "重複播放")
-                        ) {
-                            manager.cycleRepeat()
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .frame(height: 118)
-
-            if hasInlineDrawer {
-                notchInlineDrawerContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func notchAlbumArt(size: CGFloat, cornerRadius: CGFloat, showSourceBadge: Bool, showGlow: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        ZStack(alignment: .bottomTrailing) {
-            if showGlow, let artwork = manager.artworkImage {
-                Image(nsImage: artwork)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: size, height: size)
-                    .clipShape(shape)
-                    .scaleEffect(x: 1.3, y: 1.4)
-                    .rotationEffect(.degrees(92))
-                    .blur(radius: 34)
-                    .opacity(manager.track.playbackState.isPlaying ? 0.52 : 0.0)
-                    .allowsHitTesting(false)
-            }
-
-            ZStack {
-                if let artwork = manager.artworkImage {
-                    Image(nsImage: artwork)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: size, height: size)
-                        .clipped()
-                } else {
-                    LinearGradient(
-                        colors: [accentColor.opacity(0.80), accentColor.opacity(0.30)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .overlay {
-                        Image(systemName: manager.track.sourceApp.symbolName)
-                            .font(.system(size: size * 0.36, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
-                    }
-                }
-            }
-            .frame(width: size, height: size)
-            .clipShape(shape)
-            .overlay {
-                if !manager.track.playbackState.isPlaying && showGlow {
-                    shape.fill(Color.black.opacity(0.35))
-                }
-            }
-
-            if showSourceBadge && manager.track.sourceApp != .other {
-                let badgeTint = Color(red: manager.track.sourceApp.accentRGB.0, green: manager.track.sourceApp.accentRGB.1, blue: manager.track.sourceApp.accentRGB.2)
-                Circle()
-                    .fill(badgeTint)
-                    .frame(width: 22, height: 22)
-                    .overlay {
-                        Image(systemName: manager.track.sourceApp.symbolName)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(manager.track.sourceApp == .spotify ? Color.black : Color.white)
-                    }
-                    .overlay(Circle().strokeBorder(Color.black, lineWidth: 1.5))
-                    .offset(x: 5, y: 5)
-            }
-        }
-        .frame(width: size, height: size)
-    }
-
-    private func notchTabButton(_ tab: NotchDrawerTab, symbol: String, label: String) -> some View {
-        let active = manager.activeNotchTab == tab
-        return Button {
-            hoverTask?.cancel()
-            manager.performHaptic(.alignment)
-            withAnimation(drawerSpring) {
-                manager.activeNotchTab = active ? .none : tab
-            }
-        } label: {
-            HStack(spacing: 3.5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 9.5, weight: .semibold))
-                Text(label)
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(active ? Color.black.opacity(0.88) : .white.opacity(0.76))
-            .padding(.horizontal, 7.5)
-            .frame(height: 21)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(active ? Color.white.opacity(0.92) : Color.white.opacity(0.10))
-            )
-        }
-        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.94, hoverScale: 1.03))
-    }
-
-    @ViewBuilder
-    private var notchInlineDrawerContent: some View {
-        VStack(spacing: 6) {
-            Divider().opacity(0.18)
-            switch manager.activeNotchTab {
-            case .queue:
-                notchQueueDrawer
-            case .audioOutput:
-                notchAudioOutputDrawer
-            case .sources:
-                notchSourcesDrawer
-            case .lyrics:
-                SyncedLyricsContentView(
-                    manager: manager,
-                    accentColor: accentColor,
-                    primaryText: .white,
-                    secondaryText: .white.opacity(0.68),
-                    largeTypography: false,
-                    fontScale: min(1.15, manager.settings.lyricsFontScale)
-                )
-            case .none:
-                EmptyView()
-            }
-        }
-    }
-
-    private var notchQueueDrawer: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                Button {
-                    showQueueHistory = false
-                } label: {
-                    Text(L("Playing Next", "接下來播放"))
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(!showQueueHistory ? Color.black.opacity(0.88) : Color.white.opacity(0.74))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3.5)
-                        .background(Capsule().fill(!showQueueHistory ? Color.white.opacity(0.90) : Color.clear))
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    showQueueHistory = true
-                } label: {
-                    Text(L("History", "播放記錄"))
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(showQueueHistory ? Color.black.opacity(0.88) : Color.white.opacity(0.74))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3.5)
-                        .background(Capsule().fill(showQueueHistory ? Color.white.opacity(0.90) : Color.clear))
-                }
-                .buttonStyle(.plain)
-                Spacer()
-            }
-            .padding(2)
-            .background(Capsule().fill(Color.white.opacity(0.08)))
-
-            let items = showQueueHistory ? manager.recentlyPlayed : manager.queue
-            if items.isEmpty {
-                Text(showQueueHistory ? L("No listening history yet", "尚無播放記錄") : L("Queue is empty", "待播清單為空"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 4) {
-                        ForEach(items) { item in
-                            HStack(spacing: 8) {
-                                Button {
-                                    manager.playQueueOrHistoryItem(item)
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: item.sourceApp.symbolName)
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                            .foregroundStyle(accentColor)
-                                            .frame(width: 16)
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            Text(item.title)
-                                                .font(.system(size: 11, weight: .semibold))
-                                                .foregroundStyle(.white)
-                                                .lineLimit(1)
-                                            Text(item.artist)
-                                                .font(.system(size: 9.5, weight: .medium))
-                                                .foregroundStyle(.white.opacity(0.62))
-                                                .lineLimit(1)
-                                        }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        if item.duration > 0 {
-                                            Text(MusicTimeFormatter.format(item.duration))
-                                                .font(.system(size: 9.5, design: .monospaced))
-                                                .foregroundStyle(.white.opacity(0.52))
-                                        }
-                                    }
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 4)
-                                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.97, hoverScale: 1.01))
-
-                                if !showQueueHistory {
-                                    Button {
-                                        manager.removeFromQueue(id: item.id)
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.system(size: 12.5))
-                                            .foregroundStyle(.white.opacity(0.52))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var notchAudioOutputDrawer: some View {
-        let devices = manager.audioOutputDevices
-        return Group {
-            if devices.isEmpty {
-                Text(L("No output devices detected", "未偵測到音訊輸出裝置"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.58))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 4) {
-                        ForEach(devices) { device in
-                            Button {
-                                manager.selectAudioOutputDevice(device.id)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: device.symbolName)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundStyle(device.isDefault ? Color.black.opacity(0.88) : .white.opacity(0.86))
-                                        .frame(width: 18)
-                                    Text(device.name)
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(device.isDefault ? Color.black.opacity(0.88) : .white)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    if device.isDefault {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(Color.black.opacity(0.88))
-                                    }
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Capsule(style: .continuous).fill(device.isDefault ? Color.white.opacity(0.92) : Color.white.opacity(0.08)))
-                            }
-                            .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.97, hoverScale: 1.01))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var notchSourcesDrawer: some View {
-        let sources: [MusicSourceStatus] = manager.availableSources.isEmpty
-            ? [
-                MusicSourceStatus(
-                    sourceApp: manager.track.hasTrack ? manager.track.sourceApp : .spotify,
-                    title: manager.track.title,
-                    artist: manager.track.artist,
-                    isPlaying: manager.track.playbackState.isPlaying,
-                    artworkURL: manager.track.artworkURL
-                ),
-                MusicSourceStatus(sourceApp: manager.track.sourceApp == .appleMusic ? .spotify : .appleMusic)
-            ]
-            : manager.availableSources
-        return ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(spacing: 4) {
-                ForEach(sources) { source in
-                    let isCurrent = source.sourceApp == manager.activeSourceApp && (manager.track.hasTrack || source.isPlaying)
-                    HStack(spacing: 8) {
-                        Button {
-                            manager.selectSource(source)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: source.sourceApp.symbolName)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(Color(red: source.sourceApp.accentRGB.0, green: source.sourceApp.accentRGB.1, blue: source.sourceApp.accentRGB.2))
-                                    .frame(width: 18)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(source.hasTrack ? source.title : source.sourceApp.displayName)
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                        .lineLimit(1)
-                                    Text(source.hasTrack ? source.sourceApp.displayName : L("Not Playing", "未在播放"))
-                                        .font(.system(size: 9.5, weight: .medium))
-                                        .foregroundStyle(.white.opacity(0.60))
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            manager.performHaptic()
-                            manager.toggleSourcePlayback(source)
-                        } label: {
-                            Image(systemName: source.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.90))
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Color.white.opacity(0.12)))
-                        }
-                        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90))
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(isCurrent ? 0.14 : 0.06)))
-                }
-            }
-        }
-    }
-}
-
 // MARK: - 4. Dock-Anchored Music Player Pill
 
 public struct DockMusicPlayerView: View {
@@ -5130,13 +4173,6 @@ public struct DockMusicPlayerView: View {
                             manager.performHaptic()
                             if manager.settings.isSurfaceEnabled(.floating) {
                                 manager.isLyricsDrawerOpen.toggle()
-                            } else if manager.settings.isSurfaceEnabled(.notch) {
-                                if manager.isNotchExpanded && manager.activeNotchTab == .lyrics {
-                                    manager.activeNotchTab = .none
-                                } else {
-                                    manager.isNotchExpanded = true
-                                    manager.activeNotchTab = .lyrics
-                                }
                             } else {
                                 manager.refreshLyrics(force: true)
                             }
@@ -5990,29 +5026,25 @@ public struct LockScreenMusicPlayerView: View {
 
                 let items = showQueueHistory ? manager.recentlyPlayed : manager.queue
                 if items.isEmpty {
-                    let isUnsupportedLiveQueue = !showQueueHistory && manager.track.hasTrack && manager.track.sourceApp != .appleMusic
                     VStack(spacing: 8) {
-                        Image(systemName: showQueueHistory ? "clock.arrow.circlepath" : (isUnsupportedLiveQueue ? "rectangle.stack" : "music.note.list"))
-                            .font(.system(size: 26, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.45))
-                        Text(
-                            showQueueHistory
-                                ? L("No listening history yet", "尚無播放記錄")
-                                : (isUnsupportedLiveQueue
-                                    ? L("Does Not Support Queue", "此播放器不支援讀取待播清單")
-                                    : L("Queue is empty", "待播清單為空"))
-                        )
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.72))
-                        if isUnsupportedLiveQueue {
-                            Text(L(
-                                "\(manager.track.sourceApp.displayName) does not share its live Up Next queue with macOS.",
-                                "\(manager.track.sourceApp.displayName) 未向 macOS 公開即時待播清單。"
-                            ))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.48))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 20)
+                        if !showQueueHistory && manager.isQueueLoading {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white.opacity(0.85))
+                            Text(L("Loading Playing Next…", "正在載入接下來播放…"))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.72))
+                        } else {
+                            Image(systemName: showQueueHistory ? "clock.arrow.circlepath" : "music.note.list")
+                                .font(.system(size: 26, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.45))
+                            Text(
+                                showQueueHistory
+                                    ? L("No listening history yet", "尚無播放記錄")
+                                    : L("Queue is empty", "待播清單為空")
+                            )
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.72))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

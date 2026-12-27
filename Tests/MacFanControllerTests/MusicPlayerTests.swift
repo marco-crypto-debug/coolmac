@@ -130,36 +130,31 @@ final class MusicPlayerTests: XCTestCase {
         let dockFrame = DockGeometryMath.dockPlayerFrame(panelSize: CGSize(width: 310, height: 62), screenFrame: screen, visibleFrame: bottomDockVisible)
         XCTAssertEqual(dockFrame.minY, 82, accuracy: 0.5)
         XCTAssertEqual(dockFrame.midX, screen.midX, accuracy: 0.5)
-
-        let notchFrame = DockGeometryMath.notchPlayerFrame(panelSize: CGSize(width: 210, height: 34), screenFrame: screen)
-        XCTAssertEqual(notchFrame.maxY, screen.maxY, accuracy: 0.5)
-        XCTAssertEqual(notchFrame.midX, screen.midX, accuracy: 0.5)
     }
 
     func testMusicPlayerSettingsCodableRoundTripAndClamping() throws {
         var settings = MusicPlayerSettings(
             isEnabled: true,
-            enabledSurfaces: [.floating, .notch, .dock, .menuBar],
+            enabledSurfaces: [.floating, .dock, .menuBar],
             visualStyle: .liquidGlass,
             soundGlowEnabled: true,
             soundGlowIntensity: 2.5,
             waveformEnabled: true,
             syncedLyricsEnabled: true,
-            notchOnExternalDisplays: false,
             autoHideWhenStopped: true
         )
         XCTAssertEqual(settings.soundGlowIntensity, 1.0, accuracy: 0.001)
         XCTAssertTrue(settings.isSurfaceEnabled(.floating))
         XCTAssertFalse(settings.isSurfaceEnabled(.lockScreen))
-        XCTAssertEqual(MusicPlayerSurface.allCases.count, 5)
+        XCTAssertEqual(MusicPlayerSurface.allCases.count, 4)
 
         settings.setSurface(.lockScreen, enabled: true)
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(MusicPlayerSettings.self, from: data)
         XCTAssertEqual(decoded, settings)
 
-        // Legacy settings containing removed compact/lyrics surfaces decode cleanly
-        let legacyWithRemoved = #"{"isEnabled":true,"enabledSurfaces":["floating","compact","lyrics","dock"]}"#
+        // Legacy settings containing removed compact/lyrics/notch surfaces decode cleanly
+        let legacyWithRemoved = #"{"isEnabled":true,"enabledSurfaces":["floating","compact","lyrics","notch","dock"]}"#
         let migrated = try JSONDecoder().decode(MusicPlayerSettings.self, from: Data(legacyWithRemoved.utf8))
         XCTAssertEqual(migrated.enabledSurfaces, [.floating, .dock])
 
@@ -256,7 +251,6 @@ final class MusicPlayerTests: XCTestCase {
                 (AnyView(PopoverMusicPlayerPage(musicManager: manager, onBack: {}, onOpenDashboard: {})), NSSize(width: 332, height: 420)),
                 (AnyView(MenuBarMusicMiniCard(musicManager: manager, onOpenDetail: {})), NSSize(width: 304, height: 56)),
                 (AnyView(FloatingMusicPlayerView(manager: manager)), NSSize(width: 340, height: 280)),
-                (AnyView(NotchMusicPlayerView(manager: manager)), NSSize(width: 348, height: 148)),
                 (AnyView(DockMusicPlayerView(manager: manager)), NSSize(width: 310, height: 62))
             ]
             for (root, size) in views {
@@ -290,16 +284,10 @@ final class MusicPlayerTests: XCTestCase {
         defer { coordinator.closeAllPanels() }
 
         XCTAssertNotNil(manager.onSurfacesChanged)
-        XCTAssertTrue(manager.settings.notchOpenOnHover)
 
         let legacyJSON = #"{"isEnabled":true,"enabledSurfaces":["menuBar","notch"]}"#
         let decoded = try? JSONDecoder().decode(MusicPlayerSettings.self, from: Data(legacyJSON.utf8))
-        XCTAssertEqual(decoded?.notchOpenOnHover, true)
-        XCTAssertEqual(decoded?.notchOnExternalDisplays, true)
-
-        let collapsed = MusicPlayerWindowCoordinator.notchCollapsedSize(for: nil)
-        XCTAssertGreaterThan(collapsed.width, 200)
-        XCTAssertGreaterThanOrEqual(collapsed.height, 28)
+        XCTAssertEqual(decoded?.enabledSurfaces, [.menuBar])
 
         backend.nextPollResult = MusicPollResult(track: TrackSnapshot(
             title: "十面埋伏",
@@ -457,14 +445,6 @@ final class MusicPlayerTests: XCTestCase {
         combinedLyricsHost.layoutSubtreeIfNeeded()
         XCTAssertEqual(combinedLyricsHost.frame.height, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
 
-        // Verify fixed-size NotchMusicPlayerView renders cleanly
-        let metrics = NotchScreenMetrics(hardwareNotchWidth: 190, hardwareNotchHeight: 34, collapsedSize: CGSize(width: 280, height: 34), hasPhysicalNotch: true)
-        manager.isNotchExpanded = true
-        let notchHost = NSHostingView(rootView: NotchMusicPlayerView(manager: manager, metrics: metrics))
-        notchHost.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.notchWindowSize)
-        notchHost.layoutSubtreeIfNeeded()
-        XCTAssertEqual(notchHost.frame.size, MusicPlayerWindowCoordinator.notchWindowSize)
-
         // Verify coordinator creates draggable panels for floating and dock
         let coordinator = MusicPlayerWindowCoordinator(manager: manager)
         manager.setSurface(.floating, enabled: true)
@@ -618,7 +598,6 @@ final class MusicPlayerTests: XCTestCase {
             startPolling: false
         )
 
-        manager.settings.notchShowOutline = false
         manager.settings.lockScreenCompactClock = true
         manager.settings.lockScreenShowVolumeBar = true
         manager.settings.songChangeNotificationsEnabled = true
@@ -667,7 +646,6 @@ final class MusicPlayerTests: XCTestCase {
             storageKey: "test.music.liqoria24.settings",
             startPolling: false
         )
-        XCTAssertFalse(reloaded.settings.notchShowOutline)
         XCTAssertTrue(reloaded.settings.lockScreenCompactClock)
         XCTAssertTrue(reloaded.settings.lockScreenShowVolumeBar)
         XCTAssertTrue(reloaded.settings.songChangeNotificationsEnabled)
@@ -918,86 +896,66 @@ final class MusicPlayerTests: XCTestCase {
     }
 
     @MainActor
-    func testDynamicIslandTabsPassThroughAndNonNotchMetrics() {
-        let suiteName = "com.coolmac.tests.music.notchdrawer.\(UUID().uuidString)"
+    func testFloatingActiveGlassAndQueueReorderHistory() {
+        let suiteName = "com.coolmac.tests.music.floatingqueue.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
+        // Verify MusicPlayerOverlayPanel reports active/key appearance before being clicked
+        let panel = MusicPlayerOverlayPanel(
+            contentRect: NSRect(x: 100, y: 100, width: 296, height: 138),
+            movableByBackground: true,
+            panelLevel: .floating,
+            allowsKeyWindow: true
+        )
+        defer { panel.close() }
+        XCTAssertTrue(panel.alwaysActiveAppearance)
+        XCTAssertEqual((panel.value(forKey: "_hasActiveAppearance") as? Bool), true)
+        XCTAssertEqual((panel.value(forKey: "_hasKeyAppearance") as? Bool), true)
+
         let manager = MusicPlayerManager(
             backend: MockMusicPlayerBackend(),
-            lyricsFetcher: MockLyricsFetcher(state: .synced([LyricLine(time: 0, text: "Notch lyric line")])),
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
             userDefaults: defaults,
-            storageKey: "test.music.notchdrawer.settings",
+            storageKey: "test.music.floatingqueue.settings",
             startPolling: false
         )
+        let q1 = MusicQueueItem(id: "q1", title: "First Next", artist: "Artist 1", duration: 180, sourceApp: .spotify)
+        let q2 = MusicQueueItem(id: "q2", title: "Second Next", artist: "Artist 2", duration: 195, sourceApp: .spotify)
+        let q3 = MusicQueueItem(id: "q3", title: "Third Next", artist: "Artist 3", duration: 210, sourceApp: .spotify)
         manager.applyPollResult(MusicPollResult(
             track: TrackSnapshot(
-                title: "Dynamic Anthem",
-                artist: "Island Artist",
-                duration: 210,
+                title: "Now Song",
+                artist: "Artist 0",
+                duration: 200,
                 elapsed: 15,
                 playbackState: .playing,
-                sourceApp: .appleMusic
+                sourceApp: .spotify
             ),
-            queue: [MusicQueueItem(title: "Up Next Track", artist: "Next Artist", duration: 180, sourceApp: .appleMusic)],
-            availableSources: [
-                MusicSourceStatus(sourceApp: .appleMusic, title: "Dynamic Anthem", artist: "Island Artist", isPlaying: true),
-                MusicSourceStatus(sourceApp: .spotify, title: "Paused Track", artist: "Other", isPlaying: false)
-            ]
+            queue: [q1, q2, q3]
         ))
+        XCTAssertEqual(manager.queue.map(\.id), ["q1", "q2", "q3"])
 
-        // Verify collapsing notch resets activeNotchTab to .none
-        manager.isNotchExpanded = true
-        manager.activeNotchTab = .queue
-        XCTAssertEqual(manager.activeNotchTab, .queue)
-        manager.isNotchExpanded = false
-        XCTAssertEqual(manager.activeNotchTab, .none)
+        manager.moveQueueItem(id: "q3", by: -1)
+        XCTAssertEqual(manager.queue.map(\.id), ["q1", "q3", "q2"])
+        manager.moveQueueItem(id: "q1", by: 1)
+        XCTAssertEqual(manager.queue.map(\.id), ["q3", "q1", "q2"])
+        manager.removeFromQueue(id: "q1")
+        XCTAssertEqual(manager.queue.map(\.id), ["q3", "q2"])
 
-        let metricsList = [
-            NotchScreenMetrics(hardwareNotchWidth: 190, hardwareNotchHeight: 34, collapsedSize: CGSize(width: 280, height: 34), hasPhysicalNotch: true),
-            NotchScreenMetrics(hardwareNotchWidth: 185, hardwareNotchHeight: 28, collapsedSize: CGSize(width: 260, height: 28), hasPhysicalNotch: false)
-        ]
-        let tabs: [NotchDrawerTab] = [.none, .queue, .audioOutput, .sources, .lyrics]
-        for metrics in metricsList {
-            manager.isNotchExpanded = false
-            let collapsedHost = NSHostingView(rootView: NotchMusicPlayerView(manager: manager, metrics: metrics))
-            collapsedHost.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.notchWindowSize)
-            collapsedHost.layoutSubtreeIfNeeded()
-            XCTAssertEqual(collapsedHost.frame.size, MusicPlayerWindowCoordinator.notchWindowSize)
+        // Verify Compact & Expanded Floating queue drawers render cleanly
+        manager.settings.floatingLayout = .compact
+        manager.isQueueDrawerOpen = true
+        let compactHost = NSHostingView(rootView: FloatingMusicPlayerView(manager: manager))
+        compactHost.frame = NSRect(x: 0, y: 0, width: MusicPlayerWindowCoordinator.floatingWidth, height: MusicPlayerWindowCoordinator.floatingCompactHeight + MusicPlayerWindowCoordinator.floatingDrawerHeight)
+        compactHost.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(compactHost.frame.height, MusicPlayerWindowCoordinator.floatingCompactHeight)
 
-            manager.isNotchExpanded = true
-            for tab in tabs {
-                manager.activeNotchTab = tab
-                let host = NSHostingView(rootView: NotchMusicPlayerView(manager: manager, metrics: metrics))
-                host.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.notchWindowSize)
-                host.layoutSubtreeIfNeeded()
-                XCTAssertEqual(host.frame.size, MusicPlayerWindowCoordinator.notchWindowSize)
-            }
-        }
-
-        // Verify NotchPassThroughHostingView passes clicks outside active top-notch rect through as nil
-        let testWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 448, height: 376),
-            styleMask: .borderless,
-            backing: .buffered,
-            defer: false
-        )
-        testWindow.isReleasedWhenClosed = false
-        defer { testWindow.close() }
-        let passHost = NotchPassThroughHostingView(rootView: Color.black.frame(width: 448, height: 376))
-        passHost.activeInteractiveRectProvider = {
-            let width: CGFloat = 260
-            let height: CGFloat = 32
-            let originX = (passHost.bounds.width - width) * 0.5
-            let originY: CGFloat = passHost.isFlipped ? 0 : (passHost.bounds.height - height)
-            return NSRect(x: originX, y: originY, width: width, height: height)
-        }
-        testWindow.contentView = passHost
-        passHost.layoutSubtreeIfNeeded()
-        // Window coordinates are unflipped (y=360 is near top notch, y=120 is lower empty area)
-        XCTAssertNotNil(passHost.hitTest(NSPoint(x: 224, y: 360)))
-        XCTAssertNil(passHost.hitTest(NSPoint(x: 20, y: 360)))
-        XCTAssertNil(passHost.hitTest(NSPoint(x: 224, y: 120)))
+        manager.settings.floatingLayout = .expanded
+        let expandedHost = NSHostingView(rootView: FloatingMusicPlayerView(manager: manager))
+        expandedHost.frame = NSRect(x: 0, y: 0, width: MusicPlayerWindowCoordinator.floatingWidth, height: MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
+        expandedHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(expandedHost.frame.height, MusicPlayerWindowCoordinator.floatingCombinedLyricsHeight)
     }
 
     @MainActor
@@ -1109,13 +1067,6 @@ final class MusicPlayerTests: XCTestCase {
         let large24h = LockScreenMusicPlayerView.formattedClockTime(eveningDate, compact: false, locale: deLocale, timeZone: utc)
         XCTAssertEqual(compact24h, "19:18")
         XCTAssertEqual(large24h, "19:18")
-
-        // Notch expanded geometry follows boring.notch wide sleek proportions (580x192 / 580x328 drawer)
-        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedSize.width, 560)
-        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedSize.height, 190)
-        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedDrawerSize.height, 320)
-        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchWindowSize.width, MusicPlayerWindowCoordinator.notchExpandedSize.width)
-        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchWindowSize.height, MusicPlayerWindowCoordinator.notchExpandedDrawerSize.height)
 
         // MusicPlayerOverlayPanel allowsKeyWindow toggles dynamically for Lock Screen collapsed vs expanded
         let panel = MusicPlayerOverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180), allowsKeyWindow: false)
