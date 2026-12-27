@@ -591,9 +591,14 @@ final class MusicPlayerTests: XCTestCase {
                 continue
             }
             XCTAssertTrue(contentView.wantsLayer)
-            XCTAssertEqual(contentView.layer?.masksToBounds, true)
-            XCTAssertEqual(contentView.layer?.cornerCurve, .continuous)
-            XCTAssertGreaterThanOrEqual(contentView.layer?.cornerRadius ?? 0, 16)
+            if #available(macOS 26.0, *), let glassView = contentView.subviews.first(where: { $0 is NSGlassEffectView }) as? NSGlassEffectView {
+                XCTAssertEqual(contentView.layer?.masksToBounds, false)
+                XCTAssertGreaterThanOrEqual(glassView.cornerRadius, 16)
+            } else {
+                XCTAssertEqual(contentView.layer?.masksToBounds, true)
+                XCTAssertEqual(contentView.layer?.cornerCurve, .continuous)
+                XCTAssertGreaterThanOrEqual(contentView.layer?.cornerRadius ?? 0, 16)
+            }
         }
         coordinator.closeAllPanels()
     }
@@ -1105,9 +1110,11 @@ final class MusicPlayerTests: XCTestCase {
         XCTAssertEqual(compact24h, "19:18")
         XCTAssertEqual(large24h, "19:18")
 
-        // Notch expanded geometry must have enough height to clear notched MacBook top bar without clipping tab strip
-        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedSize.height, 224)
-        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedDrawerSize.height, 360)
+        // Notch expanded geometry follows boring.notch wide sleek proportions (580x192 / 580x328 drawer)
+        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedSize.width, 560)
+        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedSize.height, 190)
+        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchExpandedDrawerSize.height, 320)
+        XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchWindowSize.width, MusicPlayerWindowCoordinator.notchExpandedSize.width)
         XCTAssertGreaterThanOrEqual(MusicPlayerWindowCoordinator.notchWindowSize.height, MusicPlayerWindowCoordinator.notchExpandedDrawerSize.height)
 
         // MusicPlayerOverlayPanel allowsKeyWindow toggles dynamically for Lock Screen collapsed vs expanded
@@ -1143,5 +1150,53 @@ final class MusicPlayerTests: XCTestCase {
         pillHost.frame = NSRect(origin: .zero, size: MusicPlayerWindowCoordinator.lockScreenDoubleButtonsSize)
         pillHost.layoutSubtreeIfNeeded()
         XCTAssertEqual(pillHost.frame.size, MusicPlayerWindowCoordinator.lockScreenDoubleButtonsSize)
+    }
+
+    @MainActor
+    func testMediaRemoteQueueHistoryMergingAndDeduplication() {
+        let suiteName = "com.coolmac.test.music.mrhistory.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let prevTrack = TrackSnapshot(
+            title: "Prev Song",
+            artist: "Artist C",
+            album: "Album C",
+            duration: 210,
+            elapsed: 120,
+            playbackState: .playing,
+            sourceApp: .appleMusic
+        )
+        let currentTrack = TrackSnapshot(
+            title: "Current Track",
+            artist: "Artist A",
+            album: "Album A",
+            duration: 200,
+            elapsed: 30,
+            playbackState: .playing,
+            sourceApp: .appleMusic
+        )
+        let upNext = [
+            MusicQueueItem(id: "mr:next-1", title: "Next Song", artist: "Artist B", album: "Album B", duration: 180, sourceApp: .appleMusic, persistentID: "mr:next-1")
+        ]
+        let mrHistory = [
+            MusicQueueItem(id: "mr:prev-1", title: "Prev Song", artist: "Artist C", album: "Album C", duration: 210, sourceApp: .appleMusic, persistentID: "mr:prev-1")
+        ]
+
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.mrhistory.settings",
+            startPolling: false
+        )
+        manager.applyPollResult(MusicPollResult(track: prevTrack))
+        manager.applyPollResult(MusicPollResult(track: currentTrack, queue: upNext, history: mrHistory))
+
+        XCTAssertEqual(manager.queue.count, 1)
+        XCTAssertEqual(manager.queue.first?.title, "Next Song")
+        XCTAssertEqual(manager.recentlyPlayed.count, 1)
+        XCTAssertEqual(manager.recentlyPlayed.first?.title, "Prev Song")
     }
 }

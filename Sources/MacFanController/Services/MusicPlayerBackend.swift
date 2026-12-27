@@ -5,17 +5,20 @@ public struct MusicPollResult: Sendable {
     public let track: TrackSnapshot
     public let artworkData: Data?
     public let queue: [MusicQueueItem]
+    public let history: [MusicQueueItem]
     public let availableSources: [MusicSourceStatus]
 
     public init(
         track: TrackSnapshot,
         artworkData: Data? = nil,
         queue: [MusicQueueItem] = [],
+        history: [MusicQueueItem] = [],
         availableSources: [MusicSourceStatus] = []
     ) {
         self.track = track
         self.artworkData = artworkData
         self.queue = queue
+        self.history = history
         self.availableSources = availableSources
     }
 }
@@ -56,6 +59,10 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     private var cachedAppleMusicQueueTrackID: String? = nil
     private var cachedAppleMusicQueueAt: Date = .distantPast
     private var cachedAppleMusicQueue: [MusicQueueItem] = []
+    private var cachedMRQueueTrackID: String? = nil
+    private var cachedMRQueueAt: Date = .distantPast
+    private var cachedMRQueue: [MusicQueueItem] = []
+    private var cachedMRHistory: [MusicQueueItem] = []
     private var pendingAppleMusicRepeatMode: RepeatMode? = nil
 
     private typealias MRMediaRemoteSendCommandFn = @convention(c) (Int, AnyObject?) -> Void
@@ -64,6 +71,9 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     private typealias MRMediaRemoteGetNowPlayingIsPlayingFn = @convention(c) (DispatchQueue, @escaping @convention(block) (Bool) -> Void) -> Void
     private typealias MRMediaRemoteGetNowPlayingClientFn = @convention(c) (DispatchQueue, @escaping @convention(block) (AnyObject?) -> Void) -> Void
     private typealias MRNowPlayingClientGetBundleIDFn = @convention(c) (AnyObject) -> CFString?
+    private typealias MRPlaybackQueueRequestCreateFn = @convention(c) (Int64, Int64) -> AnyObject?
+    private typealias MRPlaybackQueueRequestSetBoolFn = @convention(c) (AnyObject, Bool) -> Void
+    private typealias MRRequestPlaybackQueueForPlayerFn = @convention(c) (AnyObject, AnyObject?, DispatchQueue, @escaping @convention(block) (AnyObject?, AnyObject?) -> Void) -> Void
     private let mediaRemoteHandle: UnsafeMutableRawPointer?
     private let mrSendCommand: MRMediaRemoteSendCommandFn?
     private let mrSetElapsedTime: MRMediaRemoteSetElapsedTimeFn?
@@ -71,6 +81,9 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     private let mrGetIsPlaying: MRMediaRemoteGetNowPlayingIsPlayingFn?
     private let mrGetNowPlayingClient: MRMediaRemoteGetNowPlayingClientFn?
     private let mrClientBundleID: MRNowPlayingClientGetBundleIDFn?
+    private let mrQueueRequestCreate: MRPlaybackQueueRequestCreateFn?
+    private let mrQueueRequestSetIncludeMetadata: MRPlaybackQueueRequestSetBoolFn?
+    private let mrRequestPlaybackQueue: MRRequestPlaybackQueueForPlayerFn?
 
     public init() {
         let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY)
@@ -110,6 +123,24 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             self.mrClientBundleID = unsafeBitCast(bundleSym, to: MRNowPlayingClientGetBundleIDFn.self)
         } else {
             self.mrClientBundleID = nil
+        }
+        if let handle,
+           let createSym = dlsym(handle, "MRPlaybackQueueRequestCreate") {
+            self.mrQueueRequestCreate = unsafeBitCast(createSym, to: MRPlaybackQueueRequestCreateFn.self)
+        } else {
+            self.mrQueueRequestCreate = nil
+        }
+        if let handle,
+           let metaSym = dlsym(handle, "MRPlaybackQueueRequestSetIncludeMetadata") {
+            self.mrQueueRequestSetIncludeMetadata = unsafeBitCast(metaSym, to: MRPlaybackQueueRequestSetBoolFn.self)
+        } else {
+            self.mrQueueRequestSetIncludeMetadata = nil
+        }
+        if let handle,
+           let reqSym = dlsym(handle, "MRMediaRemoteRequestNowPlayingPlaybackQueueForPlayerSync") {
+            self.mrRequestPlaybackQueue = unsafeBitCast(reqSym, to: MRRequestPlaybackQueueForPlayerFn.self)
+        } else {
+            self.mrRequestPlaybackQueue = nil
         }
     }
 
@@ -242,10 +273,23 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             primary = MusicPollResult(track: .empty)
         }
 
+        var resolvedQueue = primary.queue
+        var resolvedHistory = primary.history
+        if primary.track.hasTrack {
+            let mrQueue = fetchMediaRemotePlaybackQueueCached(trackID: primary.track.id, sourceApp: primary.track.sourceApp)
+            if resolvedQueue.isEmpty && !mrQueue.upNext.isEmpty {
+                resolvedQueue = mrQueue.upNext
+            }
+            if resolvedHistory.isEmpty && !mrQueue.history.isEmpty {
+                resolvedHistory = mrQueue.history
+            }
+        }
+
         return MusicPollResult(
             track: primary.track,
             artworkData: primary.artworkData,
-            queue: primary.queue,
+            queue: resolvedQueue,
+            history: resolvedHistory,
             availableSources: sources
         )
     }
@@ -357,6 +401,18 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     // MARK: - Queue Actions
 
     private func playQueueItem(_ item: MusicQueueItem, activeSource: MusicSourceApp) {
+        if let pid = item.persistentID, pid.hasPrefix("mr:"), let mrSendCommand {
+            let contentItemID = String(pid.dropFirst(3))
+            if !contentItemID.isEmpty {
+                let options: NSDictionary = ["kMRMediaRemoteOptionContentItemID": contentItemID]
+                mrSendCommand(131, options)
+                lock.lock()
+                cachedMRQueueAt = .distantPast
+                cachedMRQueueTrackID = nil
+                lock.unlock()
+                return
+            }
+        }
         let source = item.sourceApp == .other ? activeSource : item.sourceApp
         switch source {
         case .appleMusic:
@@ -1122,6 +1178,97 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             return .browser
         }
         return .other
+    }
+
+    private func fetchMediaRemotePlaybackQueueCached(
+        trackID: String,
+        sourceApp: MusicSourceApp
+    ) -> (upNext: [MusicQueueItem], history: [MusicQueueItem]) {
+        guard let mrQueueRequestCreate,
+              let mrQueueRequestSetIncludeMetadata,
+              let mrRequestPlaybackQueue else {
+            return ([], [])
+        }
+        let now = Date()
+        lock.lock()
+        if cachedMRQueueTrackID == trackID, now.timeIntervalSince(cachedMRQueueAt) < 8.0 {
+            let q = cachedMRQueue
+            let h = cachedMRHistory
+            lock.unlock()
+            return (q, h)
+        }
+        lock.unlock()
+
+        guard let req = mrQueueRequestCreate(-12, 32) else {
+            return ([], [])
+        }
+        mrQueueRequestSetIncludeMetadata(req, true)
+
+        let sema = DispatchSemaphore(value: 0)
+        final class QueueBox: @unchecked Sendable {
+            var upNext: [MusicQueueItem] = []
+            var history: [MusicQueueItem] = []
+        }
+        let box = QueueBox()
+        mrRequestPlaybackQueue(req, nil, .global(qos: .userInitiated)) { queueObj, _ in
+            defer { sema.signal() }
+            guard let queue = queueObj as? NSObject,
+                  queue.responds(to: NSSelectorFromString("contentItems")),
+                  let rawItems = queue.value(forKey: "contentItems") as? [NSObject],
+                  rawItems.count > 1 else {
+                return
+            }
+            let baseLocation = (queue.responds(to: NSSelectorFromString("location"))
+                ? (queue.value(forKey: "location") as? NSNumber)?.intValue
+                : nil) ?? 0
+            var parsedUpNext: [MusicQueueItem] = []
+            var parsedHistory: [MusicQueueItem] = []
+            for (idx, item) in rawItems.enumerated() {
+                let offset = baseLocation + idx
+                if offset == 0 { continue }
+                guard item.responds(to: NSSelectorFromString("metadata")),
+                      let md = item.value(forKey: "metadata") as? NSObject else {
+                    continue
+                }
+                let title = ((md.responds(to: NSSelectorFromString("title")) ? md.value(forKey: "title") as? String : nil) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !title.isEmpty else { continue }
+                let artist = ((md.responds(to: NSSelectorFromString("trackArtistName")) ? md.value(forKey: "trackArtistName") as? String : nil) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let album = ((md.responds(to: NSSelectorFromString("albumName")) ? md.value(forKey: "albumName") as? String : nil) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let duration = (md.responds(to: NSSelectorFromString("duration")) ? (md.value(forKey: "duration") as? NSNumber)?.doubleValue : nil) ?? 0
+                let artworkURL = md.responds(to: NSSelectorFromString("artworkURL")) ? (md.value(forKey: "artworkURL") as? String) : nil
+                let identifier = item.responds(to: NSSelectorFromString("identifier")) ? (item.value(forKey: "identifier") as? String) : nil
+                let pid = identifier.flatMap { $0.isEmpty ? nil : "mr:\($0)" }
+                let qItem = MusicQueueItem(
+                    id: identifier ?? "mr-\(offset)-\(title)-\(artist)",
+                    title: title,
+                    artist: artist,
+                    album: album,
+                    duration: duration,
+                    sourceApp: sourceApp,
+                    artworkURL: (artworkURL?.isEmpty == false) ? artworkURL : nil,
+                    persistentID: pid
+                )
+                if offset > 0 {
+                    parsedUpNext.append(qItem)
+                } else {
+                    parsedHistory.append(qItem)
+                }
+            }
+            box.upNext = parsedUpNext
+            box.history = parsedHistory.reversed()
+        }
+        _ = sema.wait(timeout: .now() + 0.45)
+
+        lock.lock()
+        cachedMRQueueTrackID = trackID
+        cachedMRQueueAt = now
+        cachedMRQueue = box.upNext
+        cachedMRHistory = box.history
+        lock.unlock()
+        return (box.upNext, box.history)
     }
 
     private final class MediaRemoteSnapshotBox: @unchecked Sendable {

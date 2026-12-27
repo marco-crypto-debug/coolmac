@@ -436,6 +436,9 @@ public final class MusicPlayerManager: @unchecked Sendable {
         self.storageKey = storageKey
         self.allowAutomaticTimers = startPolling
         self.settings = Self.loadSettings(from: userDefaults, key: storageKey)
+        if startPolling {
+            self.recentlyPlayed = Self.loadHistory(from: userDefaults, key: "\(storageKey).history")
+        }
 
         if startPolling {
             installScreenSleepObservers()
@@ -1033,6 +1036,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
         let trackChanged = previousID != result.track.id
         let playbackChanged = previousTrack.playbackState != result.track.playbackState
 
+        var historyMutated = false
         if trackChanged && previousTrack.hasTrack {
             let historyItem = MusicQueueItem(
                 id: "history:\(previousTrack.sourceApp.rawValue):\(previousTrack.title):\(previousTrack.artist)",
@@ -1043,11 +1047,34 @@ public final class MusicPlayerManager: @unchecked Sendable {
                 sourceApp: previousTrack.sourceApp,
                 artworkURL: previousTrack.artworkURL
             )
-            recentlyPlayed.removeAll { $0.id == historyItem.id }
-            recentlyPlayed.insert(historyItem, at: 0)
-            if recentlyPlayed.count > 25 {
-                recentlyPlayed = Array(recentlyPlayed.prefix(25))
+            recentlyPlayed.removeAll {
+                $0.id == historyItem.id || ($0.title == historyItem.title && $0.artist == historyItem.artist && $0.sourceApp == historyItem.sourceApp)
             }
+            recentlyPlayed.insert(historyItem, at: 0)
+            historyMutated = true
+        }
+        if !result.history.isEmpty {
+            var merged = result.history
+            for existing in recentlyPlayed {
+                let dup = merged.contains {
+                    $0.id == existing.id || ($0.title == existing.title && $0.artist == existing.artist && $0.sourceApp == existing.sourceApp)
+                }
+                if !dup {
+                    merged.append(existing)
+                }
+            }
+            let capped = Array(merged.prefix(30))
+            if capped != recentlyPlayed {
+                recentlyPlayed = capped
+                historyMutated = true
+            }
+        }
+        if recentlyPlayed.count > 30 {
+            recentlyPlayed = Array(recentlyPlayed.prefix(30))
+            historyMutated = true
+        }
+        if historyMutated && allowAutomaticTimers {
+            Self.saveHistory(recentlyPlayed, to: userDefaults, key: "\(storageKey).history")
         }
 
         track = result.track
@@ -1614,6 +1641,20 @@ public final class MusicPlayerManager: @unchecked Sendable {
     private func persistSettings() {
         if let encoded = try? JSONEncoder().encode(settings) {
             userDefaults.set(encoded, forKey: storageKey)
+        }
+    }
+
+    private static func loadHistory(from defaults: UserDefaults, key: String) -> [MusicQueueItem] {
+        guard let data = defaults.data(forKey: key),
+              let decoded = try? JSONDecoder().decode([MusicQueueItem].self, from: data) else {
+            return []
+        }
+        return Array(decoded.prefix(30))
+    }
+
+    private static func saveHistory(_ items: [MusicQueueItem], to defaults: UserDefaults, key: String) {
+        if let encoded = try? JSONEncoder().encode(Array(items.prefix(30))) {
+            defaults.set(encoded, forKey: key)
         }
     }
 }

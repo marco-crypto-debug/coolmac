@@ -52,6 +52,64 @@ public final class MusicPlayerOverlayPanel: NSPanel {
 
 // MARK: - Native AppKit Continuous-Corner & Liquid Glass Panel Container
 
+@available(macOS 26.0, *)
+@MainActor
+private final class AlwaysActiveGlassEffectView: NSGlassEffectView {
+    private nonisolated(unsafe) var observers: [NSObjectProtocol] = []
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        enforceActiveGlass()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        for obs in observers {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        for obs in observers {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        observers.removeAll()
+        if let window {
+            let nc = NotificationCenter.default
+            observers.append(nc.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.enforceActiveGlass() }
+            })
+            observers.append(nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.enforceActiveGlass() }
+            })
+            observers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.enforceActiveGlass() }
+            })
+        }
+        enforceActiveGlass()
+    }
+
+    override func layout() {
+        super.layout()
+        enforceActiveGlass()
+    }
+
+    func enforceActiveGlass() {
+        style = .clear
+        if responds(to: NSSelectorFromString("set_subduedState:")) {
+            setValue(0, forKey: "_subduedState")
+        }
+        if responds(to: NSSelectorFromString("set_scrimState:")) {
+            setValue(0, forKey: "_scrimState")
+        }
+    }
+}
+
 @MainActor
 private final class RoundedGlassPanelContainerView: NSView {
     private let hostingView: NSView
@@ -115,15 +173,25 @@ private final class RoundedGlassPanelContainerView: NSView {
         }
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if #available(macOS 26.0, *), let glass = glassViewStorage as? AlwaysActiveGlassEffectView {
+            glass.frame = bounds
+            glass.enforceActiveGlass()
+        }
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        let hasNativeGlass = glassViewStorage != nil
         layer?.cornerCurve = .continuous
         if layer?.animation(forKey: "coolmacCornerRadius") == nil {
-            layer?.cornerRadius = currentCornerRadius
+            layer?.cornerRadius = hasNativeGlass ? 0 : currentCornerRadius
         }
-        layer?.masksToBounds = true
+        layer?.masksToBounds = !hasNativeGlass
 
         if let glass = glassViewStorage {
             glass.frame = bounds
@@ -176,39 +244,40 @@ private final class RoundedGlassPanelContainerView: NSView {
             targetLayer.cornerRadius = cornerRadius
         }
 
-        animateCorner(layer)
+        if !wantsNativeGlass {
+            animateCorner(layer)
+        } else {
+            layer?.cornerRadius = 0
+            layer?.masksToBounds = false
+        }
         animateCorner(hostingView.layer)
 
         if #available(macOS 26.0, *), wantsNativeGlass {
-            let glass: NSGlassEffectView
-            if let existing = glassViewStorage as? NSGlassEffectView {
+            let glass: AlwaysActiveGlassEffectView
+            if let existing = glassViewStorage as? AlwaysActiveGlassEffectView {
                 glass = existing
             } else {
                 hostingView.removeFromSuperview()
-                glass = NSGlassEffectView(frame: bounds)
+                glass = AlwaysActiveGlassEffectView(frame: bounds)
                 glass.autoresizingMask = [.width, .height]
-                glass.wantsLayer = true
-                glass.layer?.contentsGravity = .topLeft
                 addSubview(glass)
                 glassViewStorage = glass
             }
-            glass.style = .clear
+            glass.enforceActiveGlass()
             if shouldAnimateCorner {
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.28
-                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                    ctx.duration = 0.32
+                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.20, 1.0, 0.32, 1.0)
                     glass.animator().cornerRadius = cornerRadius
                 }
             } else {
                 glass.cornerRadius = cornerRadius
             }
             glass.tintColor = (style == .clearGlass) ? nil : tintColor
-            if #available(macOS 27.0, *) {
-                glass.effectIsInteractive = true
-            }
             if glass.contentView !== hostingView {
                 glass.contentView = hostingView
             }
+            glass.enforceActiveGlass()
         } else {
             if let existing = glassViewStorage {
                 if #available(macOS 26.0, *), let glass = existing as? NSGlassEffectView {
@@ -404,9 +473,9 @@ public final class MusicPlayerWindowCoordinator {
     public static let floatingDrawerHeight: CGFloat = 164
     public static let lockScreenCompactSize = CGSize(width: 416, height: 248)
     public static let lockScreenDoubleButtonsSize = CGSize(width: 112, height: 52)
-    public static let notchExpandedSize = CGSize(width: 452, height: 226)
-    public static let notchExpandedDrawerSize = CGSize(width: 452, height: 368)
-    public static let notchWindowSize = CGSize(width: 492, height: 396)
+    public static let notchExpandedSize = CGSize(width: 580, height: 192)
+    public static let notchExpandedDrawerSize = CGSize(width: 580, height: 328)
+    public static let notchWindowSize = CGSize(width: 620, height: 356)
     public static let dockSize = CGSize(width: 256, height: 50)
 
     public static func hardwareNotchSize(for screen: NSScreen?) -> CGSize {
@@ -923,9 +992,14 @@ public final class MusicPlayerWindowCoordinator {
             installMoveObserver(for: panel, surface: surface)
         }
         updatePanelGeometry(panel, for: surface)
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || surface == .floating || surface == .dock {
             panel.alphaValue = 1.0
             panel.orderFrontRegardless()
+            panel.contentView?.layoutSubtreeIfNeeded()
+            panel.displayIfNeeded()
+            if surface == .floating || surface == .dock {
+                syncContainerAppearance(for: surface)
+            }
         } else {
             panel.alphaValue = 0.0
             panel.orderFrontRegardless()
@@ -1273,9 +1347,9 @@ public final class MusicPlayerWindowCoordinator {
         }
         NSAnimationContext.runAnimationGroup({
             context in
-            context.duration = 0.28
+            context.duration = 0.32
             context.allowsImplicitAnimation = false
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.20, 1.0, 0.32, 1.0)
             panel.animator().setFrame(newFrame, display: true)
         }, completionHandler: { [weak self, weak panel] in
             Task { @MainActor [weak self, weak panel] in
@@ -2189,11 +2263,16 @@ public struct FloatingMusicPlayerView: View {
     }
 
     private var cardAnimation: Animation? {
-        reduceMotion ? .easeOut(duration: 0.16) : .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.28)
+        reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.34, dampingFraction: 0.84, blendDuration: 0)
     }
 
     private var cardTransition: AnyTransition {
-        .opacity
+        reduceMotion
+            ? .opacity
+            : .asymmetric(
+                insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .top)),
+                removal: .opacity
+            )
     }
 
     public var body: some View {
@@ -2690,9 +2769,11 @@ public struct FloatingMusicPlayerView: View {
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Up Next Queue", "待播清單"))
             }
+            .frame(height: 32)
             .padding(.horizontal, 12)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var combinedQueueCardBody: some View {
@@ -2991,9 +3072,11 @@ public struct FloatingMusicPlayerView: View {
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Close Queue", "關閉待播清單"))
             }
+            .frame(height: 32)
             .padding(.horizontal, 12)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder
@@ -3049,20 +3132,20 @@ public struct FloatingMusicPlayerView: View {
 
     private var audioOutputCardBody: some View {
         VStack(spacing: 12) {
-            ZStack(alignment: .bottom) {
+            ZStack(alignment: .top) {
                 MusicArtworkThumbnail(
                     image: manager.artworkImage,
                     sourceApp: manager.track.sourceApp,
                     accent: accentColor,
                     size: 262,
-                    cornerRadius: 22,
+                    cornerRadius: 20,
                     glowStrength: manager.soundGlowStrength,
                     showSourceBadge: false,
                     isPlaying: manager.track.playbackState.isPlaying
                 )
-                .blur(radius: 16)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .opacity(0.82)
+                .blur(radius: 18)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .opacity(0.65)
 
                 VStack(spacing: 10) {
                     HStack(spacing: 10) {
@@ -3089,6 +3172,8 @@ public struct FloatingMusicPlayerView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
+                    Divider().opacity(0.16)
+
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(spacing: 6) {
                             let devices = manager.audioOutputDevices
@@ -3097,11 +3182,11 @@ public struct FloatingMusicPlayerView: View {
                                     .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(secondaryText)
                                     .frame(maxWidth: .infinity, alignment: .center)
-                                    .padding(.vertical, 16)
+                                    .padding(.vertical, 24)
                             } else {
                                 ForEach(devices) { device in
                                     Button {
-                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
                                             manager.selectAudioOutputDevice(device.id)
                                         }
                                     } label: {
@@ -3125,7 +3210,7 @@ public struct FloatingMusicPlayerView: View {
                                         .padding(.vertical, 9)
                                         .background(
                                             Capsule(style: .continuous)
-                                                .fill(device.isDefault ? Color.black.opacity(0.56) : primaryText.opacity(0.08))
+                                                .fill(device.isDefault ? Color.black.opacity(0.62) : primaryText.opacity(0.08))
                                         )
                                     }
                                     .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.97))
@@ -3133,20 +3218,20 @@ public struct FloatingMusicPlayerView: View {
                             }
                         }
                     }
-                    .frame(height: 158)
+                    .frame(maxHeight: .infinity)
                 }
                 .padding(14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .fill(.ultraThinMaterial)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(Color.white.opacity(isDarkSurface ? 0.22 : 0.65), lineWidth: 0.9)
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(Color.white.opacity(isDarkSurface ? 0.24 : 0.62), lineWidth: 0.85)
                 )
-                .shadow(color: Color.black.opacity(0.14), radius: 12, y: 4)
             }
-            .frame(height: 356)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             HStack {
                 Button {
@@ -3163,15 +3248,17 @@ public struct FloatingMusicPlayerView: View {
                 Spacer()
 
                 Button {
-                    manager.isAudioOutputDrawerOpen = false
+                    withAnimation(cardAnimation) {
+                        manager.isAudioOutputDrawerOpen = false
+                    }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12.5, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(primaryText)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 32, height: 28)
                         .background(
-                            Circle()
-                                .fill(primaryText.opacity(0.10))
+                            Capsule(style: .continuous)
+                                .fill(primaryText.opacity(0.12))
                         )
                 }
                 .buttonStyle(LiqoriaPressButtonStyle())
@@ -3193,9 +3280,11 @@ public struct FloatingMusicPlayerView: View {
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Up Next Queue", "待播清單"))
             }
+            .frame(height: 32)
             .padding(.horizontal, 12)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear {
             manager.refreshAudioOutputDevices()
         }
@@ -3292,6 +3381,8 @@ public struct FloatingMusicPlayerView: View {
             }
             .padding(.vertical, 2)
 
+            Spacer(minLength: 0)
+
             HStack {
                 Button {
                     toggleDrawer(.lyrics)
@@ -3330,9 +3421,11 @@ public struct FloatingMusicPlayerView: View {
                 .buttonStyle(LiqoriaPressButtonStyle())
                 .help(L("Up Next Queue", "待播清單"))
             }
+            .frame(height: 32)
             .padding(.horizontal, 12)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private enum DrawerKind {
@@ -3996,6 +4089,150 @@ private struct CoolMacNotchShape: Shape {
     }
 }
 
+private final class BoringAudioSpectrumNSView: NSView {
+    private var barLayers: [CAShapeLayer] = []
+    private var barScales: [CGFloat] = []
+    private var isPlaying: Bool = false
+    private var tintCGColor: CGColor = NSColor.white.cgColor
+    private nonisolated(unsafe) var animationTimer: Timer?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        setupBars()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        animationTimer?.invalidate()
+    }
+
+    private func setupBars() {
+        let barWidth: CGFloat = 2.2
+        let barCount = 4
+        let spacing: CGFloat = 2.0
+        let totalHeight: CGFloat = 14
+        for i in 0 ..< barCount {
+            let x = CGFloat(i) * (barWidth + spacing)
+            let bar = CAShapeLayer()
+            bar.frame = CGRect(x: x, y: 0, width: barWidth, height: totalHeight)
+            bar.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            bar.position = CGPoint(x: x + barWidth * 0.5, y: totalHeight * 0.5)
+            bar.fillColor = tintCGColor
+            bar.path = NSBezierPath(roundedRect: CGRect(x: 0, y: 0, width: barWidth, height: totalHeight), xRadius: barWidth * 0.5, yRadius: barWidth * 0.5).cgPath
+            bar.transform = CATransform3DMakeScale(1, 0.35, 1)
+            barLayers.append(bar)
+            barScales.append(0.35)
+            layer?.addSublayer(bar)
+        }
+    }
+
+    func update(isPlaying: Bool, color: NSColor) {
+        let cg = color.cgColor
+        tintCGColor = cg
+        for bar in barLayers {
+            bar.fillColor = cg
+        }
+        guard self.isPlaying != isPlaying else { return }
+        self.isPlaying = isPlaying
+        if isPlaying {
+            startAnimating()
+        } else {
+            stopAnimating()
+        }
+    }
+
+    private func startAnimating() {
+        guard animationTimer == nil else { return }
+        updateBars()
+        animationTimer = Timer.scheduledTimer(withTimeInterval: 0.28, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateBars()
+            }
+        }
+    }
+
+    private func stopAnimating() {
+        animationTimer?.invalidate()
+        animationTimer = nil
+        for (i, bar) in barLayers.enumerated() {
+            bar.removeAllAnimations()
+            bar.transform = CATransform3DMakeScale(1, 0.35, 1)
+            barScales[i] = 0.35
+        }
+    }
+
+    private func updateBars() {
+        for (i, bar) in barLayers.enumerated() {
+            let current = barScales[i]
+            let target = CGFloat.random(in: 0.32 ... 1.0)
+            barScales[i] = target
+            let anim = CABasicAnimation(keyPath: "transform.scale.y")
+            anim.fromValue = current
+            anim.toValue = target
+            anim.duration = 0.28
+            anim.autoreverses = true
+            anim.fillMode = .forwards
+            anim.isRemovedOnCompletion = false
+            anim.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
+            bar.add(anim, forKey: "scaleY")
+        }
+    }
+}
+
+private struct BoringAudioSpectrumView: NSViewRepresentable {
+    let isPlaying: Bool
+    let tintColor: Color
+
+    func makeNSView(context: Context) -> BoringAudioSpectrumNSView {
+        let v = BoringAudioSpectrumNSView(frame: NSRect(x: 0, y: 0, width: 16, height: 14))
+        v.update(isPlaying: isPlaying, color: NSColor(tintColor))
+        return v
+    }
+
+    func updateNSView(_ nsView: BoringAudioSpectrumNSView, context: Context) {
+        nsView.update(isPlaying: isPlaying, color: NSColor(tintColor))
+    }
+}
+
+private struct BoringHoverButton: View {
+    let icon: String
+    var iconColor: Color = .white
+    var isLarge: Bool = false
+    var helpText: String = ""
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        let size: CGFloat = isLarge ? 38 : 30
+        Button(action: action) {
+            ZStack {
+                Capsule(style: .continuous)
+                    .fill(isHovering ? Color.white.opacity(0.16) : Color.clear)
+                    .frame(width: size, height: size)
+                Image(systemName: icon)
+                    .font(.system(size: isLarge ? 22 : 14.5, weight: isLarge ? .bold : .semibold))
+                    .foregroundStyle(iconColor)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .frame(width: size, height: size)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.88, hoverScale: 1.04))
+        .onHover { hovering in
+            withAnimation(.smooth(duration: 0.24)) {
+                isHovering = hovering
+            }
+        }
+        .help(helpText)
+    }
+}
+
 public struct NotchMusicPlayerView: View {
     @Bindable public var manager: MusicPlayerManager
     @Bindable public var metrics: NotchScreenMetrics
@@ -4020,12 +4257,6 @@ public struct NotchMusicPlayerView: View {
         return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
     }
 
-    private var compactBands: [Double] {
-        let bands = manager.waveformBands
-        guard bands.count >= 5 else { return bands }
-        return [bands[2], bands[5], bands[8], bands[11], bands[14]]
-    }
-
     private var openSpring: Animation {
         reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.42, dampingFraction: 0.80, blendDuration: 0)
     }
@@ -4044,8 +4275,7 @@ public struct NotchMusicPlayerView: View {
 
     private var gestureScale: CGFloat {
         guard !reduceMotion, gestureProgress != 0 else { return 1.0 }
-        let factor: CGFloat = gestureProgress > 0 ? 0.01 : 0.012
-        return min(1.06, max(0.94, 1.0 + gestureProgress * factor))
+        return min(1.06, max(0.88, 1.0 + gestureProgress * 0.01))
     }
 
     public var body: some View {
@@ -4059,127 +4289,103 @@ public struct NotchMusicPlayerView: View {
         let shape = CoolMacNotchShape(topCornerRadius: topR, bottomCornerRadius: botR)
 
         ZStack(alignment: .top) {
-            ZStack(alignment: .top) {
-                ZStack {
-                    shape.fill(Color.black)
-                    if let artwork = manager.artworkImage {
-                        Image(nsImage: artwork)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: targetSize.width, height: targetSize.height)
-                            .blur(radius: 44)
-                            .scaleEffect(1.28)
-                            .opacity(expanded ? (0.20 + 0.14 * manager.soundGlowStrength) : 0.0)
-                            .clipped()
+            VStack(spacing: 0) {
+                notchLayout(expanded: expanded, collapsedSize: collapsedSize, expandedSize: expandedSize)
+                    .frame(width: targetSize.width, height: targetSize.height, alignment: .top)
+                    .background(Color.black)
+                    .clipShape(shape)
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(Color.black)
+                            .frame(height: 1)
+                            .padding(.horizontal, topR)
                             .allowsHitTesting(false)
                     }
-                    if manager.soundGlowStrength > 0.01 {
-                        RadialGradient(
-                            colors: [accentColor.opacity(0.32 * manager.soundGlowStrength), .clear],
-                            center: .bottom,
-                            startRadius: 8,
-                            endRadius: 230
-                        )
-                        .opacity(expanded ? 1.0 : 0.0)
-                        .allowsHitTesting(false)
+                    .overlay {
+                        if expanded && manager.settings.notchShowOutline {
+                            shape.stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.18),
+                                        accentColor.opacity(0.26 + 0.28 * manager.soundGlowStrength),
+                                        Color.white.opacity(0.06)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.9
+                            )
+                            .allowsHitTesting(false)
+                        }
                     }
-                }
-                .frame(width: targetSize.width, height: targetSize.height)
-                .clipShape(shape)
-
-                expandedContent
-                    .padding(.horizontal, 26)
-                    .frame(width: expandedSize.width, height: expandedSize.height, alignment: .top)
-                    .scaleEffect(expanded ? 1.0 : 0.96, anchor: .top)
-                    .opacity(expanded ? 1.0 : 0.0)
-                    .allowsHitTesting(expanded)
-
-                collapsedContent
-                    .padding(.horizontal, 6)
-                    .frame(width: collapsedSize.width, height: collapsedSize.height, alignment: .center)
-                    .scaleEffect(expanded ? 1.02 : 1.0, anchor: .top)
-                    .opacity(expanded ? 0.0 : 1.0)
-                    .allowsHitTesting(!expanded)
-            }
-            .frame(width: targetSize.width, height: targetSize.height, alignment: .top)
-            .clipShape(shape)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(Color.black)
-                    .frame(height: 1)
-                    .padding(.horizontal, topR)
-                    .allowsHitTesting(false)
-            }
-            .overlay {
-                if expanded && manager.settings.notchShowOutline {
-                    shape.stroke(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.18),
-                                accentColor.opacity(0.24 + 0.30 * manager.soundGlowStrength),
-                                Color.white.opacity(0.06)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.9
+                    .shadow(
+                        color: (expanded || isHoveringNotch) ? Color.black.opacity(0.68) : .clear,
+                        radius: expanded ? 8 : 4,
+                        y: expanded ? 4 : 1
                     )
-                    .allowsHitTesting(false)
-                }
-            }
-            .shadow(
-                color: Color.black.opacity((expanded || isHoveringNotch) ? 0.56 : 0.0),
-                radius: expanded ? 12 : 6,
-                y: expanded ? 6 : 2
-            )
-            .compositingGroup()
-            .scaleEffect(x: gestureScale, y: gestureScale, anchor: .top)
-            .contentShape(Rectangle())
-            .onHover { hovering in
-                handleHover(hovering)
-            }
-            .gesture(
-                DragGesture(minimumDistance: 8)
-                    .onChanged { value in
-                        let dy = value.translation.height
-                        guard abs(dy) > abs(value.translation.width) else { return }
-                        if !manager.isNotchExpanded && dy > 0 {
-                            gestureProgress = min(4.5, dy / 14.0)
-                        } else if manager.isNotchExpanded && dy < 0 {
-                            gestureProgress = max(-4.5, dy / 14.0)
-                        }
+                    .contentShape(Rectangle())
+                    .onHover { hovering in
+                        handleHover(hovering)
                     }
-                    .onEnded { value in
-                        let dy = value.translation.height
-                        withAnimation(.smooth(duration: 0.22)) {
-                            gestureProgress = 0
-                        }
-                        guard abs(dy) > abs(value.translation.width) else { return }
-                        if !manager.isNotchExpanded && dy > 20 {
+                    .onTapGesture {
+                        if !manager.isNotchExpanded {
                             hoverTask?.cancel()
                             manager.performHaptic(.alignment)
-                            manager.isNotchExpanded = true
-                        } else if manager.isNotchExpanded && dy < -20 {
-                            hoverTask?.cancel()
-                            manager.performHaptic(.alignment)
-                            manager.isNotchExpanded = false
+                            withAnimation(openSpring) {
+                                manager.isNotchExpanded = true
+                            }
                         }
                     }
-            )
-            .onChange(of: manager.activeNotchTab) { _, newTab in
-                if newTab == .none && !isHoveringNotch && manager.isNotchExpanded {
-                    handleHover(false)
-                }
+                    .gesture(
+                        DragGesture(minimumDistance: 8)
+                            .onChanged { value in
+                                let dy = value.translation.height
+                                guard abs(dy) > abs(value.translation.width) else { return }
+                                if !manager.isNotchExpanded && dy > 0 {
+                                    gestureProgress = min(5.0, dy / 12.0)
+                                } else if manager.isNotchExpanded && dy < 0 {
+                                    gestureProgress = max(-5.0, dy / 12.0)
+                                }
+                            }
+                            .onEnded { value in
+                                let dy = value.translation.height
+                                withAnimation(.smooth(duration: 0.22)) {
+                                    gestureProgress = 0
+                                }
+                                guard abs(dy) > abs(value.translation.width) else { return }
+                                if !manager.isNotchExpanded && dy > 18 {
+                                    hoverTask?.cancel()
+                                    manager.performHaptic(.alignment)
+                                    withAnimation(openSpring) {
+                                        manager.isNotchExpanded = true
+                                    }
+                                } else if manager.isNotchExpanded && dy < -18 {
+                                    hoverTask?.cancel()
+                                    manager.performHaptic(.alignment)
+                                    withAnimation(closeSpring) {
+                                        manager.isNotchExpanded = false
+                                    }
+                                }
+                            }
+                    )
+                    .onChange(of: manager.activeNotchTab) { _, newTab in
+                        if newTab == .none && !isHoveringNotch && manager.isNotchExpanded {
+                            handleHover(false)
+                        }
+                    }
+                    .animation(expanded ? openSpring : closeSpring, value: expanded)
+                    .animation(drawerSpring, value: manager.activeNotchTab)
             }
-            .animation(expanded ? openSpring : closeSpring, value: expanded)
-            .animation(drawerSpring, value: manager.activeNotchTab)
-            .animation(.smooth(duration: 0.18), value: gestureProgress)
         }
         .frame(
             width: MusicPlayerWindowCoordinator.notchWindowSize.width,
             height: MusicPlayerWindowCoordinator.notchWindowSize.height,
             alignment: .top
         )
+        .compositingGroup()
+        .scaleEffect(x: gestureScale, y: gestureScale, anchor: .top)
+        .animation(.smooth(duration: 0.20), value: gestureProgress)
+        .preferredColorScheme(.dark)
     }
 
     private func handleHover(_ hovering: Bool) {
@@ -4190,46 +4396,128 @@ public struct NotchMusicPlayerView: View {
         if hovering {
             guard manager.settings.notchOpenOnHover, !manager.isNotchExpanded else { return }
             hoverTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(150))
+                try? await Task.sleep(for: .milliseconds(160))
                 guard !Task.isCancelled, isHoveringNotch, !manager.isNotchExpanded else { return }
                 manager.performHaptic(.alignment)
-                manager.isNotchExpanded = true
+                withAnimation(openSpring) {
+                    manager.isNotchExpanded = true
+                }
             }
         } else {
             guard manager.isNotchExpanded, manager.activeNotchTab == .none else { return }
             hoverTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(280))
+                try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled, !isHoveringNotch, manager.isNotchExpanded, manager.activeNotchTab == .none else { return }
-                manager.isNotchExpanded = false
+                withAnimation(closeSpring) {
+                    manager.isNotchExpanded = false
+                }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func notchLayout(expanded: Bool, collapsedSize: CGSize, expandedSize: CGSize) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if expanded {
+                boringHeader
+                    .frame(height: max(28, metrics.hardwareNotchHeight))
+                    .padding(.horizontal, 24)
+                    .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.08, 0.3) : 1.0)
+                    .transition(.opacity)
+            } else {
+                collapsedContent
+                    .frame(width: collapsedSize.width, height: collapsedSize.height, alignment: .center)
+                    .padding(.horizontal, 6)
+            }
+
+            if expanded {
+                expandedContent
+                    .padding(.horizontal, 26)
+                    .padding(.top, 6)
+                    .padding(.bottom, 14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .scale(scale: 0.82, anchor: .top)
+                                .combined(with: .opacity)
+                                .animation(.smooth(duration: 0.35))
+                    )
+                    .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.08, 0.3) : 1.0)
+            }
+        }
+    }
+
+    private var boringHeader: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                notchTabButton(.queue, symbol: "list.bullet", label: L("Queue", "待播"))
+                notchTabButton(.lyrics, symbol: "quote.bubble", label: L("Lyrics", "歌詞"))
+                notchTabButton(.audioOutput, symbol: "airplayaudio", label: L("Output", "輸出"))
+                notchTabButton(.sources, symbol: "rectangle.stack", label: L("Sources", "來源"))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Rectangle()
+                .fill(metrics.hasPhysicalNotch ? Color.black : Color.clear)
+                .frame(width: metrics.hardwareNotchWidth)
+
+            HStack(spacing: 6) {
+                Button {
+                    manager.openActiveSourceApp()
+                } label: {
+                    Capsule(style: .continuous)
+                        .fill(Color.white.opacity(0.10))
+                        .frame(width: 26, height: 22)
+                        .overlay {
+                            Image(systemName: "arrow.up.forward.app")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.84))
+                        }
+                }
+                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.06))
+                .help(L("Open Source App", "開啟音樂應用程式"))
+
+                Button {
+                    hoverTask?.cancel()
+                    manager.performHaptic(.alignment)
+                    withAnimation(closeSpring) {
+                        manager.activeNotchTab = .none
+                        manager.isNotchExpanded = false
+                    }
+                } label: {
+                    Capsule(style: .continuous)
+                        .fill(Color.white.opacity(0.10))
+                        .frame(width: 26, height: 22)
+                        .overlay {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.80))
+                        }
+                }
+                .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.90, hoverScale: 1.06))
+                .help(L("Collapse Notch", "收合動態島"))
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
     private var collapsedContent: some View {
         let artSide = max(18, min(22, metrics.collapsedSize.height - 10))
         return HStack(spacing: 0) {
-            MusicArtworkThumbnail(
-                image: manager.artworkImage,
-                sourceApp: manager.track.sourceApp,
-                accent: accentColor,
-                size: artSide,
-                cornerRadius: 5,
-                glowStrength: manager.soundGlowStrength,
-                isPlaying: manager.track.playbackState.isPlaying
-            )
-            .padding(.leading, 8)
+            notchAlbumArt(size: artSide, cornerRadius: 4.5, showSourceBadge: false, showGlow: false)
+                .matchedGeometryEffect(id: "boringAlbumArt", in: notchArtworkNamespace)
+                .padding(.leading, 8)
 
             Spacer(minLength: max(120, metrics.hardwareNotchWidth - 6))
 
             Group {
                 if manager.settings.waveformEnabled {
-                    MusicWaveformView(
-                        bands: compactBands,
-                        accent: accentColor.opacity(0.95),
-                        height: 13,
-                        barWidth: 2.0,
-                        spacing: 1.8
+                    BoringAudioSpectrumView(
+                        isPlaying: manager.track.playbackState.isPlaying,
+                        tintColor: accentColor.opacity(0.96)
                     )
+                    .frame(width: 16, height: 14)
                 } else {
                     Image(systemName: manager.track.playbackState.isPlaying ? "waveform" : "music.note")
                         .font(.system(size: 11, weight: .semibold))
@@ -4239,205 +4527,186 @@ public struct NotchMusicPlayerView: View {
             .padding(.trailing, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            hoverTask?.cancel()
-            manager.performHaptic(.alignment)
-            manager.isNotchExpanded = true
-        }
     }
 
     private var expandedContent: some View {
-        let topClearance: CGFloat = metrics.hasPhysicalNotch ? max(metrics.hardwareNotchHeight, 32) + 4 : 12
-        return VStack(spacing: 9) {
-            HStack(spacing: 12) {
-                MusicArtworkThumbnail(
-                    image: manager.artworkImage,
-                    sourceApp: manager.track.sourceApp,
-                    accent: accentColor,
-                    size: 50,
-                    cornerRadius: 12,
-                    glowStrength: manager.soundGlowStrength,
-                    showSourceBadge: true,
-                    isPlaying: manager.track.playbackState.isPlaying
-                )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                    Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                    if let upNext = manager.queue.first,
-                       manager.track.duration > 20,
-                       (manager.track.duration - manager.liveElapsed) <= 15,
-                       (manager.track.duration - manager.liveElapsed) > 0 {
-                        HStack(spacing: 4) {
-                            Text(L("Up Next:", "下一首：")).foregroundStyle(accentColor)
-                            Text(upNext.title).foregroundStyle(.white.opacity(0.92))
-                        }
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .lineLimit(1)
-                        .transition(.opacity)
-                    } else if let lyric = manager.activeLyricLine(), manager.activeNotchTab != .lyrics {
-                        Text(lyric.text)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
-                            .lineLimit(1)
-                            .contentTransition(.opacity)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .animation(.easeInOut(duration: 0.22), value: manager.track.id)
-
-                VStack(alignment: .trailing, spacing: 6) {
-                    Button {
-                        hoverTask?.cancel()
-                        manager.isNotchExpanded = false
-                    } label: {
-                        Image(systemName: "chevron.up")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .frame(width: 20, height: 18)
-                            .background(Capsule().fill(Color.white.opacity(0.10)))
-                    }
-                    .buttonStyle(LiqoriaPressButtonStyle())
-                    .help(L("Collapse Notch", "收合動態島"))
-
-                    if manager.settings.waveformEnabled {
-                        MusicWaveformView(
-                            bands: compactBands,
-                            accent: accentColor.opacity(0.95),
-                            height: 15,
-                            barWidth: 2.2,
-                            spacing: 1.8
-                        )
-                    }
-                }
-            }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 16)
-                    .onEnded { value in
-                        guard manager.isNotchExpanded, value.translation.height < -24,
-                              abs(value.translation.height) > abs(value.translation.width) else {
-                            return
-                        }
-                        hoverTask?.cancel()
-                        manager.performHaptic(.alignment)
-                        manager.isNotchExpanded = false
-                    }
-            )
-
-            MusicScrubberBar(
-                elapsed: manager.liveElapsed,
-                duration: manager.track.duration,
-                accent: .white.opacity(0.92),
-                trackBackground: Color.white.opacity(0.22),
-                showTimestamps: true,
-                timestampColor: .white.opacity(0.62),
-                showRemainingTime: true,
-                timestampsAbove: true
-            ) { seconds in
-                manager.seek(to: seconds)
-            }
-
-            HStack(spacing: 14) {
-                Button { manager.toggleShuffle() } label: {
-                    Image(systemName: "shuffle")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(manager.track.shuffleEnabled ? accentColor : .white.opacity(0.66))
-                        .frame(width: 24, height: 24)
-                }
-                .buttonStyle(LiqoriaPressButtonStyle())
-                .help(L("Shuffle", "隨機播放"))
-
-                Button { manager.toggleLike() } label: {
-                    Image(systemName: manager.track.isLiked ? "heart.fill" : "heart")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(manager.track.isLiked ? Color.pink : .white.opacity(0.74))
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 24, height: 24)
-                }
-                .buttonStyle(LiqoriaPressButtonStyle())
-                .help(L("Like Track", "喜愛曲目"))
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 16) {
-                    Button { manager.previousTrack() } label: {
-                        Image(systemName: "backward.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
-                            .frame(width: 26, height: 26)
-                    }
-                    .buttonStyle(LiqoriaPressButtonStyle())
-
-                    Button { manager.playPause() } label: {
-                        Image(systemName: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white)
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 34, height: 28)
-                    }
-                    .buttonStyle(LiqoriaPressButtonStyle())
-
-                    Button { manager.nextTrack() } label: {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
-                            .frame(width: 26, height: 26)
-                    }
-                    .buttonStyle(LiqoriaPressButtonStyle())
-                }
-
-                Spacer(minLength: 4)
-
-                Button { manager.cycleRepeat() } label: {
-                    Image(systemName: manager.track.repeatMode.symbolName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(manager.track.repeatMode != .off ? accentColor : .white.opacity(0.66))
-                        .frame(width: 24, height: 24)
-                }
-                .buttonStyle(LiqoriaPressButtonStyle())
-                .help(L("Repeat", "重複播放"))
-
+        VStack(spacing: 10) {
+            HStack(spacing: 16) {
                 Button {
                     manager.openActiveSourceApp()
                 } label: {
-                    Image(systemName: "arrow.up.forward.app")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.68))
-                        .frame(width: 24, height: 24)
+                    notchAlbumArt(size: 92, cornerRadius: 13, showSourceBadge: true, showGlow: true)
+                        .matchedGeometryEffect(id: "boringAlbumArt", in: notchArtworkNamespace)
                 }
-                .buttonStyle(LiqoriaPressButtonStyle())
-                .help(L("Open Source App", "開啟音樂應用程式"))
-            }
+                .buttonStyle(.plain)
+                .scaleEffect(manager.track.playbackState.isPlaying ? 1.0 : 0.88)
+                .animation(.spring(response: 0.42, dampingFraction: 0.80), value: manager.track.playbackState.isPlaying)
 
-            notchTabStrip
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(manager.track.hasTrack ? manager.track.title : L("Not Playing", "目前沒有播放"))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .contentTransition(.opacity)
+                            Text(manager.track.hasTrack ? (manager.track.artist.isEmpty ? manager.track.sourceApp.displayName : manager.track.artist) : manager.track.sourceApp.displayName)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(Color.gray)
+                                .lineLimit(1)
+                                .contentTransition(.opacity)
+                            if let lyric = manager.activeLyricLine(), manager.activeNotchTab != .lyrics {
+                                Text(lyric.text)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(accentColor.opacity(0.95))
+                                    .lineLimit(1)
+                                    .contentTransition(.opacity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .animation(.easeInOut(duration: 0.22), value: manager.track.id)
+
+                        if manager.settings.waveformEnabled {
+                            BoringAudioSpectrumView(
+                                isPlaying: manager.track.playbackState.isPlaying,
+                                tintColor: accentColor.opacity(0.96)
+                            )
+                            .frame(width: 16, height: 14)
+                            .padding(.top, 4)
+                        }
+                    }
+
+                    MusicScrubberBar(
+                        elapsed: manager.liveElapsed,
+                        duration: manager.track.duration,
+                        accent: accentColor.opacity(0.95),
+                        trackBackground: Color.white.opacity(0.20),
+                        showTimestamps: true,
+                        timestampColor: Color.gray,
+                        showRemainingTime: true,
+                        timestampsAbove: true
+                    ) { seconds in
+                        manager.seek(to: seconds)
+                    }
+
+                    HStack(spacing: 8) {
+                        BoringHoverButton(
+                            icon: "shuffle",
+                            iconColor: manager.track.shuffleEnabled ? accentColor : .white.opacity(0.72),
+                            helpText: L("Shuffle", "隨機播放")
+                        ) {
+                            manager.toggleShuffle()
+                        }
+
+                        BoringHoverButton(
+                            icon: manager.track.isLiked ? "heart.fill" : "heart",
+                            iconColor: manager.track.isLiked ? .pink : .white.opacity(0.76),
+                            helpText: L("Like Track", "喜愛曲目")
+                        ) {
+                            manager.toggleLike()
+                        }
+
+                        Spacer(minLength: 4)
+
+                        HStack(spacing: 10) {
+                            BoringHoverButton(icon: "backward.fill", helpText: L("Previous", "上一首")) {
+                                manager.previousTrack()
+                            }
+                            BoringHoverButton(
+                                icon: manager.track.playbackState.isPlaying ? "pause.fill" : "play.fill",
+                                isLarge: true,
+                                helpText: L("Play / Pause", "播放 / 暫停")
+                            ) {
+                                manager.playPause()
+                            }
+                            BoringHoverButton(icon: "forward.fill", helpText: L("Next", "下一首")) {
+                                manager.nextTrack()
+                            }
+                        }
+
+                        Spacer(minLength: 4)
+
+                        BoringHoverButton(
+                            icon: manager.track.repeatMode.symbolName,
+                            iconColor: manager.track.repeatMode != .off ? accentColor : .white.opacity(0.72),
+                            helpText: L("Repeat", "重複播放")
+                        ) {
+                            manager.cycleRepeat()
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .frame(height: 118)
 
             if hasInlineDrawer {
                 notchInlineDrawerContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(.top, topClearance)
-        .padding(.bottom, 12)
     }
 
-    private var notchTabStrip: some View {
-        HStack(spacing: 6) {
-            notchTabButton(.queue, symbol: "list.bullet", label: L("Queue", "待播"))
-            notchTabButton(.audioOutput, symbol: "airplayaudio", label: L("Output", "輸出"))
-            notchTabButton(.sources, symbol: "rectangle.stack", label: L("Sources", "來源"))
-            notchTabButton(.lyrics, symbol: "quote.bubble", label: L("Lyrics", "歌詞"))
+    @ViewBuilder
+    private func notchAlbumArt(size: CGFloat, cornerRadius: CGFloat, showSourceBadge: Bool, showGlow: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack(alignment: .bottomTrailing) {
+            if showGlow, let artwork = manager.artworkImage {
+                Image(nsImage: artwork)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size)
+                    .clipShape(shape)
+                    .scaleEffect(x: 1.3, y: 1.4)
+                    .rotationEffect(.degrees(92))
+                    .blur(radius: 34)
+                    .opacity(manager.track.playbackState.isPlaying ? 0.52 : 0.0)
+                    .allowsHitTesting(false)
+            }
+
+            ZStack {
+                if let artwork = manager.artworkImage {
+                    Image(nsImage: artwork)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: size, height: size)
+                        .clipped()
+                } else {
+                    LinearGradient(
+                        colors: [accentColor.opacity(0.80), accentColor.opacity(0.30)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .overlay {
+                        Image(systemName: manager.track.sourceApp.symbolName)
+                            .font(.system(size: size * 0.36, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay {
+                if !manager.track.playbackState.isPlaying && showGlow {
+                    shape.fill(Color.black.opacity(0.35))
+                }
+            }
+
+            if showSourceBadge && manager.track.sourceApp != .other {
+                let badgeTint = Color(red: manager.track.sourceApp.accentRGB.0, green: manager.track.sourceApp.accentRGB.1, blue: manager.track.sourceApp.accentRGB.2)
+                Circle()
+                    .fill(badgeTint)
+                    .frame(width: 22, height: 22)
+                    .overlay {
+                        Image(systemName: manager.track.sourceApp.symbolName)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(manager.track.sourceApp == .spotify ? Color.black : Color.white)
+                    }
+                    .overlay(Circle().strokeBorder(Color.black, lineWidth: 1.5))
+                    .offset(x: 5, y: 5)
+            }
         }
+        .frame(width: size, height: size)
     }
 
     private func notchTabButton(_ tab: NotchDrawerTab, symbol: String, label: String) -> some View {
@@ -4445,24 +4714,26 @@ public struct NotchMusicPlayerView: View {
         return Button {
             hoverTask?.cancel()
             manager.performHaptic(.alignment)
-            manager.activeNotchTab = active ? .none : tab
+            withAnimation(drawerSpring) {
+                manager.activeNotchTab = active ? .none : tab
+            }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 3.5) {
                 Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .semibold))
                 Text(label)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .semibold))
                     .lineLimit(1)
             }
             .foregroundStyle(active ? Color.black.opacity(0.88) : .white.opacity(0.76))
-            .frame(maxWidth: .infinity)
-            .frame(height: 24)
+            .padding(.horizontal, 7.5)
+            .frame(height: 21)
             .background(
                 Capsule(style: .continuous)
                     .fill(active ? Color.white.opacity(0.92) : Color.white.opacity(0.10))
             )
         }
-        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.94, hoverScale: 1.02))
+        .buttonStyle(LiqoriaPressButtonStyle(pressedScale: 0.94, hoverScale: 1.03))
     }
 
     @ViewBuilder
