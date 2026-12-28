@@ -35,6 +35,7 @@ public enum MusicControlCommand: Sendable {
     case cycleRepeat(RepeatMode)
     case toggleLike
     case playQueueItem(MusicQueueItem)
+    case enqueueItem(MusicQueueItem)
     case removeQueueItem(MusicQueueItem)
     case moveQueueItem(from: Int, to: Int)
     case openSourceApp(MusicSourceApp)
@@ -68,7 +69,7 @@ public struct SpotifyCLITrackMetadata: Sendable, Equatable {
 public protocol MusicPlayerBackend: AnyObject, Sendable {
     func pollNowPlaying() -> MusicPollResult
     func sendCommand(_ command: MusicControlCommand, activeSource: MusicSourceApp)
-    func searchTracks(query: String) -> [MusicSearchResult]
+    func searchTracks(query: String, preferredProvider: MusicSearchProvider) -> [MusicSearchResult]
     func playSearchResult(_ result: MusicSearchResult)
     func startObservingChanges(_ onChange: @escaping @Sendable () -> Void)
     func stopObservingChanges()
@@ -532,6 +533,8 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             }
         case .playQueueItem(let item):
             playQueueItem(item, activeSource: activeSource)
+        case .enqueueItem(let item):
+            enqueueItem(item, activeSource: activeSource)
         case .removeQueueItem(let item):
             removeQueueItem(item, activeSource: activeSource)
         case .moveQueueItem(let fromIndex, let toIndex):
@@ -546,6 +549,33 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         cachedSpotifyQueueAt = .distantPast
         cachedSpotifyQueueTrackID = nil
         lock.unlock()
+    }
+
+    private func enqueueItem(_ item: MusicQueueItem, activeSource: MusicSourceApp) {
+        let source = item.sourceApp == .other ? activeSource : item.sourceApp
+        guard source == .spotify else { return }
+        var targetURI: String?
+        if let pid = item.persistentID, !pid.isEmpty {
+            if pid.hasPrefix("spotify:track:") {
+                targetURI = pid
+            } else if pid.count == 22, !pid.contains(":") {
+                targetURI = "spotify:track:\(pid)"
+            }
+        }
+        if targetURI == nil {
+            let query = [item.title, item.artist]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+            if !query.isEmpty,
+               let first = searchSpotifyTracksCLI(query: query, limit: 1).first,
+               let uri = first.persistentID {
+                targetURI = uri
+            }
+        }
+        guard let uri = targetURI else { return }
+        _ = runSpotifyCLI(["queue", "add", uri])
+        invalidateSpotifyQueueCache()
     }
 
     private func moveQueueItem(from fromIndex: Int, to toIndex: Int, activeSource: MusicSourceApp) {
@@ -762,7 +792,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
 
     // MARK: - Search Anywhere
 
-    public func searchTracks(query: String) -> [MusicSearchResult] {
+    public func searchTracks(query: String, preferredProvider: MusicSearchProvider) -> [MusicSearchResult] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         let escaped = Self.escapeAppleScriptString(trimmed)
@@ -770,7 +800,15 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         var seenKeys = Set<String>()
 
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        if running.contains("com.apple.Music") {
+        if preferredProvider == .spotify {
+            for item in searchSpotifyTracksCLI(query: trimmed, limit: 10) {
+                let key = "\(item.title.lowercased())|\(item.artist.lowercased())"
+                if seenKeys.insert(key).inserted {
+                    results.append(item)
+                }
+            }
+        }
+        if preferredProvider == .appleMusic, running.contains("com.apple.Music") {
             let script = """
             tell application "Music"
                 set matches to (every track of library playlist 1 whose name contains "\(escaped)" or artist contains "\(escaped)")
@@ -811,12 +849,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             }
         }
 
-        let preferredSource: MusicSourceApp = {
-            if running.contains("com.spotify.client") { return .spotify }
-            if running.contains("com.apple.Music") { return .appleMusic }
-            return .youtubeMusic
-        }()
-
+        let preferredSource = preferredProvider.sourceApp
         for item in Self.fetchITunesSearchResults(query: trimmed, limit: 12, preferredSource: preferredSource) {
             let key = "\(item.title.lowercased())|\(item.artist.lowercased())"
             if seenKeys.insert(key).inserted {
@@ -825,23 +858,22 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         }
 
         if results.isEmpty {
+            let subtitle: String
+            switch preferredProvider {
+            case .appleMusic:
+                subtitle = L("Search in Apple Music", "在 Apple Music 搜尋")
+            case .spotify:
+                subtitle = L("Search in Spotify", "在 Spotify 搜尋")
+            case .youtubeMusic:
+                subtitle = L("Search in YouTube Music", "在 YouTube Music 搜尋")
+            }
             results.append(MusicSearchResult(
-                id: "search-spotify-\(trimmed.lowercased())",
+                id: "search-\(preferredProvider.rawValue)-\(trimmed.lowercased())",
                 title: trimmed,
-                artist: L("Search in Spotify", "在 Spotify 搜尋"),
-                album: "Spotify",
+                artist: subtitle,
+                album: preferredProvider.title,
                 duration: 0,
-                sourceApp: .spotify,
-                persistentID: nil,
-                artworkURL: nil
-            ))
-            results.append(MusicSearchResult(
-                id: "search-ytm-\(trimmed.lowercased())",
-                title: trimmed,
-                artist: L("Search in YouTube Music", "在 YouTube Music 搜尋"),
-                album: "YouTube Music",
-                duration: 0,
-                sourceApp: .youtubeMusic,
+                sourceApp: preferredSource,
                 persistentID: nil,
                 artworkURL: nil
             ))
@@ -902,6 +934,42 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         return out
     }
 
+    private func searchSpotifyTracksCLI(query: String, limit: Int) -> [MusicSearchResult] {
+        guard let data = runSpotifyCLI(["search", query, "--type", "track", "--limit", String(max(1, limit)), "--format", "json"], timeout: 4.5),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tracks = json["tracks"] as? [[String: Any]] else {
+            return []
+        }
+        var out: [MusicSearchResult] = []
+        out.reserveCapacity(tracks.count)
+        for entry in tracks {
+            guard let title = entry["name"] as? String, !title.isEmpty,
+                  let uri = entry["uri"] as? String, !uri.isEmpty else {
+                continue
+            }
+            let artists = (entry["artists"] as? [String])?.joined(separator: ", ") ?? ""
+            var artURL: String? = nil
+            if let rawImg = entry["image"] as? String, !rawImg.isEmpty {
+                if rawImg.hasPrefix("spotify:image:") {
+                    artURL = "https://i.scdn.co/image/" + rawImg.dropFirst("spotify:image:".count)
+                } else if rawImg.hasPrefix("http") {
+                    artURL = rawImg
+                }
+            }
+            out.append(MusicSearchResult(
+                id: "sp-search-\(uri)",
+                title: title,
+                artist: artists,
+                album: "",
+                duration: 0,
+                sourceApp: .spotify,
+                persistentID: uri,
+                artworkURL: artURL
+            ))
+        }
+        return out
+    }
+
     public func playSearchResult(_ result: MusicSearchResult) {
         if result.sourceApp == .appleMusic, let pid = result.persistentID, !pid.isEmpty {
             let escaped = Self.escapeAppleScriptString(pid)
@@ -913,7 +981,17 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             """)
             return
         }
-        let isPlaceholderArtist = result.artist == L("Search in Spotify", "在 Spotify 搜尋")
+        if result.sourceApp == .spotify, let pid = result.persistentID, !pid.isEmpty,
+           pid.hasPrefix("spotify:") || pid.count == 22 {
+            let uri = pid.hasPrefix("spotify:") ? pid : "spotify:track:\(pid)"
+            if runSpotifyCLI(["play", uri]) == nil {
+                _ = executeAppleScript("tell application \"Spotify\" to play track \"\(Self.escapeAppleScriptString(uri))\"")
+            }
+            invalidateSpotifyQueueCache()
+            return
+        }
+        let isPlaceholderArtist = result.artist == L("Search in Apple Music", "在 Apple Music 搜尋")
+            || result.artist == L("Search in Spotify", "在 Spotify 搜尋")
             || result.artist == L("Search in YouTube Music", "在 YouTube Music 搜尋")
         let combinedQuery = (result.artist.isEmpty || isPlaceholderArtist) ? result.title : "\(result.title) \(result.artist)"
         let encoded = combinedQuery.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? result.title

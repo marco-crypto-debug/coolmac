@@ -252,10 +252,8 @@ public struct MenuBarPopupView: View {
 
             trackpadQuickButton
 
-            if viewModel.musicManager.settings.isSurfaceEnabled(.menuBar) {
-                MenuBarMusicMiniCard(musicManager: viewModel.musicManager) {
-                    route = .music
-                }
+            MenuBarMusicMiniCard(musicManager: viewModel.musicManager) {
+                route = .music
             }
         }
     }
@@ -295,58 +293,6 @@ public struct MenuBarPopupView: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 manager.toggle()
-            }
-
-            if isActive {
-                VStack(spacing: 6) {
-                    HStack(spacing: 4) {
-                        ForEach(CinemaSoundMode.allCases) { mode in
-                            let selected = (manager.mode == mode)
-                            Button {
-                                manager.setMode(mode)
-                            } label: {
-                                Text(mode.compactTitle)
-                                    .font(.system(size: 9.5, weight: selected ? .semibold : .medium))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.82)
-                                    .foregroundStyle(selected ? .white : .secondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 3.5)
-                                    .padding(.horizontal, 2)
-                                    .background(
-                                        Capsule(style: .continuous)
-                                            .fill(selected ? Color.purple : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06))
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    VStack(spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(L("Spatial Depth", "空間感強度"))
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(manager.intensityPercent)%")
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(.purple)
-                        }
-                        PanelCapsuleSlider(
-                            value: Binding(
-                                get: { manager.intensity },
-                                set: { manager.setIntensity($0) }
-                            ),
-                            in: 0.0...1.0,
-                            leadingSymbol: "speaker.wave.3.fill",
-                            tint: .purple,
-                            animateExternalChanges: false,
-                            showsZeroAsOff: false
-                        )
-                    }
-                }
-                .padding(.top, 2)
             }
         }
         .padding(.horizontal, 10)

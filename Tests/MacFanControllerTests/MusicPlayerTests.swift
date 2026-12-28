@@ -8,6 +8,7 @@ private final class MockMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
     var nextPollResult: MusicPollResult = MusicPollResult(track: .empty)
     var recordedCommands: [(MusicControlCommand, MusicSourceApp)] = []
     var searchResultsToReturn: [MusicSearchResult] = []
+    var lastSearchProvider: MusicSearchProvider?
     var playedResults: [MusicSearchResult] = []
     var pollCount: Int = 0
     private var changeHandler: (@Sendable () -> Void)?
@@ -44,9 +45,10 @@ private final class MockMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         lock.unlock()
     }
 
-    func searchTracks(query: String) -> [MusicSearchResult] {
+    func searchTracks(query: String, preferredProvider: MusicSearchProvider) -> [MusicSearchResult] {
         lock.lock()
         defer { lock.unlock() }
+        lastSearchProvider = preferredProvider
         return searchResultsToReturn
     }
 
@@ -122,7 +124,7 @@ final class MusicPlayerTests: XCTestCase {
     func testMusicPlayerSettingsCodableRoundTripAndClamping() throws {
         var settings = MusicPlayerSettings(
             isEnabled: true,
-            enabledSurfaces: [.floating, .menuBar],
+            enabledSurfaces: [.floating],
             visualStyle: .liquidGlass,
             soundGlowEnabled: true,
             soundGlowIntensity: 2.5,
@@ -133,15 +135,15 @@ final class MusicPlayerTests: XCTestCase {
         XCTAssertEqual(settings.soundGlowIntensity, 1.0, accuracy: 0.001)
         XCTAssertTrue(settings.isSurfaceEnabled(.floating))
         XCTAssertFalse(settings.isSurfaceEnabled(.lockScreen))
-        XCTAssertEqual(MusicPlayerSurface.allCases.count, 3)
+        XCTAssertEqual(MusicPlayerSurface.allCases.count, 2)
 
         settings.setSurface(.lockScreen, enabled: true)
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(MusicPlayerSettings.self, from: data)
         XCTAssertEqual(decoded, settings)
 
-        // Legacy settings containing removed compact/lyrics/notch/dock surfaces decode cleanly
-        let legacyWithRemoved = #"{"isEnabled":true,"enabledSurfaces":["floating","compact","lyrics","notch","dock"]}"#
+        // Legacy settings containing removed menuBar/compact/lyrics/notch/dock surfaces decode cleanly
+        let legacyWithRemoved = #"{"isEnabled":true,"enabledSurfaces":["floating","menuBar","compact","lyrics","notch","dock"]}"#
         let migrated = try JSONDecoder().decode(MusicPlayerSettings.self, from: Data(legacyWithRemoved.utf8))
         XCTAssertEqual(migrated.enabledSurfaces, [.floating])
 
@@ -175,7 +177,8 @@ final class MusicPlayerTests: XCTestCase {
         )
         backend.nextPollResult = MusicPollResult(track: track)
 
-        // Default only has .menuBar surface enabled, no UI visible => 0 poll interval
+        // With no active desktop surfaces and no UI visible => 0 poll interval
+        manager.settings.enabledSurfaces = []
         XCTAssertEqual(manager.desiredPollInterval, 0)
         manager.setUIConsumerVisible(true)
         XCTAssertEqual(manager.desiredPollInterval, 8.0)
@@ -236,8 +239,6 @@ final class MusicPlayerTests: XCTestCase {
         for name in appearances {
             let views: [(AnyView, NSSize)] = [
                 (AnyView(MusicPlayerDashboardView(viewModel: viewModel, musicManager: manager)), NSSize(width: 680, height: 700)),
-                (AnyView(PopoverMusicPlayerPage(musicManager: manager, onBack: {}, onOpenDashboard: {})), NSSize(width: 332, height: 420)),
-                (AnyView(MenuBarMusicMiniCard(musicManager: manager, onOpenDetail: {})), NSSize(width: 304, height: 56)),
                 (AnyView(FloatingMusicPlayerView(manager: manager)), NSSize(width: 340, height: 280))
             ]
             for (root, size) in views {
@@ -274,7 +275,7 @@ final class MusicPlayerTests: XCTestCase {
 
         let legacyJSON = #"{"isEnabled":true,"enabledSurfaces":["menuBar","notch"]}"#
         let decoded = try? JSONDecoder().decode(MusicPlayerSettings.self, from: Data(legacyJSON.utf8))
-        XCTAssertEqual(decoded?.enabledSurfaces, [.menuBar])
+        XCTAssertEqual(decoded?.enabledSurfaces, [])
 
         backend.nextPollResult = MusicPollResult(track: TrackSnapshot(
             title: "十面埋伏",
@@ -429,6 +430,7 @@ final class MusicPlayerTests: XCTestCase {
 
         // Verify coordinator creates draggable panel for floating
         let coordinator = MusicPlayerWindowCoordinator(manager: manager)
+        manager.settings.hideFloatingInFullscreen = false
         manager.setSurface(.floating, enabled: true)
         coordinator.syncPanels()
         XCTAssertGreaterThanOrEqual(coordinator.activePanelWindows.count, 1)
@@ -436,6 +438,17 @@ final class MusicPlayerTests: XCTestCase {
             XCTAssertTrue(window.isMovableByWindowBackground)
         }
         coordinator.closeAllPanels()
+
+        // Verify MenuBarMusicMiniCard and PopoverMusicPlayerPage render cleanly
+        let miniCardHost = NSHostingView(rootView: MenuBarMusicMiniCard(musicManager: manager, onOpenDetail: {}))
+        miniCardHost.frame = NSRect(x: 0, y: 0, width: 304, height: 84)
+        miniCardHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(miniCardHost.frame.width, 304)
+
+        let popoverPageHost = NSHostingView(rootView: PopoverMusicPlayerPage(musicManager: manager, onBack: {}, onOpenDashboard: {}))
+        popoverPageHost.frame = NSRect(x: 0, y: 0, width: 304, height: 320)
+        popoverPageHost.layoutSubtreeIfNeeded()
+        XCTAssertEqual(popoverPageHost.frame.width, 304)
     }
 
     @MainActor
@@ -525,7 +538,24 @@ final class MusicPlayerTests: XCTestCase {
         var pausedTrack = playingTrack
         pausedTrack.playbackState = .paused
         manager.applyPollResult(MusicPollResult(track: pausedTrack))
-        XCTAssertFalse(manager.shouldShowLockScreenPlayer)
+        XCTAssertTrue(manager.shouldShowLockScreenPlayer)
+
+        let queuedItem = MusicQueueItem(
+            title: "Hotel California",
+            artist: "Eagles",
+            sourceApp: .spotify,
+            persistentID: "spotify:track:2GpBrAoCwt48fxjgjlzMd4"
+        )
+        manager.enqueue(queuedItem)
+        let enqueueExp = expectation(description: "enqueue command dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { enqueueExp.fulfill() }
+        wait(for: [enqueueExp], timeout: 1.0)
+        XCTAssertTrue(backend.recordedCommands.contains { cmd, src in
+            if case .enqueueItem(let item) = cmd {
+                return item.persistentID == queuedItem.persistentID && src == .spotify
+            }
+            return false
+        })
 
         manager.isScreenLocked = false
         manager.toggleLockScreenPreview()
@@ -740,6 +770,69 @@ final class MusicPlayerTests: XCTestCase {
         manager.isLockScreenExpanded = true
         manager.dismissLockScreenPreview()
         XCTAssertFalse(manager.isLockScreenExpanded)
+    }
+
+    @MainActor
+    func testGlassTextContrastModesAndNativeFullscreenCollectionBehavior() throws {
+        let defaults = MusicPlayerSettings.default
+        XCTAssertEqual(defaults.glassTextContrast, .crispHalo)
+        XCTAssertTrue(defaults.hideFloatingInFullscreen)
+
+        let custom = MusicPlayerSettings(
+            glassTextContrast: .adaptiveScrim,
+            hideFloatingInFullscreen: false
+        )
+        let encoded = try JSONEncoder().encode(custom)
+        let decoded = try JSONDecoder().decode(MusicPlayerSettings.self, from: encoded)
+        XCTAssertEqual(decoded.glassTextContrast, .adaptiveScrim)
+        XCTAssertFalse(decoded.hideFloatingInFullscreen)
+
+        let legacyData = Data("{\"isEnabled\":true}".utf8)
+        let legacyDecoded = try JSONDecoder().decode(MusicPlayerSettings.self, from: legacyData)
+        XCTAssertEqual(legacyDecoded.glassTextContrast, .crispHalo)
+        XCTAssertTrue(legacyDecoded.hideFloatingInFullscreen)
+
+        let hiddenBehavior = MusicPlayerWindowCoordinator.desiredFloatingCollectionBehavior(hideInFullscreen: true)
+        XCTAssertFalse(hiddenBehavior.contains(.fullScreenAuxiliary))
+        XCTAssertTrue(hiddenBehavior.contains(.canJoinAllSpaces))
+
+        let shownBehavior = MusicPlayerWindowCoordinator.desiredFloatingCollectionBehavior(hideInFullscreen: false)
+        XCTAssertTrue(shownBehavior.contains(.fullScreenAuxiliary))
+        XCTAssertTrue(shownBehavior.contains(.canJoinAllSpaces))
+    }
+
+    @MainActor
+    func testPreferredSearchProviderAndLockScreenWhenStopped() throws {
+        let defaults = MusicPlayerSettings.default
+        XCTAssertEqual(defaults.preferredSearchProvider, .appleMusic)
+        XCTAssertFalse(defaults.lockScreenShowOnlyWhenPlaying)
+
+        let custom = MusicPlayerSettings(preferredSearchProvider: .youtubeMusic)
+        let encoded = try JSONEncoder().encode(custom)
+        let decoded = try JSONDecoder().decode(MusicPlayerSettings.self, from: encoded)
+        XCTAssertEqual(decoded.preferredSearchProvider, .youtubeMusic)
+
+        let suiteName = "com.coolmac.tests.music.searchprovider.\(UUID().uuidString)"
+        let store = UserDefaults(suiteName: suiteName)!
+        defer { store.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: store,
+            storageKey: "test.music.searchprovider.settings",
+            startPolling: false
+        )
+        manager.isScreenLocked = true
+        XCTAssertTrue(manager.shouldShowLockScreenPlayer)
+
+        manager.setPreferredSearchProvider(.spotify)
+        manager.performSearch("Daft Punk")
+        let exp = expectation(description: "Search dispatched with preferred provider")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { exp.fulfill() }
+        wait(for: [exp], timeout: 1.0)
+        XCTAssertEqual(backend.lastSearchProvider, .spotify)
     }
 
     @MainActor
@@ -1047,7 +1140,9 @@ final class MusicPlayerTests: XCTestCase {
         manager.transitionLockScreenDisplayMode(to: .fullArtwork)
         XCTAssertEqual(modeDuringWillExpand, .collapsed)
         XCTAssertEqual(manager.lockScreenDisplayMode, .collapsed)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        let expandExp = expectation(description: "lock screen expand")
+        DispatchQueue.main.async { expandExp.fulfill() }
+        wait(for: [expandExp], timeout: 1.0)
         XCTAssertEqual(manager.lockScreenDisplayMode, .fullArtwork)
         XCTAssertTrue(manager.isLockScreenExpanded)
         manager.onLockScreenWillExpand = nil

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 public struct CinemaSoundDashboardView: View {
@@ -17,14 +18,9 @@ public struct CinemaSoundDashboardView: View {
                     errorBanner(error)
                 }
 
-                soundModeGroup
-                raceCalibrationGroup
-                calibrationTestGroup
+                outputStatusGroup
             }
             .padding(24)
-        }
-        .onAppear {
-            manager.refreshOutputDeviceInfo()
         }
         .onDisappear {
             manager.stopCalibrationTone()
@@ -34,10 +30,10 @@ public struct CinemaSoundDashboardView: View {
     private var headerSection: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(L("Cinema Sound", "劇院音效"))
+                Text(L("Cinema Mode", "劇院模式"))
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.primary)
-                Text(L("System-wide Core Audio Process Tap with recursive RACE crosstalk cancellation", "透過原生系統音訊擷取與遞迴 RACE 串音消除，為 MacBook 喇叭拓寬全景聲場"))
+                Text(L("One-tap cinema 3D spatial sound, automatically tuned for headphones or speakers", "一鍵開啟電影級 3D 空間音效，自動為你嘅耳機或喇叭套用最佳調音"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -61,7 +57,7 @@ public struct CinemaSoundDashboardView: View {
         let tint: Color = {
             if manager.lastErrorMessage != nil { return .orange }
             if !manager.isEnabled { return .secondary }
-            return manager.isXTCAutoBypassed ? .teal : .purple
+            return manager.isUsingHeadphoneEngine ? .teal : .purple
         }()
         let label: String = {
             if manager.lastErrorMessage != nil {
@@ -70,10 +66,9 @@ public struct CinemaSoundDashboardView: View {
             if !manager.isEnabled {
                 return L("Off", "已關閉")
             }
-            if manager.isXTCAutoBypassed {
-                return L("Headphone Safe", "耳機安全模式")
-            }
-            return "RACE \(manager.computedXTCDelayMicroseconds)µs"
+            return manager.isUsingHeadphoneEngine
+                ? L("Headphone Spatial", "耳機空間音效")
+                : L("3D Speakers", "3D 揚聲器")
         }()
 
         return HStack(spacing: 5) {
@@ -115,186 +110,42 @@ public struct CinemaSoundDashboardView: View {
         )
     }
 
-    private var soundModeGroup: some View {
-        TrioSettingsGroup(
-            L("Sound Mode & Intensity", "音效模式與強度"),
-            footnote: L("Sub-bass below 200 Hz bypasses crosstalk cancellation to preserve punch and prevent speaker overload.", "200 Hz 以下低頻直通並居中，避免串音消除造成的相位抵消與筆電單元過載。")
+    private var outputStatusGroup: some View {
+        let deviceLabel = manager.activeDeviceName.isEmpty ? L("System Output", "系統輸出") : manager.activeDeviceName
+        let activeEngineSummary: String = manager.isUsingHeadphoneEngine
+            ? L("Headphone Spatial Audio", "耳機 3D 空間音效")
+            : L("3D Speaker Soundstage", "揚聲器 3D 聲場")
+
+        return TrioSettingsGroup(
+            L("Spatial Audio", "空間音效")
         ) {
             HStack(spacing: 10) {
-                ForEach(CinemaSoundMode.allCases) { mode in
-                    modeCard(for: mode)
-                }
-            }
-            .padding(.horizontal, TrioMetrics.rowPaddingH)
-            .padding(.vertical, 12)
-
-            TrioSettingsDivider(inset: TrioMetrics.rowPaddingH)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(L("Spatial Depth", "空間感強度"))
-                        .font(.system(size: 13))
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Text("\(manager.intensityPercent)%")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.purple)
-                }
-                Slider(
-                    value: Binding(
-                        get: { manager.intensity },
-                        set: { manager.setIntensity($0) }
-                    ),
-                    in: 0.0...1.0
+                TrioSettingsIcon(
+                    symbol: manager.isUsingHeadphoneEngine ? "headphones" : "hifispeaker.2",
+                    tint: manager.isUsingHeadphoneEngine ? .teal : .purple
                 )
-                .tint(.purple)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(deviceLabel)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(activeEngineSummary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(L("Auto", "自動"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05))
+                    )
             }
             .padding(.horizontal, TrioMetrics.rowPaddingH)
             .padding(.vertical, 10)
-
         }
-    }
-
-    private func modeCard(for mode: CinemaSoundMode) -> some View {
-        let isSelected = (manager.mode == mode)
-        return Button {
-            manager.setMode(mode)
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: mode.symbolName)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(isSelected ? .purple : .secondary)
-                    Text(mode.title)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Spacer()
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.purple)
-                    }
-                }
-                Text(mode.subtitle)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isSelected ? Color.purple.opacity(colorScheme == .dark ? 0.18 : 0.10) : Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.03))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(isSelected ? Color.purple.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var raceCalibrationGroup: some View {
-        let deviceLabel = manager.activeDeviceName.isEmpty ? L("System Output", "系統輸出") : manager.activeDeviceName
-        let spacingLabel = manager.isXTCAutoBypassed
-            ? L("XTC Off", "已關 XTC")
-            : L("Auto \(manager.effectiveSpeakerSpacingCm) cm", "自動 \(manager.effectiveSpeakerSpacingCm) cm")
-        let deviceSubtitle = L(
-            "Detected: \(deviceLabel) (\(manager.outputCategory.title) · \(spacingLabel))",
-            "偵測裝置：\(deviceLabel)（\(manager.outputCategory.title) · \(spacingLabel)）"
-        )
-
-        return TrioSettingsGroup(
-            L("RACE Speaker Calibration", "RACE 揚聲器幾何校準"),
-            footnote: L("RACE automatically matches built-in MacBook or external speaker spacing and sends a microsecond-delayed inverted cross-feed (200 Hz–6.8 kHz) to cancel opposite-ear crosstalk.", "RACE 會自動偵測內置 MacBook 或外接揚聲器間距，並在 200 Hz–6.8 kHz 頻段發送微秒級反相交叉延遲訊號，抵消跨耳串音。")
-        ) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    TrioSettingsIcon(symbol: "ruler", tint: .indigo)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(L("Listening Distance", "聽音距離"))
-                            .font(.system(size: 13))
-                            .foregroundStyle(.primary)
-                        Text(L("Distance from your head to the speakers", "頭部與揚聲器之間的距離"))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text("\(Int(manager.listeningDistanceCm.rounded())) cm · \(manager.computedXTCDelayMicroseconds) µs")
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.purple)
-                }
-                Slider(
-                    value: Binding(
-                        get: { manager.listeningDistanceCm },
-                        set: { manager.setListeningDistanceCm($0) }
-                    ),
-                    in: CinemaAcousticMath.minListeningDistanceCm...CinemaAcousticMath.maxListeningDistanceCm,
-                    step: 1
-                )
-                .tint(.purple)
-                .padding(.leading, TrioMetrics.iconSize + 12)
-            }
-            .padding(.horizontal, TrioMetrics.rowPaddingH)
-            .padding(.vertical, TrioMetrics.rowPaddingV)
-
-            TrioSettingsDivider()
-
-            TrioSettingsToggleRow(
-                symbol: "airpodspro",
-                tint: .teal,
-                title: L("Auto-Bypass XTC on Headphones", "耳機自動停用串音消除"),
-                subtitle: deviceSubtitle,
-                isOn: Binding(
-                    get: { manager.autoBypassXTCOnHeadphones },
-                    set: { manager.setAutoBypassXTCOnHeadphones($0) }
-                )
-            )
-        }
-    }
-
-    private var calibrationTestGroup: some View {
-        TrioSettingsGroup(
-            L("Acoustic Sweet-Spot Calibration", "聲場校準測試音"),
-            footnote: L("Sit centered in front of the screen. Play a test tone and slide Listening Distance until stereo pink noise extends past the screen edges, or cover one ear during Center Check until crosstalk minimizes.", "請正坐於螢幕正中。播放測試音並微調「聽音距離」，直到粉紅噪音聲場突破螢幕兩側，或單耳遮蔽時跨耳漏音降至最低。")
-        ) {
-            HStack(spacing: 10) {
-                calibrationButton(for: .pinkNoise, symbol: "waveform")
-                calibrationButton(for: .centerCheck, symbol: "ear")
-
-                Spacer()
-
-                if manager.calibrationTone != .off {
-                    Button {
-                        manager.stopCalibrationTone()
-                    } label: {
-                        Label(L("Stop", "停止"), systemImage: "stop.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
-                    .controlSize(.small)
-                }
-            }
-            .padding(.horizontal, TrioMetrics.rowPaddingH)
-            .padding(.vertical, 12)
-        }
-    }
-
-    private func calibrationButton(for tone: CinemaCalibrationTone, symbol: String) -> some View {
-        let isPlaying = (manager.calibrationTone == tone)
-        return Button {
-            manager.setCalibrationTone(isPlaying ? .off : tone)
-        } label: {
-            Label(tone.title, systemImage: isPlaying ? "speaker.wave.3.fill" : symbol)
-                .font(.system(size: 12, weight: .medium))
-        }
-        .buttonStyle(.bordered)
-        .tint(isPlaying ? .purple : nil)
-        .controlSize(.small)
     }
 }

@@ -263,125 +263,13 @@ public struct MusicPlayerDashboardView: View {
     }
 
     private var appearanceGroup: some View {
-        TrioSettingsGroup(L("Liquid Glass & Effects", "液態玻璃與視覺效果")) {
-            HStack(spacing: 12) {
-                TrioSettingsIcon(symbol: "sparkles", tint: .purple)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("Player Visual Style", "播放器外觀風格"))
-                        .font(.system(size: 13, weight: .medium))
-                    Text(L("Switch between Liquid Glass, Clear Glass, Frosted Matte, or Midnight Ink", "隨時切換液態玻璃、極致透明玻璃、霧面磨砂或午夜深黑風格"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Picker("", selection: $musicManager.settings.visualStyle) {
-                    ForEach(PlayerVisualStyle.allCases) { style in
-                        Text(style.title).tag(style)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: TrioMetrics.menuPickerWidth)
-            }
-            .padding(.horizontal, TrioMetrics.rowPaddingH)
-            .padding(.vertical, TrioMetrics.rowPaddingV)
-
-            TrioSettingsDivider()
-
+        TrioSettingsGroup(L("Playback & Display", "播放與顯示")) {
             toggleRow(
-                icon: "sun.max.fill",
-                tint: .pink,
-                title: L("Sound Glow", "律動光暈"),
-                subtitle: L("Real-time ambient glow reacting to album color and music energy", "依專輯色彩與音樂能量即時律動的環境光暈"),
-                isOn: $musicManager.settings.soundGlowEnabled
-            )
-
-            if musicManager.settings.soundGlowEnabled {
-                TrioSettingsDivider()
-                HStack(spacing: 12) {
-                    Text(L("Glow Intensity", "光暈強度"))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 38)
-                    Slider(value: $musicManager.settings.soundGlowIntensity, in: 0.1...1.0)
-                        .tint(accentColor)
-                    Text("\(Int((musicManager.settings.soundGlowIntensity * 100).rounded()))%")
-                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 40, alignment: .trailing)
-                }
-                .padding(.horizontal, TrioMetrics.rowPaddingH)
-                .padding(.vertical, 8)
-            }
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "waveform",
-                tint: .cyan,
-                title: L("Real-Time Waveform", "即時音訊波形"),
-                subtitle: L("Animated equalizer bars in the Floating player", "於懸浮播放器顯示即時律動波形"),
-                isOn: $musicManager.settings.waveformEnabled
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "quote.bubble.fill",
-                tint: .indigo,
-                title: L("Synced Lyrics", "同步滾動歌詞"),
-                subtitle: L("Automatically fetch time-synced LRC lyrics for the current track", "自動取得並同步捲動目前曲目的時間軸歌詞"),
-                isOn: $musicManager.settings.syncedLyricsEnabled
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "lock.rectangle.on.rectangle.fill",
-                tint: .mint,
-                title: L("Lock Screen Lyrics", "鎖定畫面同步歌詞"),
-                subtitle: L("Display large synced lyrics alongside album artwork on Lock Screen", "於鎖定畫面專輯封面旁顯示大型同步歌詞"),
-                isOn: $musicManager.settings.lockScreenShowLyrics
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "clock.fill",
-                tint: .orange,
-                title: L("Lock Screen Clock", "鎖定畫面時鐘"),
-                subtitle: L("Show date and large rounded clock above the Lock Screen player", "在鎖定畫面播放器上方顯示日期與大型圓體時鐘"),
-                isOn: $musicManager.settings.lockScreenShowClock
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "clock.badge.checkmark",
-                tint: .yellow,
-                title: L("Compact Lock Screen Clock", "鎖定畫面精簡時鐘"),
-                subtitle: L("Use a compact pill clock & date bar to give more room to artwork and lyrics", "改用精簡膠囊日期時鐘列，保留更多空間給專輯封面與歌詞"),
-                isOn: $musicManager.settings.lockScreenCompactClock
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "speaker.wave.2.fill",
-                tint: .cyan,
-                title: L("Lock Screen Volume Bar", "鎖定畫面音量條"),
-                subtitle: L("Include an interactive volume slider inside the Lock Screen player card", "在鎖定畫面播放器卡片內顯示互動式音量拉桿"),
-                isOn: $musicManager.settings.lockScreenShowVolumeBar
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "play.circle.fill",
-                tint: .green,
-                title: L("Lock Screen Only When Playing", "僅在播放音樂時顯示鎖定畫面"),
-                subtitle: L("Keep the default macOS Lock Screen when playback is paused or stopped", "音樂暫停或停止時保留原本的 macOS 鎖定畫面"),
-                isOn: $musicManager.settings.lockScreenShowOnlyWhenPlaying
+                icon: "arrow.up.left.and.arrow.down.right",
+                tint: .blue,
+                title: L("Hide in Full Screen", "全屏幕自動隱藏"),
+                subtitle: L("Automatically hide the floating player during full-screen videos and apps, and restore it immediately on exit", "於全屏幕睇劇或全螢幕 App 時自動隱藏懸浮播放器，退出全屏幕即刻恢復顯示"),
+                isOn: $musicManager.settings.hideFloatingInFullscreen
             )
 
             TrioSettingsDivider()
@@ -405,56 +293,45 @@ public struct MusicPlayerDashboardView: View {
             }
             .padding(.horizontal, TrioMetrics.rowPaddingH)
             .padding(.vertical, TrioMetrics.rowPaddingV)
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "bell.badge.fill",
-                tint: .pink,
-                title: L("New Song Glass Notification", "換歌液態玻璃通知"),
-                subtitle: L("Show a brief Liquid Glass banner in the top-right corner whenever the track changes", "切換歌曲時於螢幕右上角短暫顯示液態玻璃曲目通知"),
-                isOn: $musicManager.settings.songChangeNotificationsEnabled
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "magnet",
-                tint: .teal,
-                title: L("Snap Windows to Screen Edges", "視窗自動吸附螢幕邊緣"),
-                subtitle: L("Magnetically align floating player and lyrics windows near screen borders", "拖曳懸浮播放器或歌詞視窗靠近邊緣時自動磁吸對齊"),
-                isOn: $musicManager.settings.snapToScreenEdges
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "hand.tap.fill",
-                tint: .purple,
-                title: L("Haptic Feedback", "觸控板震動回饋"),
-                subtitle: L("Subtle Force Touch tactile feedback when clicking playback and layout controls", "點擊播放與切換按鈕時提供細緻觸控板回饋"),
-                isOn: $musicManager.settings.hapticFeedbackEnabled
-            )
-
-            TrioSettingsDivider()
-
-            toggleRow(
-                icon: "eye.slash",
-                tint: .gray,
-                title: L("Auto-Hide When Stopped", "停止播放時自動隱藏"),
-                subtitle: L("Hide the Floating player when nothing is playing", "未播放音樂時自動隱藏懸浮播放器"),
-                isOn: $musicManager.settings.autoHideWhenStopped
-            )
         }
     }
 
     private var searchAnywhereGroup: some View {
         TrioSettingsGroup(L("Search Anywhere", "全域音樂搜尋")) {
             VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    TrioSettingsIcon(symbol: musicManager.settings.preferredSearchProvider.symbolName, tint: Color(
+                        red: musicManager.settings.preferredSearchProvider.sourceApp.accentRGB.0,
+                        green: musicManager.settings.preferredSearchProvider.sourceApp.accentRGB.1,
+                        blue: musicManager.settings.preferredSearchProvider.sourceApp.accentRGB.2
+                    ))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Default Search & Play App", "預設搜尋及播放程式"))
+                            .font(.system(size: 13, weight: .medium))
+                        Text(L("Choose whether search results open and play in Apple Music, Spotify, or YouTube Music", "設定搜尋歌曲時預設使用 Apple Music、Spotify 或 YouTube Music 播放"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker("", selection: Binding(
+                        get: { musicManager.settings.preferredSearchProvider },
+                        set: { musicManager.setPreferredSearchProvider($0) }
+                    )) {
+                        ForEach(MusicSearchProvider.allCases) { provider in
+                            Text(provider.title).tag(provider)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: TrioMetrics.menuPickerWidth)
+                }
+
+                Divider()
+
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField(L("Search Apple Music library, Spotify, or YouTube Music…", "搜尋 Apple Music 資料庫、Spotify 或 YouTube Music…"), text: $musicManager.searchQuery)
+                    TextField(L("Search tracks or artists in \(musicManager.settings.preferredSearchProvider.title)…", "在 \(musicManager.settings.preferredSearchProvider.title) 搜尋歌曲或歌手…"), text: $musicManager.searchQuery)
                         .textFieldStyle(.plain)
                         .onSubmit {
                             musicManager.performSearch()
@@ -602,7 +479,6 @@ public struct MusicPlayerDashboardView: View {
         switch surface {
         case .floating: return .pink
         case .lockScreen: return .mint
-        case .menuBar: return .blue
         }
     }
 }
@@ -629,82 +505,97 @@ public struct MenuBarMusicMiniCard: View {
         let track = musicManager.track
         let playing = track.playbackState == .playing
 
-        HStack(spacing: 10) {
-            Group {
-                if let img = musicManager.artworkImage {
-                    Image(nsImage: img)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(accentColor.opacity(0.22))
-                        Image(systemName: track.hasTrack ? track.sourceApp.symbolName : "music.note")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(accentColor)
+        VStack(spacing: 7) {
+            HStack(spacing: 9) {
+                Group {
+                    if let img = musicManager.artworkImage {
+                        Image(nsImage: img)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(accentColor.opacity(0.22))
+                            Image(systemName: track.hasTrack ? track.sourceApp.symbolName : "music.note")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(accentColor)
+                        }
                     }
                 }
-            }
-            .frame(width: 36, height: 36)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-            Button(action: onOpenDetail) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.hasTrack ? track.title : L("Music Player", "音樂播放器"))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(track.hasTrack ? (track.artist.isEmpty ? track.sourceApp.displayName : track.artist) : L("Floating · Lock Screen · Lyrics", "懸浮 · 鎖定畫面 · 同步歌詞"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            HStack(spacing: 6) {
-                Button(action: { musicManager.previousTrack() }) {
-                    Image(systemName: "backward.fill")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-
-                Button(action: { musicManager.playPause() }) {
-                    Image(systemName: playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(accentColor)
-                        .frame(width: 24, height: 24)
-                        .background(accentColor.opacity(0.15), in: Circle())
-                }
-                .buttonStyle(.plain)
-
-                Button(action: { musicManager.nextTrack() }) {
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
+                .frame(width: 32, height: 32)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 Button(action: onOpenDetail) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(track.hasTrack ? track.title : L("Music Player", "音樂播放器"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(track.hasTrack ? (track.artist.isEmpty ? track.sourceApp.displayName : track.artist) : L("Floating · Lock Screen · Lyrics", "懸浮 · 鎖屏 · 同步歌詞"))
+                            .font(.system(size: 10, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                HStack(spacing: 6) {
+                    Button(action: { musicManager.previousTrack() }) {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: { musicManager.playPause() }) {
+                        Image(systemName: playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(accentColor)
+                            .frame(width: 22, height: 22)
+                            .background(accentColor.opacity(0.16), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: { musicManager.nextTrack() }) {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: onOpenDetail) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack(spacing: 6) {
+                surfaceQuickToggleButton(
+                    surface: .floating,
+                    title: L("Floating", "懸浮播放器"),
+                    tint: .pink
+                )
+                surfaceQuickToggleButton(
+                    surface: .lockScreen,
+                    title: L("Lock Screen", "鎖屏顯示"),
+                    tint: .mint
+                )
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(playing ? accentColor.opacity(isDark ? 0.14 : 0.08) : Color.primary.opacity(isDark ? 0.08 : 0.055))
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(playing ? accentColor.opacity(0.32) : Color.primary.opacity(isDark ? 0.12 : 0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(playing ? accentColor.opacity(0.32) : Color.primary.opacity(0.08), lineWidth: 1)
         )
         .onAppear {
             musicManager.setUIConsumerVisible(true)
@@ -712,6 +603,54 @@ public struct MenuBarMusicMiniCard: View {
         .onDisappear {
             musicManager.setUIConsumerVisible(false)
         }
+    }
+
+    private func surfaceQuickToggleButton(surface: MusicPlayerSurface, title: String, tint: Color) -> some View {
+        let isDark = colorScheme == .dark
+        let active = musicManager.settings.isSurfaceEnabled(surface)
+        return Button {
+            if active {
+                musicManager.setSurface(surface, enabled: false)
+            } else {
+                if !musicManager.settings.isEnabled {
+                    musicManager.settings.isEnabled = true
+                }
+                musicManager.setSurface(surface, enabled: true)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: surface.symbolName)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(active ? tint : .secondary)
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(active ? .primary : .secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 2)
+                Text(active ? L("ON", "開") : L("OFF", "關"))
+                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(active ? tint : .secondary)
+                    .padding(.horizontal, 4.5)
+                    .padding(.vertical, 1)
+                    .background(
+                        (active ? tint.opacity(0.18) : Color.primary.opacity(isDark ? 0.08 : 0.06)),
+                        in: Capsule()
+                    )
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4.5)
+            .frame(maxWidth: .infinity)
+            .background(
+                active ? tint.opacity(isDark ? 0.16 : 0.11) : Color.primary.opacity(isDark ? 0.06 : 0.04),
+                in: RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                    .strokeBorder(active ? tint.opacity(0.35) : Color.primary.opacity(0.08), lineWidth: 0.8)
+            )
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -870,7 +809,16 @@ public struct PopoverMusicPlayerPage: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                     ForEach([MusicPlayerSurface.floating, .lockScreen]) { surface in
                         let active = musicManager.settings.isSurfaceEnabled(surface)
-                        Button(action: { musicManager.toggleSurface(surface) }) {
+                        Button {
+                            if active {
+                                musicManager.setSurface(surface, enabled: false)
+                            } else {
+                                if !musicManager.settings.isEnabled {
+                                    musicManager.settings.isEnabled = true
+                                }
+                                musicManager.setSurface(surface, enabled: true)
+                            }
+                        } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: surface.symbolName)
                                     .font(.system(size: 11))

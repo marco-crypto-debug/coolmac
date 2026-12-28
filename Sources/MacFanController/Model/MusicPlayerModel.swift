@@ -129,6 +129,22 @@ public enum PlayerVisualStyle: String, Codable, CaseIterable, Identifiable, Send
     }
 }
 
+public enum GlassTextContrastMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case standard
+    case crispHalo
+    case adaptiveScrim
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .standard: return L("Standard", "標準")
+        case .crispHalo: return L("Crisp Halo (Clear Glass)", "雙層光暈（清透玻璃）")
+        case .adaptiveScrim: return L("Adaptive Scrim (Native)", "原廠自適應對比")
+        }
+    }
+}
+
 public enum FloatingPlayerLayout: String, Codable, CaseIterable, Identifiable, Sendable {
     case compact
     case expanded
@@ -193,7 +209,6 @@ public struct MusicSourceStatus: Equatable, Sendable, Identifiable {
 public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case floating
     case lockScreen
-    case menuBar
 
     public var id: String { rawValue }
 
@@ -201,7 +216,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
         switch self {
         case .floating: return L("Floating Player", "懸浮播放器")
         case .lockScreen: return L("Lock Screen Player", "鎖定畫面播放器")
-        case .menuBar: return L("Menu Bar Player", "選單列播放器")
         }
     }
 
@@ -209,7 +223,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
         switch self {
         case .floating: return L("Full Liquid Glass desktop player with lyrics & queue", "完整液態玻璃桌面播放器，含歌詞與待播清單")
         case .lockScreen: return L("Notification-style bar, click-to-expand artwork, lyrics & queue on Lock Screen", "鎖定畫面顯示通知播放列，可點擊展開全螢幕封面、同步歌詞與待播清單")
-        case .menuBar: return L("Now Playing card inside the CoolMac menu bar popover", "顯示於 CoolMac 選單列彈出視窗內的現正播放卡片")
         }
     }
 
@@ -217,7 +230,6 @@ public enum MusicPlayerSurface: String, Codable, CaseIterable, Identifiable, Has
         switch self {
         case .floating: return "macwindow"
         case .lockScreen: return "lock.rectangle.on.rectangle.fill"
-        case .menuBar: return "menubar.rectangle"
         }
     }
 }
@@ -407,17 +419,48 @@ public struct MusicSearchResult: Equatable, Sendable, Identifiable {
     }
 }
 
+public enum MusicSearchProvider: String, Codable, CaseIterable, Identifiable, Sendable {
+    case appleMusic
+    case spotify
+    case youtubeMusic
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .appleMusic: return "Apple Music"
+        case .spotify: return "Spotify"
+        case .youtubeMusic: return "YouTube Music"
+        }
+    }
+
+    public var symbolName: String {
+        sourceApp.symbolName
+    }
+
+    public var sourceApp: MusicSourceApp {
+        switch self {
+        case .appleMusic: return .appleMusic
+        case .spotify: return .spotify
+        case .youtubeMusic: return .youtubeMusic
+        }
+    }
+}
+
 public struct MusicPlayerSettings: Codable, Equatable, Sendable {
     public var isEnabled: Bool
     public var enabledSurfaces: Set<MusicPlayerSurface>
     public var visualStyle: PlayerVisualStyle
+    public var glassTextContrast: GlassTextContrastMode
     public var floatingLayout: FloatingPlayerLayout
+    public var preferredSearchProvider: MusicSearchProvider
     public var soundGlowEnabled: Bool
     public var soundGlowIntensity: Double
     public var waveformEnabled: Bool
     public var syncedLyricsEnabled: Bool
     public var lyricsFontScale: Double
     public var autoHideWhenStopped: Bool
+    public var hideFloatingInFullscreen: Bool
     public var liveAudioTapEnabled: Bool
     public var lockScreenShowLyrics: Bool
     public var lockScreenShowClock: Bool
@@ -430,19 +473,22 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
 
     public static let `default` = MusicPlayerSettings(
         isEnabled: true,
-        enabledSurfaces: [.menuBar],
+        enabledSurfaces: [.floating, .lockScreen],
         visualStyle: .liquidGlass,
+        glassTextContrast: .crispHalo,
         floatingLayout: .compact,
+        preferredSearchProvider: .appleMusic,
         soundGlowEnabled: true,
-        soundGlowIntensity: 0.78,
+        soundGlowIntensity: 0.80,
         waveformEnabled: true,
         syncedLyricsEnabled: true,
         lyricsFontScale: 1.0,
         autoHideWhenStopped: false,
+        hideFloatingInFullscreen: true,
         liveAudioTapEnabled: false,
         lockScreenShowLyrics: true,
         lockScreenShowClock: true,
-        lockScreenCompactClock: false,
+        lockScreenCompactClock: true,
         lockScreenShowVolumeBar: true,
         lockScreenShowOnlyWhenPlaying: false,
         songChangeNotificationsEnabled: false,
@@ -452,19 +498,22 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
 
     public init(
         isEnabled: Bool = true,
-        enabledSurfaces: Set<MusicPlayerSurface> = [.menuBar],
+        enabledSurfaces: Set<MusicPlayerSurface> = [.floating, .lockScreen],
         visualStyle: PlayerVisualStyle = .liquidGlass,
+        glassTextContrast: GlassTextContrastMode = .crispHalo,
         floatingLayout: FloatingPlayerLayout = .compact,
+        preferredSearchProvider: MusicSearchProvider = .appleMusic,
         soundGlowEnabled: Bool = true,
-        soundGlowIntensity: Double = 0.78,
+        soundGlowIntensity: Double = 0.80,
         waveformEnabled: Bool = true,
         syncedLyricsEnabled: Bool = true,
         lyricsFontScale: Double = 1.0,
         autoHideWhenStopped: Bool = false,
+        hideFloatingInFullscreen: Bool = true,
         liveAudioTapEnabled: Bool = false,
         lockScreenShowLyrics: Bool = true,
         lockScreenShowClock: Bool = true,
-        lockScreenCompactClock: Bool = false,
+        lockScreenCompactClock: Bool = true,
         lockScreenShowVolumeBar: Bool = true,
         lockScreenShowOnlyWhenPlaying: Bool = false,
         songChangeNotificationsEnabled: Bool = false,
@@ -474,13 +523,16 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
         self.isEnabled = isEnabled
         self.enabledSurfaces = enabledSurfaces
         self.visualStyle = visualStyle
+        self.glassTextContrast = glassTextContrast
         self.floatingLayout = floatingLayout
+        self.preferredSearchProvider = preferredSearchProvider
         self.soundGlowEnabled = soundGlowEnabled
         self.soundGlowIntensity = min(max(soundGlowIntensity.isFinite ? soundGlowIntensity : 0.78, 0.0), 1.0)
         self.waveformEnabled = waveformEnabled
         self.syncedLyricsEnabled = syncedLyricsEnabled
         self.lyricsFontScale = min(max(lyricsFontScale.isFinite ? lyricsFontScale : 1.0, 0.75), 1.50)
         self.autoHideWhenStopped = autoHideWhenStopped
+        self.hideFloatingInFullscreen = hideFloatingInFullscreen
         self.liveAudioTapEnabled = liveAudioTapEnabled
         self.lockScreenShowLyrics = lockScreenShowLyrics
         self.lockScreenShowClock = lockScreenShowClock
@@ -505,9 +557,9 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case isEnabled, enabledSurfaces, visualStyle, floatingLayout, soundGlowEnabled, soundGlowIntensity
+        case isEnabled, enabledSurfaces, visualStyle, glassTextContrast, floatingLayout, preferredSearchProvider, soundGlowEnabled, soundGlowIntensity
         case waveformEnabled, syncedLyricsEnabled, lyricsFontScale
-        case autoHideWhenStopped, liveAudioTapEnabled
+        case autoHideWhenStopped, hideFloatingInFullscreen, liveAudioTapEnabled
         case lockScreenShowLyrics, lockScreenShowClock, lockScreenCompactClock, lockScreenShowVolumeBar, lockScreenShowOnlyWhenPlaying
         case songChangeNotificationsEnabled, hapticFeedbackEnabled, snapToScreenEdges
     }
@@ -525,13 +577,16 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
             isEnabled: (try? c.decode(Bool.self, forKey: .isEnabled)) ?? defaults.isEnabled,
             enabledSurfaces: decodedSurfaces,
             visualStyle: (try? c.decode(PlayerVisualStyle.self, forKey: .visualStyle)) ?? defaults.visualStyle,
+            glassTextContrast: (try? c.decode(GlassTextContrastMode.self, forKey: .glassTextContrast)) ?? defaults.glassTextContrast,
             floatingLayout: (try? c.decode(FloatingPlayerLayout.self, forKey: .floatingLayout)) ?? defaults.floatingLayout,
+            preferredSearchProvider: (try? c.decode(MusicSearchProvider.self, forKey: .preferredSearchProvider)) ?? defaults.preferredSearchProvider,
             soundGlowEnabled: (try? c.decode(Bool.self, forKey: .soundGlowEnabled)) ?? defaults.soundGlowEnabled,
             soundGlowIntensity: (try? c.decode(Double.self, forKey: .soundGlowIntensity)) ?? defaults.soundGlowIntensity,
             waveformEnabled: (try? c.decode(Bool.self, forKey: .waveformEnabled)) ?? defaults.waveformEnabled,
             syncedLyricsEnabled: (try? c.decode(Bool.self, forKey: .syncedLyricsEnabled)) ?? defaults.syncedLyricsEnabled,
             lyricsFontScale: (try? c.decode(Double.self, forKey: .lyricsFontScale)) ?? defaults.lyricsFontScale,
             autoHideWhenStopped: (try? c.decode(Bool.self, forKey: .autoHideWhenStopped)) ?? defaults.autoHideWhenStopped,
+            hideFloatingInFullscreen: (try? c.decode(Bool.self, forKey: .hideFloatingInFullscreen)) ?? defaults.hideFloatingInFullscreen,
             liveAudioTapEnabled: (try? c.decode(Bool.self, forKey: .liveAudioTapEnabled)) ?? defaults.liveAudioTapEnabled,
             lockScreenShowLyrics: (try? c.decode(Bool.self, forKey: .lockScreenShowLyrics)) ?? defaults.lockScreenShowLyrics,
             lockScreenShowClock: (try? c.decode(Bool.self, forKey: .lockScreenShowClock)) ?? defaults.lockScreenShowClock,

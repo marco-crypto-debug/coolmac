@@ -420,12 +420,12 @@ final class CinemaSoundTests: XCTestCase {
         XCTAssertEqual(dsp.intensity, 0.6, accuracy: 1e-5)
         XCTAssertEqual(engine.startCount, 1)
 
-        // Persistence across fresh instance
+        // Fresh instance always starts at full 100% cinema depth
         let restoredDSP = CinemaAudioDSP(sampleRate: 48_000.0)
         let restored = CinemaSoundManager(engine: MockCinemaTapEngine(), dsp: restoredDSP, userDefaults: defaults, restoreSavedState: false)
-        XCTAssertEqual(restored.intensity, 0.6, accuracy: 1e-6)
-        XCTAssertEqual(restored.intensityPercent, 60)
-        XCTAssertEqual(restoredDSP.intensity, 0.6, accuracy: 1e-5)
+        XCTAssertEqual(restored.intensity, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(restored.intensityPercent, 100)
+        XCTAssertEqual(restoredDSP.intensity, 1.0, accuracy: 1e-5)
     }
 
     @MainActor
@@ -468,8 +468,8 @@ final class CinemaSoundTests: XCTestCase {
         let onDark = measurePopup(dark: true)
         XCTAssertEqual(onLight.width, 332, accuracy: 1.0)
         XCTAssertEqual(onDark.width, 332, accuracy: 1.0)
-        XCTAssertGreaterThan(onLight.height, offLight.height + 20, "Enabling Cinema Mode should expand popover cleanly for the intensity slider")
-        XCTAssertGreaterThan(onDark.height, offDark.height + 20, "Enabling Cinema Mode should expand dark-mode popover cleanly for the intensity slider")
+        XCTAssertEqual(onLight.height, offLight.height, accuracy: 2.0, "Enabling Cinema Mode should keep popover compact as a single On/Off toggle")
+        XCTAssertEqual(onDark.height, offDark.height, accuracy: 2.0, "Enabling Cinema Mode should keep dark-mode popover compact as a single On/Off toggle")
 
         // DashboardView light/dark offscreen layout check with Cinema Mode ON
         for dark in [false, true] {
@@ -535,7 +535,7 @@ final class CinemaSoundTests: XCTestCase {
 
         func run(xtc: Bool) -> ([Float], [Float]) {
             let dsp = CinemaAudioDSP(sampleRate: sr)
-            dsp.mode = .naturalWide
+            dsp.mode = .unified
             dsp.xtcEnabled = xtc
             dsp.xtcDelaySeconds = 0.000165
             dsp.reset(sampleRate: sr)
@@ -572,7 +572,7 @@ final class CinemaSoundTests: XCTestCase {
 
         // Sweeping XTC delay live must remain click-free
         let sweepDSP = CinemaAudioDSP(sampleRate: sr)
-        sweepDSP.mode = .naturalWide
+        sweepDSP.mode = .unified
         sweepDSP.reset(sampleRate: sr)
         var sweepOutL = [Float](repeating: 0, count: frames)
         var sweepOutR = [Float](repeating: 0, count: frames)
@@ -622,11 +622,8 @@ final class CinemaSoundTests: XCTestCase {
             return sqrt(tail.reduce(0.0) { $0 + Double(outL[$1] * outL[$1]) } / Double(tail.count))
         }
 
-        let cinemaBass = measureBass(mode: .cinema)
-        let wideBass = measureBass(mode: .naturalWide)
-        let vocalBass = measureBass(mode: .vocal)
-        XCTAssertGreaterThan(cinemaBass, wideBass * 1.25, "Cinema mode should deliver stronger sub-bass than Natural Wide")
-        XCTAssertGreaterThan(cinemaBass, vocalBass * 1.35, "Cinema mode should deliver stronger sub-bass than Vocal")
+        let unifiedBass = measureBass(mode: .unified)
+        XCTAssertGreaterThan(unifiedBass, 0.20, "Unified mode should deliver rich sub-bass punch")
 
         // Calibration tones generate safe bounded noise from silent input
         let zeros = [Float](repeating: 0, count: frames)
@@ -676,10 +673,10 @@ final class CinemaSoundTests: XCTestCase {
         XCTAssertTrue(dsp.xtcEnabled)
 
         // Live mode & geometry updates do not restart CoreAudio tap
-        manager.setMode(.naturalWide)
+        manager.setMode(.unified)
         manager.setListeningDistanceCm(65)
         XCTAssertEqual(engine.startCount, 1)
-        XCTAssertEqual(dsp.mode, .naturalWide)
+        XCTAssertEqual(dsp.mode, .unified)
         XCTAssertEqual(
             dsp.xtcDelaySeconds,
             CinemaAcousticMath.raceDelaySeconds(outputCategory: .builtInSpeakers, builtInDisplayWidthMeters: 0.302, listeningDistanceCm: 65),
@@ -720,7 +717,7 @@ final class CinemaSoundTests: XCTestCase {
         XCTAssertEqual(manager.calibrationTone, .off)
         XCTAssertEqual(dsp.calibrationTone, .off)
 
-        // Persistence check
+        // Persistence check (mode stays unified; speaker geometry auto-detects on launch)
         let restoredDSP = CinemaAudioDSP(sampleRate: 48_000.0)
         let restored = CinemaSoundManager(
             engine: MockCinemaTapEngine(),
@@ -729,9 +726,9 @@ final class CinemaSoundTests: XCTestCase {
             restoreSavedState: false,
             builtInDisplayWidthMeters: 0.302
         )
-        XCTAssertEqual(restored.mode, .naturalWide)
-        XCTAssertEqual(restored.listeningDistanceCm, 65, accuracy: 1e-6)
-        XCTAssertEqual(restoredDSP.mode, .naturalWide)
+        XCTAssertEqual(restored.mode, .unified)
+        XCTAssertEqual(restored.listeningDistanceCm, CinemaAcousticMath.defaultListeningDistanceCm, accuracy: 1e-6)
+        XCTAssertEqual(restoredDSP.mode, .unified)
     }
 
     @MainActor
@@ -743,7 +740,7 @@ final class CinemaSoundTests: XCTestCase {
         let engine = MockCinemaTapEngine()
         let manager = CinemaSoundManager(engine: engine, dsp: CinemaAudioDSP(), userDefaults: defaults, restoreSavedState: false)
         manager.setEnabled(true)
-        manager.setMode(.naturalWide)
+        manager.setMode(.unified)
 
         for dark in [false, true] {
             let view = CinemaSoundDashboardView(manager: manager)
@@ -757,8 +754,8 @@ final class CinemaSoundTests: XCTestCase {
         }
     }
 
-    func testAllThreeModesShareUnifiedMaximumSpatialStage() {
-        XCTAssertEqual(CinemaSoundMode.allCases, [.naturalWide, .cinema, .vocal])
+    func testUnifiedModeDeliversMaximumSpatialStageAndScalesWithIntensity() {
+        XCTAssertEqual(CinemaSoundMode.allCases, [.unified])
 
         let sr = 48_000.0
         let frames = 4096
@@ -825,20 +822,183 @@ final class CinemaSoundTests: XCTestCase {
             return (outSideRMS / inSideRMS, bassRMS)
         }
 
-        let nat100 = measureSideAndBass(mode: .naturalWide, intensity: 1.0)
-        let cin100 = measureSideAndBass(mode: .cinema, intensity: 1.0)
-        let voc100 = measureSideAndBass(mode: .vocal, intensity: 1.0)
-        let nat0 = measureSideAndBass(mode: .naturalWide, intensity: 0.0)
+        let full = measureSideAndBass(mode: .unified, intensity: 1.0)
+        let dry = measureSideAndBass(mode: .unified, intensity: 0.0)
 
-        // All three modes deliver strong unified spatial widening at 100%
-        XCTAssertGreaterThan(nat100.sideGain, 1.8, "Natural mode should deliver strong 3D spatial widening")
-        XCTAssertGreaterThan(cin100.sideGain, 1.8, "Cinema mode should deliver strong 3D spatial widening")
-        XCTAssertGreaterThan(voc100.sideGain, 1.8, "Vocal mode should deliver strong 3D spatial widening")
-        // Intensity bar scales spatial depth cleanly from transparent dry at 0% to maximum at 100%
-        XCTAssertEqual(nat0.sideGain, 1.0, accuracy: 0.05)
-        XCTAssertGreaterThan(nat100.sideGain, nat0.sideGain * 1.8)
-        // Distinct tonal EQ preserved across modes
-        XCTAssertGreaterThan(cin100.bassRMS, nat100.bassRMS * 1.15, "Cinema should retain stronger sub-bass than Natural")
-        XCTAssertGreaterThan(cin100.bassRMS, voc100.bassRMS * 1.25, "Cinema should retain stronger sub-bass than Vocal")
+        XCTAssertGreaterThan(full.sideGain, 1.8, "Unified mode should deliver strong 3D spatial widening")
+        XCTAssertEqual(dry.sideGain, 1.0, accuracy: 0.05)
+        XCTAssertGreaterThan(full.sideGain, dry.sideGain * 1.8)
+        XCTAssertGreaterThan(full.bassRMS, dry.bassRMS * 1.15, "Unified mode should retain rich sub-bass over dry")
+    }
+
+    func testEnhancedDeviceClassificationUSBDACBluetoothSpeakersAndLocalizedJack() {
+        // USB DAC reporting UAC2 Headphones terminal (0x0302) -> headphones
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(
+                name: "FiiO K7",
+                transportType: kAudioDeviceTransportTypeUSB,
+                dataSource: nil,
+                streamTerminalType: 0x0302
+            ),
+            .headphones
+        )
+        // USB DAC reporting Speaker terminal (0x0301) -> externalSpeakers
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(
+                name: "Topping E30 II",
+                transportType: kAudioDeviceTransportTypeUSB,
+                dataSource: nil,
+                streamTerminalType: 0x0301
+            ),
+            .externalSpeakers
+        )
+        // Bluetooth speakers must not be misclassified as headphones
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "JBL Flip 6", transportType: kAudioDeviceTransportTypeBluetooth, dataSource: nil),
+            .externalSpeakers
+        )
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "Marshall Stanmore III", transportType: kAudioDeviceTransportTypeBluetooth, dataSource: nil),
+            .externalSpeakers
+        )
+        // Localized 3.5 mm jack names when DataSource is nil
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "外置耳机", transportType: kAudioDeviceTransportTypeBuiltIn, dataSource: nil),
+            .headphones
+        )
+        XCTAssertEqual(
+            CinemaAcousticMath.classifyOutputDevice(name: "外部ヘッドフォン", transportType: kAudioDeviceTransportTypeBuiltIn, dataSource: nil),
+            .headphones
+        )
+    }
+
+    func testBRIRWaveParser4ChTrueStereoAnd14ChHeSuViChannelMapping() throws {
+        func makeFloatWAV(channels: Int, sampleRate: Int, frames: [[Float]]) -> Data {
+            let frameCount = frames.count
+            let dataSize = frameCount * channels * 4
+            var data = Data()
+            func appendASCII(_ s: String) { data.append(contentsOf: s.utf8) }
+            func appendU16(_ v: UInt16) { var le = v.littleEndian; withUnsafeBytes(of: &le) { data.append(contentsOf: $0) } }
+            func appendU32(_ v: UInt32) { var le = v.littleEndian; withUnsafeBytes(of: &le) { data.append(contentsOf: $0) } }
+            func appendF32(_ v: Float) { var bits = v.bitPattern.littleEndian; withUnsafeBytes(of: &bits) { data.append(contentsOf: $0) } }
+
+            appendASCII("RIFF")
+            appendU32(UInt32(36 + dataSize))
+            appendASCII("WAVE")
+            appendASCII("fmt ")
+            appendU32(16)
+            appendU16(3) // IEEE float
+            appendU16(UInt16(channels))
+            appendU32(UInt32(sampleRate))
+            appendU32(UInt32(sampleRate * channels * 4))
+            appendU16(UInt16(channels * 4))
+            appendU16(32)
+            appendASCII("data")
+            appendU32(UInt32(dataSize))
+            for f in frames {
+                for c in 0..<channels {
+                    appendF32(f[c])
+                }
+            }
+            return data
+        }
+
+        // 4-ch True-Stereo WAV
+        let wav4 = makeFloatWAV(channels: 4, sampleRate: 48_000, frames: [
+            [0.8, 0.2, 0.1, 0.9],
+            [0.0, 0.0, 0.0, 0.0]
+        ])
+        let k4 = try BRIRWaveParser.parse(data: wav4, targetSampleRate: 48_000)
+        XCTAssertEqual(k4.length, 2)
+        XCTAssertGreaterThan(k4.ll[0], k4.lr[0])
+        XCTAssertGreaterThan(k4.rr[0], k4.rl[0])
+
+        // 14-ch HeSuVi WAV: ch0=FL->L, ch1=FL->R, ch7=FR->R, ch8=FR->L
+        var row = [Float](repeating: 0, count: 14)
+        row[0] = 0.85 // LL
+        row[1] = 0.25 // LR
+        row[7] = 0.90 // RR
+        row[8] = 0.15 // RL
+        let wav14 = makeFloatWAV(channels: 14, sampleRate: 48_000, frames: [row, [Float](repeating: 0, count: 14)])
+        let k14 = try BRIRWaveParser.parse(data: wav14, targetSampleRate: 48_000)
+        XCTAssertEqual(k14.length, 2)
+        XCTAssertGreaterThan(k14.rr[0], k14.rl[0], "HeSuVi right-side ear order must map ch7->RR and ch8->RL")
+        XCTAssertGreaterThan(k14.ll[0], k14.lr[0])
+
+        // 2-ch WAV must be rejected with unsupportedChannelCount(2)
+        let wav2 = makeFloatWAV(channels: 2, sampleRate: 48_000, frames: [[0.5, 0.5]])
+        XCTAssertThrowsError(try BRIRWaveParser.parse(data: wav2)) { err in
+            XCTAssertEqual(err as? BRIRWaveParserError, .unsupportedChannelCount(2))
+        }
+    }
+
+    func testHeadphoneBRIRAndSTFTConvolverExternalizesWithBoundedCeiling() {
+        let sr = 48_000.0
+        let frames = 8192
+        let dsp = CinemaAudioDSP(sampleRate: sr)
+        dsp.isHeadphoneOutput = true
+        dsp.virtualRoomPreset = .cinemaHall
+        dsp.mode = .unified
+        dsp.intensity = 1.0
+        dsp.reset(sampleRate: sr)
+
+        // Left-only 1 kHz burst tests contralateral crossfeed + room externalization
+        var inL = [Float](repeating: 0, count: frames)
+        let inR = [Float](repeating: 0, count: frames)
+        for i in 0..<frames {
+            inL[i] = sinf(Float(2.0 * Double.pi * 1000.0 * Double(i) / sr)) * 0.45
+        }
+        var outL = [Float](repeating: 0, count: frames)
+        var outR = [Float](repeating: 0, count: frames)
+        inL.withUnsafeBufferPointer { lIn in
+            inR.withUnsafeBufferPointer { rIn in
+                outL.withUnsafeMutableBufferPointer { lOut in
+                    outR.withUnsafeMutableBufferPointer { rOut in
+                        dsp.processPlanar(inLeft: lIn.baseAddress!, inRight: rIn.baseAddress!, outLeft: lOut.baseAddress!, outRight: rOut.baseAddress!, frameCount: frames)
+                    }
+                }
+            }
+        }
+
+        let tail = 3072..<frames
+        let rmsL = sqrt(tail.reduce(0.0) { $0 + Double(outL[$1] * outL[$1]) } / Double(tail.count))
+        let rmsR = sqrt(tail.reduce(0.0) { $0 + Double(outR[$1] * outR[$1]) } / Double(tail.count))
+        XCTAssertGreaterThan(rmsL, 0.10, "Ipsilateral ear must receive strong virtual speaker energy")
+        XCTAssertGreaterThan(rmsR, 0.03, "Contralateral ear must receive BRIR head-shadow + room reflections")
+        XCTAssertGreaterThan(rmsL, rmsR, "Ipsilateral ear should remain louder than contralateral ear")
+
+        for s in outL + outR {
+            XCTAssertTrue(s.isFinite)
+            XCTAssertLessThanOrEqual(abs(s), 0.95)
+        }
+    }
+
+    @MainActor
+    func testManagerAdaptiveHeadphoneRoutingAndPersistence() throws {
+        let suiteName = "com.coolmac.tests.cinema.hp.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let engine = MockCinemaTapEngine()
+        engine.deviceName = "MacBook Pro Speakers"
+        engine.deviceCategory = .builtInSpeakers
+        let dsp = CinemaAudioDSP(sampleRate: 48_000.0)
+        let manager = CinemaSoundManager(engine: engine, dsp: dsp, userDefaults: defaults, restoreSavedState: false)
+
+        // Speaker detected -> speaker RACE engine
+        XCTAssertFalse(manager.isUsingHeadphoneEngine)
+        XCTAssertFalse(dsp.isHeadphoneOutput)
+
+        // Manual override -> forces headphone spatial engine even on speaker/DAC
+        manager.setOutputRoutingOverride(.forceHeadphones)
+        XCTAssertTrue(manager.isUsingHeadphoneEngine)
+        XCTAssertTrue(dsp.isHeadphoneOutput)
+
+        // Auto-detect routing always wins on relaunch
+        let restoredDSP = CinemaAudioDSP(sampleRate: 48_000.0)
+        let restored = CinemaSoundManager(engine: engine, dsp: restoredDSP, userDefaults: defaults, restoreSavedState: false)
+        XCTAssertEqual(restored.outputRoutingOverride, .auto)
+        XCTAssertFalse(restored.isUsingHeadphoneEngine)
+        XCTAssertFalse(restoredDSP.isHeadphoneOutput)
     }
 }

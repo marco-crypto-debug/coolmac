@@ -1,9 +1,12 @@
 import Foundation
 
-/// Real-time, allocation-free stereo 3D spatial & RACE crosstalk-cancellation DSP processor.
-/// Combines mode-tuned 4-stage EQ (Natural, Cinema, Vocal) with a unified maximum-immersion
-/// 3D spatial engine (<200 Hz bass bypass, 200 Hz–6.8 kHz wide M/S + recursive RACE XTC,
-/// >6.8 kHz air width, 6-tap asymmetric room envelopment, and peak-safe limiter) scaled by intensity.
+/// Real-time, allocation-free adaptive spatial DSP processor.
+/// Automatically routes between:
+/// - Headphone Virtual Room (BRIR): STFT Direct-Ambient coherence split + 4-ch True-Stereo
+///   partitioned FFT BRIR convolution (built-in Studio/Cinema/Live rooms or custom WAV).
+/// - Headphone Apple Spatial: mode-tuned EQ + bass control feeding native AUSpatialMixer.
+/// - Speaker RACE XTC: <200 Hz bass bypass + 200 Hz–4.5 kHz recursive fractional-delay RACE XTC
+///   + >4.5 kHz gentle air width + 6-tap room envelopment.
 public final class CinemaAudioDSP: @unchecked Sendable {
     private struct BiquadCoeffs {
         var b0: Float = 1
@@ -183,13 +186,28 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         }
     }
 
-    private var _mode: CinemaSoundMode = .cinema
-    private var appliedMode: CinemaSoundMode = .cinema
+    private var _mode: CinemaSoundMode = .unified
+    private var appliedMode: CinemaSoundMode = .unified
 
     public var mode: CinemaSoundMode {
         get { _mode }
         set { _mode = newValue }
     }
+
+    /// True when the active output route is headphones (wired or wireless).
+    public var isHeadphoneOutput: Bool = false
+
+    private var _virtualRoomPreset: VirtualRoomPreset = .cinemaHall
+    public var virtualRoomPreset: VirtualRoomPreset {
+        get { _virtualRoomPreset }
+        set {
+            guard newValue != _virtualRoomPreset else { return }
+            _virtualRoomPreset = newValue
+            refreshActiveBRIRKernel()
+        }
+    }
+
+    private var customBRIRKernel: TrueStereoBRIRKernel? = nil
 
     private var _xtcEnabled: Bool = true
     private var smoothedXTCEnable: Float = 1.0
@@ -221,20 +239,18 @@ public final class CinemaAudioDSP: @unchecked Sendable {
 
     public private(set) var recentInputPeak: Float = 0
 
-    // Smoothed mode gains for click-free transitions
+    // Smoothed gains for click-free transitions
     private var smoothedSideGain: Float = 2.15
     private var smoothedRaceGain: Float = 0.60
     private var smoothedReflWet: Float = 0.24
     private var smoothedReflFb: Float = 0.18
-    private var smoothedBassHarm: Float = 0.16
-    private var smoothedMakeup: Float = 1.24
+    private var smoothedBassHarm: Float = 0.10
+    private var smoothedMakeup: Float = 1.20
 
     private let limiterCeiling: Float = 0.94
 
-    // Precomputed EQ banks for the 3 tonal profiles
-    private var naturalWideEQ = ModeEQBank()
-    private var cinemaEQ = ModeEQBank()
-    private var vocalEQ = ModeEQBank()
+    // Precomputed unified EQ bank
+    private var unifiedEQ = ModeEQBank()
 
     // Active EQ filter state
     private var bassShelf = BiquadState()
@@ -242,9 +258,16 @@ public final class CinemaAudioDSP: @unchecked Sendable {
     private var dialoguePresence = BiquadState()
     private var airShelf = BiquadState()
 
-    // 3-band crossover states (<200 Hz bass, 200 Hz–6.8 kHz RACE XTC, >6.8 kHz air)
+    // Headphone Virtual Room BRIR + STFT Direct-Ambient engines
+    private let stftSplitter: STFTDirectAmbientSplitter
+    private let brirConvolver: PartitionedTrueStereoConvolver
+    private var hpBassAlpha: Float = 0.015
+    private var hpLowL: Float = 0
+    private var hpLowR: Float = 0
+
+    // Speaker 3-band crossover states (<200 Hz bass, 200 Hz–4.5 kHz strict RACE XTC, >4.5 kHz air)
     private var xoverLowAlpha: Float = 0.025
-    private var xoverHighAlpha: Float = 0.59
+    private var xoverHighAlpha: Float = 0.44
     private var lowLPStateL: Float = 0
     private var lowLPStateR: Float = 0
     private var midLPStateL: Float = 0
@@ -256,11 +279,11 @@ public final class CinemaAudioDSP: @unchecked Sendable {
     private var raceBufL: UnsafeMutablePointer<Float>
     private var raceBufR: UnsafeMutablePointer<Float>
     private var raceWriteIdx: Int = 0
-    private var raceDampAlpha: Float = 0.52
+    private var raceDampAlpha: Float = 0.48
     private var raceLPStateL: Float = 0
     private var raceLPStateR: Float = 0
 
-    // 6-tap asymmetric 3D room envelopment reflection ring
+    // 6-tap asymmetric 3D room envelopment reflection ring (speakers)
     private static let maxDelaySamples = 8192
     private var delayBufL: UnsafeMutablePointer<Float>
     private var delayBufR: UnsafeMutablePointer<Float>
@@ -288,7 +311,12 @@ public final class CinemaAudioDSP: @unchecked Sendable {
     private var fadeTotalSamples: Int = 1
 
     public init(sampleRate: Double = 48_000.0) {
-        self.sampleRate = max(8_000.0, min(192_000.0, sampleRate))
+        let clamped = max(8_000.0, min(192_000.0, sampleRate))
+        self.sampleRate = clamped
+        self.stftSplitter = STFTDirectAmbientSplitter()
+        let initialKernel = VirtualRoomBRIRSynthesizer.synthesize(preset: .cinemaHall, sampleRate: clamped)
+        self.brirConvolver = PartitionedTrueStereoConvolver(kernel: initialKernel)
+
         self.raceBufL = .allocate(capacity: Self.raceDelayCapacity)
         self.raceBufR = .allocate(capacity: Self.raceDelayCapacity)
         self.raceBufL.initialize(repeating: 0, count: Self.raceDelayCapacity)
@@ -299,7 +327,7 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         self.delayBufL.initialize(repeating: 0, count: Self.maxDelaySamples)
         self.delayBufR.initialize(repeating: 0, count: Self.maxDelaySamples)
 
-        configureCoefficients(for: self.sampleRate)
+        configureCoefficients(for: clamped)
         snapSmoothedTargets()
     }
 
@@ -310,14 +338,33 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         delayBufR.deallocate()
     }
 
+    public func loadCustomBRIRKernel(_ kernel: TrueStereoBRIRKernel?) {
+        customBRIRKernel = kernel
+        if _virtualRoomPreset == .customWAV || kernel != nil {
+            refreshActiveBRIRKernel()
+        }
+    }
+
+    private func refreshActiveBRIRKernel() {
+        if _virtualRoomPreset == .customWAV, let custom = customBRIRKernel {
+            brirConvolver.updateKernel(custom)
+        } else {
+            let synth = VirtualRoomBRIRSynthesizer.synthesize(preset: _virtualRoomPreset, sampleRate: sampleRate)
+            brirConvolver.updateKernel(synth)
+        }
+    }
+
     public func reset(sampleRate: Double) {
         let clamped = max(8_000.0, min(192_000.0, sampleRate))
+        let rateChanged = abs(clamped - self.sampleRate) > 1.0
         self.sampleRate = clamped
         configureCoefficients(for: clamped)
         bassShelf.resetDelay()
         mudCut.resetDelay()
         dialoguePresence.resetDelay()
         airShelf.resetDelay()
+        hpLowL = 0
+        hpLowR = 0
         lowLPStateL = 0
         lowLPStateR = 0
         midLPStateL = 0
@@ -329,6 +376,11 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         limiterEnv = 0
         recentInputPeak = 0
         noiseGen.reset()
+        stftSplitter.reset()
+        if rateChanged {
+            refreshActiveBRIRKernel()
+        }
+        brirConvolver.reset()
         snapSmoothedTargets()
 
         raceWriteIdx = 0
@@ -359,14 +411,14 @@ public final class CinemaAudioDSP: @unchecked Sendable {
     }
 
     private func configureCoefficients(for sr: Double) {
-        naturalWideEQ = ModeEQBank.build(for: .naturalWide, sampleRate: sr)
-        cinemaEQ = ModeEQBank.build(for: .cinema, sampleRate: sr)
-        vocalEQ = ModeEQBank.build(for: .vocal, sampleRate: sr)
+        unifiedEQ = ModeEQBank.build(for: .unified, sampleRate: sr)
         applyEQBank(for: _mode)
 
+        hpBassAlpha = Float(1.0 - exp(-2.0 * Double.pi * 120.0 / sr))
         xoverLowAlpha = Float(1.0 - exp(-2.0 * Double.pi * 200.0 / sr))
-        xoverHighAlpha = Float(1.0 - exp(-2.0 * Double.pi * 6800.0 / sr))
-        raceDampAlpha = Float(1.0 - exp(-2.0 * Double.pi * 5500.0 / sr))
+        // Band-split XTC: strict cancellation up to 4.5 kHz, smooth air width above
+        xoverHighAlpha = Float(1.0 - exp(-2.0 * Double.pi * 4500.0 / sr))
+        raceDampAlpha = Float(1.0 - exp(-2.0 * Double.pi * 4200.0 / sr))
         reflDampAlpha = Float(1.0 - exp(-2.0 * Double.pi * 5200.0 / sr))
 
         let maxTap = Self.maxDelaySamples - 2
@@ -389,9 +441,7 @@ public final class CinemaAudioDSP: @unchecked Sendable {
     private func applyEQBank(for mode: CinemaSoundMode) {
         let bank: ModeEQBank
         switch mode {
-        case .naturalWide: bank = naturalWideEQ
-        case .cinema: bank = cinemaEQ
-        case .vocal: bank = vocalEQ
+        case .unified: bank = unifiedEQ
         }
         bassShelf.coeffs = bank.bass
         mudCut.coeffs = bank.mud
@@ -506,7 +556,7 @@ public final class CinemaAudioDSP: @unchecked Sendable {
 
         let amt = smoothedIntensity
 
-        // 1. Mode-tuned 4-stage EQ (Natural, Cinema, Vocal)
+        // 1. Mode-tuned 4-stage EQ (Music, Movie, Podcast)
         var (eqL, eqR) = bassShelf.process(left: inL, right: inR)
         (eqL, eqR) = mudCut.process(left: eqL, right: eqR)
         (eqL, eqR) = dialoguePresence.process(left: eqL, right: eqR)
@@ -514,81 +564,112 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         let l = inL + (eqL - inL) * amt
         let r = inR + (eqR - inR) * amt
 
-        // 2. 3-band split: <200 Hz punchy centered sub-bass, 200 Hz–6.8 kHz RACE band, >6.8 kHz air
-        lowLPStateL += xoverLowAlpha * (l - lowLPStateL)
-        lowLPStateR += xoverLowAlpha * (r - lowLPStateR)
-        let monoLow = 0.5 * (lowLPStateL + lowLPStateR)
-        let centeredLowL = lowLPStateL + (monoLow - lowLPStateL) * amt
-        let centeredLowR = lowLPStateR + (monoLow - lowLPStateR) * amt
-        let harmonicWarmth = (smoothedBassHarm * amt) * tanhf(monoLow * 1.8)
-        let warmLowL = centeredLowL + harmonicWarmth
-        let warmLowR = centeredLowR + harmonicWarmth
+        var outL: Float
+        var outR: Float
 
-        let aboveLowL = l - lowLPStateL
-        let aboveLowR = r - lowLPStateR
-        midLPStateL += xoverHighAlpha * (aboveLowL - midLPStateL)
-        midLPStateR += xoverHighAlpha * (aboveLowR - midLPStateR)
-        let raceBandL = midLPStateL
-        let raceBandR = midLPStateR
-        let airBandL = aboveLowL - midLPStateL
-        let airBandR = aboveLowR - midLPStateR
+        if isHeadphoneOutput {
+            // Headphone path: tight <120 Hz bass mono + chosen binaural engine
+            hpLowL += hpBassAlpha * (l - hpLowL)
+            hpLowR += hpBassAlpha * (r - hpLowR)
+            let monoSub = 0.5 * (hpLowL + hpLowR)
+            let bassL = hpLowL + (monoSub - hpLowL) * (0.85 * amt)
+            let bassR = hpLowR + (monoSub - hpLowR) * (0.85 * amt)
+            let harmonicWarmth = (smoothedBassHarm * 0.65 * amt) * tanhf(monoSub * 1.6)
+            let warmSubL = bassL + harmonicWarmth
+            let warmSubR = bassR + harmonicWarmth
 
-        // 3. Unified maximum Mid-Side spatial widening scaled by intensity
-        let sideGain = 1.0 + (smoothedSideGain - 1.0) * amt
-        let midRace = 0.5 * (raceBandL + raceBandR)
-        let sideRace = 0.5 * (raceBandL - raceBandR) * sideGain
-        let widenedRaceL = midRace + sideRace
-        let widenedRaceR = midRace - sideRace
+            let highL = l - hpLowL
+            let highR = r - hpLowR
 
-        let airSideGain = 1.0 + (smoothedSideGain - 1.0) * 0.55 * amt
-        let midAir = 0.5 * (airBandL + airBandR)
-        let sideAir = 0.5 * (airBandL - airBandR) * airSideGain
-        let widenedAirL = midAir + sideAir
-        let widenedAirR = midAir - sideAir
+            // STFT Direct-Ambient coherence split expands ambient space without hollowing vocals
+            let (dirL, dirR, ambL, ambR) = stftSplitter.processSample(left: highL, right: highR)
+            let ambMid = 0.5 * (ambL + ambR)
+            let ambSide = 0.5 * (ambL - ambR) * (1.0 + 0.75 * amt)
+            let feedL = dirL + (ambMid + ambSide) * (1.0 + 0.35 * amt)
+            let feedR = dirR + (ambMid - ambSide) * (1.0 + 0.35 * amt)
 
-        // 4. True Recursive Band-Limited RACE Crosstalk Cancellation (200 Hz–6.8 kHz)
-        let delayedR = readRaceFractional(buffer: raceBufR, delaySamples: smoothedRaceDelaySamples)
-        let delayedL = readRaceFractional(buffer: raceBufL, delaySamples: smoothedRaceDelaySamples)
-        raceLPStateL += raceDampAlpha * (delayedR - raceLPStateL)
-        raceLPStateR += raceDampAlpha * (delayedL - raceLPStateR)
+            let (brirL, brirR) = brirConvolver.processSample(left: feedL, right: feedR)
+            let spatialL = highL + (brirL - highL) * amt
+            let spatialR = highR + (brirR - highR) * amt
+            let makeup = 1.0 + (smoothedMakeup - 1.0) * 0.65 * amt
+            outL = (warmSubL + spatialL) * makeup
+            outR = (warmSubR + spatialR) * makeup
+        } else {
+            // Speaker path: <200 Hz punchy bass bypass + 200 Hz–4.5 kHz strict RACE XTC + >4.5 kHz air
+            lowLPStateL += xoverLowAlpha * (l - lowLPStateL)
+            lowLPStateR += xoverLowAlpha * (r - lowLPStateR)
+            let monoLow = 0.5 * (lowLPStateL + lowLPStateR)
+            let centeredLowL = lowLPStateL + (monoLow - lowLPStateL) * amt
+            let centeredLowR = lowLPStateR + (monoLow - lowLPStateR) * amt
+            let harmonicWarmth = (smoothedBassHarm * amt) * tanhf(monoLow * 1.8)
+            let warmLowL = centeredLowL + harmonicWarmth
+            let warmLowR = centeredLowR + harmonicWarmth
 
-        let effRaceGain = min(0.62, max(0.0, smoothedRaceGain * amt * smoothedXTCEnable))
-        let headroomComp = 1.0 / (1.0 + 0.35 * effRaceGain)
-        let raceOutL = (widenedRaceL - effRaceGain * raceLPStateL) * headroomComp
-        let raceOutR = (widenedRaceR - effRaceGain * raceLPStateR) * headroomComp
+            let aboveLowL = l - lowLPStateL
+            let aboveLowR = r - lowLPStateR
+            midLPStateL += xoverHighAlpha * (aboveLowL - midLPStateL)
+            midLPStateR += xoverHighAlpha * (aboveLowR - midLPStateR)
+            let raceBandL = midLPStateL
+            let raceBandR = midLPStateR
+            let airBandL = aboveLowL - midLPStateL
+            let airBandR = aboveLowR - midLPStateR
 
-        raceBufL[raceWriteIdx] = raceOutL
-        raceBufR[raceWriteIdx] = raceOutR
-        raceWriteIdx = (raceWriteIdx &+ 1) & Self.raceDelayMask
+            let sideGain = 1.0 + (smoothedSideGain - 1.0) * amt
+            let midRace = 0.5 * (raceBandL + raceBandR)
+            let sideRace = 0.5 * (raceBandL - raceBandR) * sideGain
+            let widenedRaceL = midRace + sideRace
+            let widenedRaceR = midRace - sideRace
 
-        let spatialHighL = raceOutL + widenedAirL
-        let spatialHighR = raceOutR + widenedAirR
+            let airSideGain = 1.0 + (smoothedSideGain - 1.0) * 0.50 * amt
+            let midAir = 0.5 * (airBandL + airBandR)
+            let sideAir = 0.5 * (airBandL - airBandR) * airSideGain
+            let widenedAirL = midAir + sideAir
+            let widenedAirR = midAir - sideAir
 
-        // 5. 6-tap asymmetric 3D room envelopment reflections (side walls + wide hall depth)
-        let mask = Self.maxDelaySamples - 1
-        let tap1L = delayBufR[(delayWriteIdx &- reflTap1L) & mask]
-        let tap1R = delayBufL[(delayWriteIdx &- reflTap1R) & mask]
-        let tap2L = delayBufL[(delayWriteIdx &- reflTap2L) & mask]
-        let tap2R = delayBufR[(delayWriteIdx &- reflTap2R) & mask]
-        let tap3L = delayBufR[(delayWriteIdx &- reflTap3L) & mask]
-        let tap3R = delayBufL[(delayWriteIdx &- reflTap3R) & mask]
+            // True Recursive Band-Limited RACE Crosstalk Cancellation (200 Hz–4.5 kHz)
+            let delayedR = readRaceFractional(buffer: raceBufR, delaySamples: smoothedRaceDelaySamples)
+            let delayedL = readRaceFractional(buffer: raceBufL, delaySamples: smoothedRaceDelaySamples)
+            raceLPStateL += raceDampAlpha * (delayedR - raceLPStateL)
+            raceLPStateR += raceDampAlpha * (delayedL - raceLPStateR)
 
-        let earlyL = 0.48 * tap1L - 0.32 * tap2L + 0.20 * tap3L
-        let earlyR = 0.48 * tap1R - 0.32 * tap2R + 0.20 * tap3R
-        reflLPStateL += reflDampAlpha * (earlyL - reflLPStateL)
-        reflLPStateR += reflDampAlpha * (earlyR - reflLPStateR)
+            let effRaceGain = min(0.62, max(0.0, smoothedRaceGain * amt * smoothedXTCEnable))
+            let headroomComp = 1.0 / (1.0 + 0.35 * effRaceGain)
+            let raceOutL = (widenedRaceL - effRaceGain * raceLPStateL) * headroomComp
+            let raceOutR = (widenedRaceR - effRaceGain * raceLPStateR) * headroomComp
 
-        let reflFb = smoothedReflFb * amt
-        delayBufL[delayWriteIdx] = spatialHighL + reflFb * reflLPStateR
-        delayBufR[delayWriteIdx] = spatialHighR + reflFb * reflLPStateL
-        delayWriteIdx = (delayWriteIdx &+ 1) & mask
+            raceBufL[raceWriteIdx] = raceOutL
+            raceBufR[raceWriteIdx] = raceOutR
+            raceWriteIdx = (raceWriteIdx &+ 1) & Self.raceDelayMask
 
-        let reflMix = smoothedReflWet * amt
-        let makeup = 1.0 + (smoothedMakeup - 1.0) * amt
-        var outL = (warmLowL + spatialHighL + reflMix * reflLPStateL) * makeup
-        var outR = (warmLowR + spatialHighR + reflMix * reflLPStateR) * makeup
+            let spatialHighL = raceOutL + widenedAirL
+            let spatialHighR = raceOutR + widenedAirR
 
-        // 6. Peak-safe envelope limiter + C1-continuous soft-knee saturation (ceiling <= 0.94)
+            // 6-tap asymmetric 3D room envelopment reflections
+            let mask = Self.maxDelaySamples - 1
+            let tap1L = delayBufR[(delayWriteIdx &- reflTap1L) & mask]
+            let tap1R = delayBufL[(delayWriteIdx &- reflTap1R) & mask]
+            let tap2L = delayBufL[(delayWriteIdx &- reflTap2L) & mask]
+            let tap2R = delayBufR[(delayWriteIdx &- reflTap2R) & mask]
+            let tap3L = delayBufR[(delayWriteIdx &- reflTap3L) & mask]
+            let tap3R = delayBufL[(delayWriteIdx &- reflTap3R) & mask]
+
+            let earlyL = 0.48 * tap1L - 0.32 * tap2L + 0.20 * tap3L
+            let earlyR = 0.48 * tap1R - 0.32 * tap2R + 0.20 * tap3R
+            reflLPStateL += reflDampAlpha * (earlyL - reflLPStateL)
+            reflLPStateR += reflDampAlpha * (earlyR - reflLPStateR)
+
+            let reflFb = smoothedReflFb * amt
+            delayBufL[delayWriteIdx] = spatialHighL + reflFb * reflLPStateR
+            delayBufR[delayWriteIdx] = spatialHighR + reflFb * reflLPStateL
+            delayWriteIdx = (delayWriteIdx &+ 1) & mask
+
+            let reflMix = smoothedReflWet * amt
+            let makeup = 1.0 + (smoothedMakeup - 1.0) * amt
+            outL = (warmLowL + spatialHighL + reflMix * reflLPStateL) * makeup
+            outR = (warmLowR + spatialHighR + reflMix * reflLPStateR) * makeup
+        }
+
+        // Peak-safe envelope limiter + C1-continuous soft-knee saturation (ceiling <= 0.94)
         let peak = max(abs(outL), abs(outR))
         let coeff = peak > limiterEnv ? limiterAttackCoeff : limiterReleaseCoeff
         limiterEnv += coeff * (peak - limiterEnv)
@@ -601,7 +682,7 @@ public final class CinemaAudioDSP: @unchecked Sendable {
         outL = softLimitSample(outL)
         outR = softLimitSample(outR)
 
-        // 7. Click-free fade-in blend from dry signal on start/device switch
+        // Click-free fade-in blend from dry signal on start/device switch
         if fadeSamplesRemaining > 0 {
             let progress = 1.0 - Float(fadeSamplesRemaining) / Float(fadeTotalSamples)
             fadeSamplesRemaining -= 1

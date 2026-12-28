@@ -452,8 +452,10 @@ public final class MusicPlayerManager: @unchecked Sendable {
             let surfacesChanged = oldValue.isEnabled != settings.isEnabled
                 || oldValue.enabledSurfaces != settings.enabledSurfaces
                 || oldValue.visualStyle != settings.visualStyle
+                || oldValue.glassTextContrast != settings.glassTextContrast
                 || oldValue.floatingLayout != settings.floatingLayout
                 || oldValue.autoHideWhenStopped != settings.autoHideWhenStopped
+                || oldValue.hideFloatingInFullscreen != settings.hideFloatingInFullscreen
                 || oldValue.lockScreenShowOnlyWhenPlaying != settings.lockScreenShowOnlyWhenPlaying
             if surfacesChanged {
                 DispatchQueue.main.async { [weak self] in
@@ -713,6 +715,27 @@ public final class MusicPlayerManager: @unchecked Sendable {
         var updated = settings
         updated.visualStyle = style
         settings = updated
+    }
+
+    public func setGlassTextContrast(_ mode: GlassTextContrastMode) {
+        var updated = settings
+        updated.glassTextContrast = mode
+        settings = updated
+    }
+
+    public func setHideFloatingInFullscreen(_ hidden: Bool) {
+        var updated = settings
+        updated.hideFloatingInFullscreen = hidden
+        settings = updated
+    }
+
+    public func setPreferredSearchProvider(_ provider: MusicSearchProvider) {
+        var updated = settings
+        updated.preferredSearchProvider = provider
+        settings = updated
+        if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            performSearch()
+        }
     }
 
     public func setFloatingLayout(_ layout: FloatingPlayerLayout) {
@@ -1259,10 +1282,11 @@ public final class MusicPlayerManager: @unchecked Sendable {
             isSearching = false
             return
         }
+        let provider = settings.preferredSearchProvider
         isSearching = true
         pollQueue.async { [weak self] in
             guard let self else { return }
-            let found = self.backend.searchTracks(query: activeQuery)
+            let found = self.backend.searchTracks(query: activeQuery, preferredProvider: provider)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.searchQuery == activeQuery else { return }
                 self.searchResults = found
@@ -1315,6 +1339,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
     }
 
     public func enqueue(_ item: MusicQueueItem) {
+        performHaptic(.alignment)
         let context = queueContextKey(for: track)
         if var removed = removedQueueItemIDsByContext[context] {
             removed.remove(item.id)
@@ -1326,6 +1351,14 @@ public final class MusicPlayerManager: @unchecked Sendable {
         if var cached = queueCache[track.id], !cached.contains(where: { $0.id == item.id }) {
             cached.append(item)
             queueCache[track.id] = cached
+        }
+        let source = item.sourceApp == .other ? resolvedActiveSource() : item.sourceApp
+        beginCommandGeneration()
+        pollQueue.async { [weak self] in
+            self?.backend.sendCommand(.enqueueItem(item), activeSource: source)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                self?.pollNow()
+            }
         }
     }
 
@@ -1586,11 +1619,7 @@ public final class MusicPlayerManager: @unchecked Sendable {
         if isLockScreenPreviewActive {
             return true
         }
-        guard isScreenLocked, settings.enabledSurfaces.contains(.lockScreen) else { return false }
-        if settings.lockScreenShowOnlyWhenPlaying {
-            return track.playbackState == .playing
-        }
-        return true
+        return isScreenLocked && settings.enabledSurfaces.contains(.lockScreen)
     }
 
     public func shutdown() {

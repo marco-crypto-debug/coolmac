@@ -64,6 +64,7 @@ public final class MusicPlayerOverlayPanel: NSPanel {
 @MainActor
 private final class AlwaysActiveGlassEffectView: NSGlassEffectView {
     private nonisolated(unsafe) var observers: [NSObjectProtocol] = []
+    var adaptiveScrimEnabled: Bool = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -108,12 +109,12 @@ private final class AlwaysActiveGlassEffectView: NSGlassEffectView {
     }
 
     func enforceActiveGlass() {
-        style = .clear
+        style = adaptiveScrimEnabled ? .regular : .clear
         if responds(to: NSSelectorFromString("set_subduedState:")) {
             setValue(0, forKey: "_subduedState")
         }
         if responds(to: NSSelectorFromString("set_scrimState:")) {
-            setValue(0, forKey: "_scrimState")
+            setValue(adaptiveScrimEnabled ? 1 : 0, forKey: "_scrimState")
         }
     }
 }
@@ -127,6 +128,7 @@ private final class RoundedGlassPanelContainerView: NSView {
     private var currentCornerRadius: CGFloat
     private var currentStyle: PlayerVisualStyle
     private var currentTintColor: NSColor?
+    private var currentAdaptiveScrim: Bool
     private var hasAppliedInitialConfiguration = false
 
     override var isFlipped: Bool { true }
@@ -136,12 +138,14 @@ private final class RoundedGlassPanelContainerView: NSView {
         cornerRadius: CGFloat,
         style: PlayerVisualStyle,
         tintColor: NSColor?,
+        adaptiveScrim: Bool = false,
         isDraggable: Bool,
         supportsNativeGlass: Bool
     ) {
         self.hostingView = hostingView
         self.currentCornerRadius = cornerRadius
         self.currentStyle = style
+        self.currentAdaptiveScrim = adaptiveScrim
         self.isDraggable = isDraggable
         self.supportsNativeGlass = supportsNativeGlass
         super.init(frame: .zero)
@@ -161,7 +165,7 @@ private final class RoundedGlassPanelContainerView: NSView {
         hostingView.layer?.contentsGravity = .topLeft
         hostingView.autoresizingMask = [.width, .height]
 
-        applyConfiguration(cornerRadius: cornerRadius, style: style, tintColor: tintColor)
+        applyConfiguration(cornerRadius: cornerRadius, style: style, tintColor: tintColor, adaptiveScrim: adaptiveScrim)
     }
 
     @available(*, unavailable)
@@ -214,7 +218,7 @@ private final class RoundedGlassPanelContainerView: NSView {
         CATransaction.commit()
     }
 
-    func applyConfiguration(cornerRadius: CGFloat, style: PlayerVisualStyle, tintColor: NSColor?) {
+    func applyConfiguration(cornerRadius: CGFloat, style: PlayerVisualStyle, tintColor: NSColor?, adaptiveScrim: Bool = false) {
         let previousRadius = currentCornerRadius
         let radiusChanged = abs(previousRadius - cornerRadius) > 0.5
         let wantsNativeGlass = supportsNativeGlass && (style == .liquidGlass || style == .clearGlass)
@@ -225,6 +229,7 @@ private final class RoundedGlassPanelContainerView: NSView {
         if hasAppliedInitialConfiguration
             && !radiusChanged
             && currentStyle == style
+            && currentAdaptiveScrim == adaptiveScrim
             && tintUnchanged
             && wantsNativeGlass == hasNativeGlass {
             return
@@ -236,6 +241,7 @@ private final class RoundedGlassPanelContainerView: NSView {
         currentCornerRadius = cornerRadius
         currentStyle = style
         currentTintColor = tintColor
+        currentAdaptiveScrim = adaptiveScrim
 
         let animateCorner: (CALayer?) -> Void = { targetLayer in
             guard let targetLayer else { return }
@@ -271,6 +277,7 @@ private final class RoundedGlassPanelContainerView: NSView {
                 addSubview(glass)
                 glassViewStorage = glass
             }
+            glass.adaptiveScrimEnabled = adaptiveScrim
             glass.enforceActiveGlass()
             if shouldAnimateCorner {
                 NSAnimationContext.runAnimationGroup { ctx in
@@ -340,6 +347,9 @@ private final class FirstMouseHostingView<Content: View>: NSHostingView<Content>
 @MainActor
 private final class SkyLightLockScreenBridge {
     private typealias MainConnectionFn = @convention(c) () -> Int32
+    private typealias GetActiveSpaceFn = @convention(c) (Int32) -> UInt64
+    private typealias SpaceGetTypeFn = @convention(c) (Int32, UInt64) -> Int32
+    private typealias ManagedDisplayGetCurrentSpaceFn = @convention(c) (Int32, CFString) -> UInt64
     private typealias SpaceCreateFn = @convention(c) (Int32, Int32, Int32) -> UInt64
     private typealias SpaceSetAbsoluteLevelFn = @convention(c) (Int32, UInt64, Int32) -> Int32
     private typealias SpaceAddWindowsFn = @convention(c) (Int32, UInt64, CFArray, Int32) -> Void
@@ -351,6 +361,9 @@ private final class SkyLightLockScreenBridge {
 
     private var handle: UnsafeMutableRawPointer?
     private var mainConnection: MainConnectionFn?
+    private var getActiveSpace: GetActiveSpaceFn?
+    private var spaceGetType: SpaceGetTypeFn?
+    private var managedDisplayGetCurrentSpace: ManagedDisplayGetCurrentSpaceFn?
     private var spaceCreate: SpaceCreateFn?
     private var spaceSetLevel: SpaceSetAbsoluteLevelFn?
     private var spaceAddWindows: SpaceAddWindowsFn?
@@ -368,6 +381,9 @@ private final class SkyLightLockScreenBridge {
         guard let h = dlopen(path, RTLD_LAZY) else { return }
         handle = h
         if let sym = dlsym(h, "SLSMainConnectionID") { mainConnection = unsafeBitCast(sym, to: MainConnectionFn.self) }
+        if let sym = dlsym(h, "SLSGetActiveSpace") { getActiveSpace = unsafeBitCast(sym, to: GetActiveSpaceFn.self) }
+        if let sym = dlsym(h, "SLSSpaceGetType") { spaceGetType = unsafeBitCast(sym, to: SpaceGetTypeFn.self) }
+        if let sym = dlsym(h, "SLSManagedDisplayGetCurrentSpace") { managedDisplayGetCurrentSpace = unsafeBitCast(sym, to: ManagedDisplayGetCurrentSpaceFn.self) }
         if let sym = dlsym(h, "SLSSpaceCreate") { spaceCreate = unsafeBitCast(sym, to: SpaceCreateFn.self) }
         if let sym = dlsym(h, "SLSSpaceSetAbsoluteLevel") { spaceSetLevel = unsafeBitCast(sym, to: SpaceSetAbsoluteLevelFn.self) }
         if let sym = dlsym(h, "SLSSpaceAddWindowsAndRemoveFromSpaces") { spaceAddWindows = unsafeBitCast(sym, to: SpaceAddWindowsFn.self) }
@@ -379,6 +395,27 @@ private final class SkyLightLockScreenBridge {
         if let sym = dlsym(h, "kSLSSpaceAbsoluteLevelNotificationCenterAtScreenLock") {
             lockScreenSpaceLevel = sym.assumingMemoryBound(to: Int32.self).pointee
         }
+    }
+
+    func isCurrentSpaceFullscreen(for screen: NSScreen?) -> Bool {
+        guard let mainConnection, let spaceGetType else { return false }
+        let cid = mainConnection()
+        var spaceID: UInt64 = 0
+        if let screen,
+           let managedDisplayGetCurrentSpace,
+           let screenNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
+            let displayID = CGDirectDisplayID(screenNumber.uint32Value)
+            if let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue(),
+               let uuidString = CFUUIDCreateString(nil, uuid) {
+                spaceID = managedDisplayGetCurrentSpace(cid, uuidString)
+            }
+        }
+        if spaceID == 0, let getActiveSpace {
+            spaceID = getActiveSpace(cid)
+        }
+        guard spaceID != 0 else { return false }
+        // kCGSSpaceFullscreen == 4
+        return spaceGetType(cid, spaceID) == 4
     }
 
     func syncAttachedWindows(_ windowNumbers: [Int]) {
@@ -463,7 +500,18 @@ public final class MusicPlayerWindowCoordinator {
     private var isProgrammaticMove = false
     private var lastTargetFloatingHeight: CGFloat?
     private var floatingResizeGeneration: Int = 0
+    private var isHiddenForBorderlessFullscreen: Bool = false
+    private var fullscreenTransitionTask: Task<Void, Never>?
+    private var fullscreenRestoreTask: Task<Void, Never>?
     nonisolated(unsafe) private var screenObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var workspaceObservers: [NSObjectProtocol] = []
+
+    public static func desiredFloatingCollectionBehavior(hideInFullscreen: Bool) -> NSWindow.CollectionBehavior {
+        if hideInFullscreen {
+            return [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        }
+        return [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+    }
 
     public init(manager: MusicPlayerManager = .shared) {
         self.manager = manager
@@ -507,13 +555,41 @@ public final class MusicPlayerWindowCoordinator {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.repositionAnchoredPanels()
+                self?.handleFullscreenTransitionSignal()
             }
         }
+        let wsNC = NSWorkspace.shared.notificationCenter
+        self.workspaceObservers = [
+            wsNC.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.handleFullscreenTransitionSignal()
+                }
+            },
+            wsNC.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.handleFullscreenTransitionSignal()
+                }
+            }
+        ]
     }
 
     deinit {
+        fullscreenTransitionTask?.cancel()
+        fullscreenRestoreTask?.cancel()
         if let obs = screenObserver {
             NotificationCenter.default.removeObserver(obs)
+        }
+        let wsNC = NSWorkspace.shared.notificationCenter
+        for obs in workspaceObservers {
+            wsNC.removeObserver(obs)
         }
     }
 
@@ -917,8 +993,11 @@ public final class MusicPlayerWindowCoordinator {
 
     private func ensurePanel(for surface: MusicPlayerSurface) {
         if let existing = panels[surface] {
+            if surface == .floating {
+                applyFloatingFullscreenPolicy(to: existing)
+            }
             updatePanelGeometry(existing, for: surface)
-            if !existing.isVisible {
+            if !existing.isVisible && !(surface == .floating && isHiddenForBorderlessFullscreen) {
                 existing.orderFrontRegardless()
             }
             return
@@ -932,17 +1011,126 @@ public final class MusicPlayerWindowCoordinator {
             allowsKeyWindow: true,
             allowsUnconstrainedFrame: false
         )
+        if surface == .floating {
+            panel.collectionBehavior = Self.desiredFloatingCollectionBehavior(
+                hideInFullscreen: manager.settings.hideFloatingInFullscreen
+            )
+        }
         panel.contentView = makeHostingView(for: surface)
         panels[surface] = panel
         installMoveObserver(for: panel, surface: surface)
         updatePanelGeometry(panel, for: surface)
         panel.alphaValue = 1.0
-        panel.orderFrontRegardless()
-        panel.contentView?.layoutSubtreeIfNeeded()
-        panel.displayIfNeeded()
         if surface == .floating {
+            applyFloatingFullscreenPolicy(to: panel)
             syncContainerAppearance(for: surface)
         }
+        if !(surface == .floating && isHiddenForBorderlessFullscreen) {
+            panel.orderFrontRegardless()
+            panel.contentView?.layoutSubtreeIfNeeded()
+            panel.displayIfNeeded()
+        }
+    }
+
+    private func handleFullscreenTransitionSignal() {
+        refreshFloatingFullscreenSuppression(forceOrderFront: true)
+        fullscreenTransitionTask?.cancel()
+        fullscreenTransitionTask = Task { @MainActor [weak self] in
+            for delayMs in [60, 180, 380] {
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard !Task.isCancelled, let self else { return }
+                self.refreshFloatingFullscreenSuppression(forceOrderFront: true)
+            }
+        }
+    }
+
+    private func ensureFullscreenRestoreMonitor() {
+        guard fullscreenRestoreTask == nil else { return }
+        fullscreenRestoreTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, let self else { return }
+                guard self.isHiddenForBorderlessFullscreen, let panel = self.panels[.floating] else {
+                    self.fullscreenRestoreTask = nil
+                    return
+                }
+                self.applyFloatingFullscreenPolicy(to: panel, forceOrderFront: true)
+                if !self.isHiddenForBorderlessFullscreen {
+                    self.fullscreenRestoreTask = nil
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopFullscreenRestoreMonitor() {
+        fullscreenRestoreTask?.cancel()
+        fullscreenRestoreTask = nil
+    }
+
+    private func refreshFloatingFullscreenSuppression(forceOrderFront: Bool = false) {
+        guard let panel = panels[.floating] else {
+            isHiddenForBorderlessFullscreen = false
+            stopFullscreenRestoreMonitor()
+            return
+        }
+        applyFloatingFullscreenPolicy(to: panel, forceOrderFront: forceOrderFront)
+    }
+
+    private func applyFloatingFullscreenPolicy(to panel: MusicPlayerOverlayPanel, forceOrderFront: Bool = false) {
+        let hideEnabled = manager.settings.hideFloatingInFullscreen
+        let targetBehavior = Self.desiredFloatingCollectionBehavior(hideInFullscreen: hideEnabled)
+        if panel.collectionBehavior != targetBehavior {
+            panel.collectionBehavior = targetBehavior
+        }
+
+        let targetScreen = panel.screen ?? NSScreen.main
+        let isFullscreen = skyLightBridge.isCurrentSpaceFullscreen(for: targetScreen)
+            || isFrontmostAppBorderlessFullscreen(on: targetScreen)
+        let shouldSuppress = hideEnabled && isFullscreen
+        let wasHidden = isHiddenForBorderlessFullscreen
+        isHiddenForBorderlessFullscreen = shouldSuppress
+
+        if shouldSuppress {
+            if panel.isVisible || !wasHidden {
+                panel.orderOut(nil)
+            }
+            ensureFullscreenRestoreMonitor()
+        } else {
+            stopFullscreenRestoreMonitor()
+            if manager.settings.isSurfaceEnabled(.floating), (wasHidden || forceOrderFront || !panel.isVisible) {
+                panel.alphaValue = 1.0
+                panel.orderFrontRegardless()
+                panel.displayIfNeeded()
+            }
+        }
+    }
+
+    private func isFrontmostAppBorderlessFullscreen(on screen: NSScreen?) -> Bool {
+        guard let screen, let frontApp = NSWorkspace.shared.frontmostApplication else { return false }
+        if frontApp.bundleIdentifier == Bundle.main.bundleIdentifier || frontApp.bundleIdentifier == "com.apple.finder" {
+            return false
+        }
+        guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        let targetPID = frontApp.processIdentifier
+        let screenFrame = screen.frame
+        let minWidth = screenFrame.width - 4
+        let minHeight = screenFrame.height - 4
+        for info in windowList {
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid == targetPID else { continue }
+            let layer = (info[kCGWindowLayer as String] as? Int) ?? 0
+            guard layer == 0 else { continue }
+            let alpha = (info[kCGWindowAlpha as String] as? Double) ?? 1.0
+            guard alpha > 0.01 else { continue }
+            guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict) else { continue }
+            if bounds.width >= minWidth && bounds.height >= minHeight {
+                return true
+            }
+        }
+        return false
     }
 
     private func closePanel(for surface: MusicPlayerSurface) {
@@ -1070,9 +1258,13 @@ public final class MusicPlayerWindowCoordinator {
                 || manager.isAudioOutputDrawerOpen
                 || manager.settings.floatingLayout == .expanded
             return isTall ? 34 : 26
-        case .lockScreen, .menuBar:
+        case .lockScreen:
             return 0
         }
+    }
+
+    private func desiredAdaptiveScrim(for surface: MusicPlayerSurface) -> Bool {
+        surface == .floating && manager.settings.glassTextContrast == .adaptiveScrim
     }
 
     private func desiredNativeGlassTint(for surface: MusicPlayerSurface) -> NSColor? {
@@ -1083,6 +1275,9 @@ public final class MusicPlayerWindowCoordinator {
         if isRichDark {
             return NSColor.black.withAlphaComponent(0.16)
         }
+        if desiredAdaptiveScrim(for: surface) {
+            return NSColor.black.withAlphaComponent(0.12)
+        }
         return nil
     }
 
@@ -1091,7 +1286,8 @@ public final class MusicPlayerWindowCoordinator {
         container.applyConfiguration(
             cornerRadius: desiredCornerRadius(for: surface),
             style: manager.settings.visualStyle,
-            tintColor: desiredNativeGlassTint(for: surface)
+            tintColor: desiredNativeGlassTint(for: surface),
+            adaptiveScrim: desiredAdaptiveScrim(for: surface)
         )
     }
 
@@ -1106,8 +1302,6 @@ public final class MusicPlayerWindowCoordinator {
             )
         case .lockScreen:
             rootView = AnyView(LockScreenMusicPlayerView(manager: manager, isPreview: false))
-        case .menuBar:
-            rootView = AnyView(EmptyView())
         }
 
         let hosting = NSHostingView(rootView: rootView)
@@ -1122,12 +1316,13 @@ public final class MusicPlayerWindowCoordinator {
                 cornerRadius: desiredCornerRadius(for: surface),
                 style: manager.settings.visualStyle,
                 tintColor: desiredNativeGlassTint(for: surface),
+                adaptiveScrim: desiredAdaptiveScrim(for: surface),
                 isDraggable: true,
                 supportsNativeGlass: true
             )
             panelContainers[surface] = container
             return container
-        case .lockScreen, .menuBar:
+        case .lockScreen:
             return hosting
         }
     }
@@ -1147,8 +1342,6 @@ public final class MusicPlayerWindowCoordinator {
             return NSRect(origin: origin, size: CGSize(width: Self.floatingWidth, height: height))
         case .lockScreen:
             return full
-        case .menuBar:
-            return .zero
         }
     }
 
@@ -1156,7 +1349,7 @@ public final class MusicPlayerWindowCoordinator {
         switch surface {
         case .floating:
             updateFloatingPanelHeight()
-        case .lockScreen, .menuBar:
+        case .lockScreen:
             break
         }
     }
@@ -2434,37 +2627,73 @@ public struct FloatingMusicPlayerView: View {
         }
     }
 
+    @ViewBuilder
+    private func applyGlassTextContrast<Content: View>(_ content: Content, usesGlass: Bool) -> some View {
+        if !usesGlass {
+            content
+        } else {
+            switch manager.settings.glassTextContrast {
+            case .standard:
+                content
+                    .shadow(color: textContrastShadow, radius: 2.2, x: 0, y: 0.7)
+            case .crispHalo:
+                content
+                    .shadow(color: Color.black.opacity(0.64), radius: 1.2, x: 0, y: 0.6)
+                    .shadow(color: Color.black.opacity(0.36), radius: 5.0, x: 0, y: 1.5)
+            case .adaptiveScrim:
+                content
+                    .shadow(color: Color.black.opacity(0.45), radius: 1.8, x: 0, y: 0.7)
+            }
+        }
+    }
+
     public var body: some View {
+        let usesGlassStyle = (manager.settings.visualStyle == .liquidGlass || manager.settings.visualStyle == .clearGlass)
+        let usesCrispHaloScrim = usesGlassStyle && manager.settings.glassTextContrast == .crispHalo
         Color.clear
             .frame(width: MusicPlayerWindowCoordinator.floatingWidth)
             .frame(maxHeight: .infinity)
             .overlay(alignment: .top) {
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
-                        let usesGlassShadow = (manager.settings.visualStyle == .liquidGlass || manager.settings.visualStyle == .clearGlass)
-                        Group {
-                            switch cardVisualState {
-                            case .lyrics:
-                                combinedLyricsCardBody
-                                    .transition(cardTransition)
-                            case .queue:
-                                combinedQueueCardBody
-                                    .transition(cardTransition)
-                            case .audioOutput:
-                                audioOutputCardBody
-                                    .transition(cardTransition)
-                            case .expanded:
-                                expandedCardBody
-                                    .transition(cardTransition)
-                            case .compact:
-                                compactCardBody
-                                    .transition(cardTransition)
-                            }
+                        if usesCrispHaloScrim {
+                            RadialGradient(
+                                colors: [
+                                    Color.black.opacity(0.18),
+                                    Color.black.opacity(0.08),
+                                    Color.clear
+                                ],
+                                center: .center,
+                                startRadius: 10,
+                                endRadius: 175
+                            )
+                            .allowsHitTesting(false)
                         }
-                        .shadow(color: usesGlassShadow ? textContrastShadow : .clear, radius: 2.2, x: 0, y: 0.7)
 
-                        floatingTrackInfoOverlay
-                            .shadow(color: usesGlassShadow ? textContrastShadow : .clear, radius: 2.2, x: 0, y: 0.7)
+                        applyGlassTextContrast(
+                            Group {
+                                switch cardVisualState {
+                                case .lyrics:
+                                    combinedLyricsCardBody
+                                        .transition(cardTransition)
+                                case .queue:
+                                    combinedQueueCardBody
+                                        .transition(cardTransition)
+                                case .audioOutput:
+                                    audioOutputCardBody
+                                        .transition(cardTransition)
+                                case .expanded:
+                                    expandedCardBody
+                                        .transition(cardTransition)
+                                case .compact:
+                                    compactCardBody
+                                        .transition(cardTransition)
+                                }
+                            },
+                            usesGlass: usesGlassStyle
+                        )
+
+                        applyGlassTextContrast(floatingTrackInfoOverlay, usesGlass: usesGlassStyle)
                             .matchedGeometryEffect(
                                 id: "floatingTrackInfo",
                                 in: artworkHeroNamespace,
@@ -2506,11 +2735,12 @@ public struct FloatingMusicPlayerView: View {
                     .animation(cardAnimation, value: cardVisualState)
 
                     if bottomDrawerState != .none {
-                        let usesGlassShadow = (manager.settings.visualStyle == .liquidGlass || manager.settings.visualStyle == .clearGlass)
-                        VStack(spacing: 0) {
-                            activeDrawerSection
-                        }
-                        .shadow(color: usesGlassShadow ? textContrastShadow : .clear, radius: 2.0, x: 0, y: 0.6)
+                        applyGlassTextContrast(
+                            VStack(spacing: 0) {
+                                activeDrawerSection
+                            },
+                            usesGlass: usesGlassStyle
+                        )
                         .id(bottomDrawerState)
                         .frame(width: MusicPlayerWindowCoordinator.floatingWidth, alignment: .top)
                         .clipped()
@@ -2556,6 +2786,28 @@ public struct FloatingMusicPlayerView: View {
                             Text(style.title)
                         }
                     }
+                }
+            }
+            Menu(L("Text Contrast", "字體對比度")) {
+                ForEach(GlassTextContrastMode.allCases) { mode in
+                    Button {
+                        manager.setGlassTextContrast(mode)
+                    } label: {
+                        if manager.settings.glassTextContrast == mode {
+                            Label(mode.title, systemImage: "checkmark")
+                        } else {
+                            Text(mode.title)
+                        }
+                    }
+                }
+            }
+            Button {
+                manager.setHideFloatingInFullscreen(!manager.settings.hideFloatingInFullscreen)
+            } label: {
+                if manager.settings.hideFloatingInFullscreen {
+                    Label(L("Hide in Full Screen", "全屏幕自動隱藏"), systemImage: "checkmark")
+                } else {
+                    Text(L("Hide in Full Screen", "全屏幕自動隱藏"))
                 }
             }
             Divider()
@@ -4316,7 +4568,9 @@ private struct FloatingSearchDrawer: View {
                                             artist: result.artist,
                                             album: result.album,
                                             duration: result.duration,
-                                            sourceApp: result.sourceApp
+                                            sourceApp: result.sourceApp,
+                                            artworkURL: result.artworkURL,
+                                            persistentID: result.persistentID
                                         )
                                     )
                                 } label: {
