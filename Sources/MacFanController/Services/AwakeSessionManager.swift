@@ -48,6 +48,9 @@ public final class AwakeSessionManager {
     private var displayAssertionID: UInt32?
     private var countdownTimer: Timer?
     private var lowPowerHeldByFloorRule: Bool = false
+    private var postWakeBrightnessTask: Task<Void, Never>?
+    public var postWakeBrightnessGuardDelays: [TimeInterval]
+    public var onBuiltinLidDarkeningChanged: (@MainActor (Bool) -> Void)?
 
     private var settingsURL: URL { storageDirectory.appendingPathComponent("awake-settings.json") }
     private var sessionURL: URL { storageDirectory.appendingPathComponent("awake-session.json") }
@@ -62,6 +65,12 @@ public final class AwakeSessionManager {
         self.backend = backend
         self.clock = clock
         self.autoStartObservers = autoStartObservers
+        self.postWakeBrightnessGuardDelays = autoStartObservers ? [0.35, 1.0] : []
+        if autoStartObservers {
+            self.onBuiltinLidDarkeningChanged = { active in
+                DisplayControlManager.shared.setBuiltinLidDarkening(active)
+            }
+        }
         if let storageDirectory {
             self.storageDirectory = storageDirectory
         } else {
@@ -366,6 +375,7 @@ public final class AwakeSessionManager {
     }
 
     public func cleanupOnTermination() {
+        cancelPostWakeBrightnessGuard()
         stopCountdownTimer()
         backend.stopObservingLid()
         releaseAllAssertions()
@@ -392,6 +402,7 @@ public final class AwakeSessionManager {
                 journal.savedDisplayBrightness = nil
             }
         }
+        onBuiltinLidDarkeningChanged?(false)
 
         if journal.sleepDisabledByUs {
             if backend.setClosedLidSleepDisabledSynchronously(false) {
@@ -408,15 +419,51 @@ public final class AwakeSessionManager {
 
     // MARK: - Internal Actions
 
+    private func cancelPostWakeBrightnessGuard() {
+        postWakeBrightnessTask?.cancel()
+        postWakeBrightnessTask = nil
+    }
+
+    private func schedulePostWakeBrightnessGuard(target: Float) {
+        cancelPostWakeBrightnessGuard()
+        guard target > 0.05, !postWakeBrightnessGuardDelays.isEmpty else { return }
+        let delays = postWakeBrightnessGuardDelays
+        postWakeBrightnessTask = Task { @MainActor [weak self] in
+            var elapsed: TimeInterval = 0
+            for delay in delays {
+                let delta = max(0, delay - elapsed)
+                elapsed = delay
+                if delta > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(delta * 1_000_000_000))
+                }
+                guard !Task.isCancelled, let self, self.lidState == .open else { return }
+                if let pending = self.journal.savedDisplayBrightness {
+                    if self.backend.setBuiltinDisplayBrightness(pending) {
+                        self.journal.savedDisplayBrightness = nil
+                        self.persistJournal()
+                    }
+                } else if let live = self.backend.getBuiltinDisplayBrightness(),
+                          (live <= 0.05 || (target > 0.15 && live < min(target * 0.5, 0.25))) {
+                    _ = self.backend.setBuiltinDisplayBrightness(target)
+                }
+            }
+        }
+    }
+
     private func applyLidClosedActions() async {
+        cancelPostWakeBrightnessGuard()
+
         if settings.lockScreenOnLidClose {
             _ = backend.lockScreenImmediately()
         }
 
         if settings.darkenDisplayOnLidClose {
+            onBuiltinLidDarkeningChanged?(true)
             if journal.savedDisplayBrightness == nil, let brightness = backend.getBuiltinDisplayBrightness() {
-                journal.savedDisplayBrightness = brightness
-                persistJournal()
+                if brightness > 0.02 {
+                    journal.savedDisplayBrightness = brightness
+                    persistJournal()
+                }
                 _ = backend.setBuiltinDisplayBrightness(0.0)
                 backend.requestDisplaySleep()
             }
@@ -442,8 +489,23 @@ public final class AwakeSessionManager {
     }
 
     private func undoLidActions(restoreLowPower: Bool) async {
-        if restoreLowPower && journal.lowPowerSetByUs {
-            await disableLowPowerIfSetByUs()
+        cancelPostWakeBrightnessGuard()
+
+        if let disp = journal.savedDisplayBrightness {
+            backend.wakeDisplay()
+            if backend.setBuiltinDisplayBrightness(disp) {
+                journal.savedDisplayBrightness = nil
+            }
+            onBuiltinLidDarkeningChanged?(false)
+            schedulePostWakeBrightnessGuard(target: disp)
+        } else {
+            onBuiltinLidDarkeningChanged?(false)
+        }
+
+        if let kb = journal.savedKeyboardBrightness {
+            if backend.setKeyboardBrightness(kb) {
+                journal.savedKeyboardBrightness = nil
+            }
         }
 
         if !journal.savedAudioOutputs.isEmpty {
@@ -456,23 +518,16 @@ public final class AwakeSessionManager {
             journal.savedAudioOutputs = remaining
         }
 
-        if let kb = journal.savedKeyboardBrightness {
-            if backend.setKeyboardBrightness(kb) {
-                journal.savedKeyboardBrightness = nil
-            }
-        }
-
-        if let disp = journal.savedDisplayBrightness {
-            if backend.setBuiltinDisplayBrightness(disp) {
-                journal.savedDisplayBrightness = nil
-            }
-            backend.wakeDisplay()
+        if restoreLowPower && journal.lowPowerSetByUs {
+            await disableLowPowerIfSetByUs()
         }
 
         persistJournal()
     }
 
     private func undoJournaledSideEffects() async {
+        cancelPostWakeBrightnessGuard()
+
         if !journal.savedAudioOutputs.isEmpty {
             var remaining: [SavedAudioMuteEntry] = []
             for entry in journal.savedAudioOutputs.reversed() {
@@ -490,13 +545,14 @@ public final class AwakeSessionManager {
         }
 
         if let disp = journal.savedDisplayBrightness {
-            if backend.setBuiltinDisplayBrightness(disp) {
-                journal.savedDisplayBrightness = nil
-            }
             if lidState == .open {
                 backend.wakeDisplay()
             }
+            if backend.setBuiltinDisplayBrightness(disp) {
+                journal.savedDisplayBrightness = nil
+            }
         }
+        onBuiltinLidDarkeningChanged?(false)
 
         if journal.lowPowerSetByUs {
             await disableLowPowerIfSetByUs()

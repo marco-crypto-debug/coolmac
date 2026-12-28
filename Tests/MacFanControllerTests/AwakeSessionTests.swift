@@ -639,4 +639,34 @@ final class AwakeSessionTests: XCTestCase {
         )
         XCTAssertTrue(backend.restoreAudioOutput(ghostDevice))
     }
+
+    @MainActor
+    func testLidOpenPostWakeBrightnessGuardRestoresSnappedLowBrightness() async {
+        let (manager, backend, _, _) = makeManager()
+        manager.settings.allowClosedLid = true
+        manager.settings.darkenDisplayOnLidClose = true
+        manager.settings.lockScreenOnLidClose = true
+        manager.settings.lowPowerOnLidClose = false
+        manager.settings.muteAudioOnLidClose = false
+        manager.postWakeBrightnessGuardDelays = [0.02]
+
+        var lidDarkeningEvents: [Bool] = []
+        manager.onBuiltinLidDarkeningChanged = { lidDarkeningEvents.append($0) }
+
+        await manager.startSession(duration: 1800)
+        await manager.handleLidStateChange(.closed)
+        XCTAssertEqual(lidDarkeningEvents, [true])
+        XCTAssertEqual(backend.displayBrightness, 0.0, accuracy: 0.01)
+        XCTAssertEqual(manager.journal.savedDisplayBrightness ?? -1, 0.75, accuracy: 0.01)
+
+        await manager.handleLidStateChange(.open)
+        XCTAssertEqual(lidDarkeningEvents, [true, false])
+        XCTAssertEqual(backend.displayWakeRequests, 1)
+        XCTAssertEqual(backend.displayBrightness, 0.75, accuracy: 0.01)
+
+        // Simulate macOS CoreBrightness snapping backlight back down to near-zero right after panel wake.
+        backend.displayBrightness = 0.04
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(backend.displayBrightness, 0.75, accuracy: 0.01)
+    }
 }

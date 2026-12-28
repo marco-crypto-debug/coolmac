@@ -2787,6 +2787,138 @@ final class FanControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testLidCloseMidFadeOrDarkenedBrightnessNeverPullsDownRestoredBrightness() throws {
+        final class LidBrightnessRaceBackend: DisplayControlBackend {
+            var isScreenLocked: Bool = false
+            var xdrPaused: Bool = false
+            var simulatedCurEDR: Double = 8.0
+            var liveNativeBrightness: Double = 0.78
+            var setNativeBrightnessCalls: [Double] = []
+            var simulatedTopRed: Float = 1.0
+
+            func fetchDisplays(
+                savedSettings: [String: DisplayPerScreenSettings],
+                queryDDC: Bool,
+                onDDCUpdate: @escaping @MainActor (CGDirectDisplayID, Int?, Int?, Int?, Bool?, UInt16?) -> Void
+            ) -> [ManagedDisplayInfo] {
+                let s = savedSettings["1552-41038-1-Built-in Retina Display"] ?? DisplayPerScreenSettings()
+                return [
+                    ManagedDisplayInfo(
+                        id: 1,
+                        name: "Built-in Retina Display",
+                        vendorID: 1552,
+                        modelID: 41038,
+                        serialNumber: 1,
+                        isBuiltIn: true,
+                        isMain: true,
+                        supportsNativeBrightness: true,
+                        supportsXDRBoost: true,
+                        currentEDRHeadroom: simulatedCurEDR,
+                        maxPotentialEDRHeadroom: 16.0,
+                        nativeBrightness: liveNativeBrightness,
+                        softwareBrightness: s.softwareBrightness,
+                        colorWarmth: s.colorWarmth,
+                        xdrBoostEnabled: s.xdrBoostEnabled,
+                        xdrBoostIntensity: s.xdrBoostIntensity
+                    )
+                ]
+            }
+            func getNativeBrightness(for displayID: CGDirectDisplayID) -> Double? { liveNativeBrightness }
+            func setNativeBrightness(_ brightness: Double, for displayID: CGDirectDisplayID) -> Bool {
+                liveNativeBrightness = brightness
+                setNativeBrightnessCalls.append(brightness)
+                return true
+            }
+            func writeDDC(_ vcp: DDCVCPCode, value: UInt16, for displayID: CGDirectDisplayID) {}
+            func effectiveGammaSettings(_ settings: DisplayPerScreenSettings, for display: ManagedDisplayInfo) -> DisplayPerScreenSettings {
+                LiveDisplayControlBackend.resolvedGammaSettings(
+                    settings,
+                    isBuiltIn: display.isBuiltIn,
+                    currentEDRHeadroom: simulatedCurEDR,
+                    maxPotentialEDRHeadroom: display.maxPotentialEDRHeadroom,
+                    isScreenLocked: isScreenLocked,
+                    isScreenSleeping: xdrPaused,
+                    isXDRTriggerActive: !xdrPaused
+                )
+            }
+            func applyGamma(_ settings: DisplayPerScreenSettings, to displayID: CGDirectDisplayID) -> Bool {
+                simulatedTopRed = Float(settings.softwareBrightness * settings.xdrBoostGain)
+                return true
+            }
+            func restoreAllColorTables() { simulatedTopRed = 1.0 }
+            func gammaTableTopRed(for displayID: CGDirectDisplayID) -> Float? { simulatedTopRed }
+            func setXDRBoost(enabled: Bool, intensity: Double, for displayID: CGDirectDisplayID) {}
+            func disableAllXDRBoosts() {}
+            func setXDRSleepPaused(_ paused: Bool) { xdrPaused = paused }
+        }
+
+        let suiteName = "com.coolmac.tests.lidbrightness.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = LidBrightnessRaceBackend()
+        let manager = DisplayControlManager(
+            backend: backend,
+            userDefaults: defaults,
+            observeSystemNotifications: false,
+            autoLoadDisplays: true
+        )
+        defer { manager.cleanupOnTermination() }
+
+        manager.setXDRBoost(enabled: true, intensity: 0.85, for: 1)
+        backend.setNativeBrightnessCalls.removeAll()
+
+        // Case 1: Mid-fade lid-close brightness (0.08) captured during sleep must NEVER pull
+        // down the real restored brightness (0.78) when the lid reopens and unlocks.
+        backend.liveNativeBrightness = 0.08
+        manager.handleScreenSleep(true)
+
+        // On lid reopen, macOS / Keep Awake restores brightness to 0.78 while still on Lock Screen.
+        backend.liveNativeBrightness = 0.78
+        backend.isScreenLocked = true
+        manager.handleScreenSleep(false)
+
+        // Compensation must re-anchor to 0.78 (raising it), never pulling it down to ~0.11.
+        XCTAssertGreaterThanOrEqual(backend.liveNativeBrightness, 0.78)
+        XCTAssertFalse(backend.setNativeBrightnessCalls.contains { $0 < 0.75 })
+
+        // Unlock restores back to 0.78, not 0.08.
+        backend.isScreenLocked = false
+        manager.handleScreenLock(false)
+        XCTAssertEqual(backend.liveNativeBrightness, 0.78, accuracy: 0.01)
+
+        // Case 2: Keep Awake lid-close darkening (0.0) prevents poisoning preLockNativeBrightness.
+        backend.setNativeBrightnessCalls.removeAll()
+        manager.setBuiltinLidDarkening(true)
+        backend.liveNativeBrightness = 0.0
+        backend.isScreenLocked = true
+        manager.handleScreenSleep(true)
+        manager.handleScreenLock(true)
+
+        // Keep Awake restores 0.78 and releases lid darkening before wake/unlock.
+        backend.liveNativeBrightness = 0.78
+        manager.setBuiltinLidDarkening(false)
+        manager.handleScreenSleep(false)
+        XCTAssertGreaterThanOrEqual(backend.liveNativeBrightness, 0.78)
+
+        backend.isScreenLocked = false
+        manager.handleScreenLock(false)
+        XCTAssertEqual(backend.liveNativeBrightness, 0.78, accuracy: 0.01)
+
+        // Case 3: If the user manually changes brightness on Lock Screen away from boostedTarget,
+        // unlocking must respect their manual brightness rather than reverting it.
+        backend.liveNativeBrightness = 0.65
+        backend.isScreenLocked = true
+        manager.handleScreenLock(true)
+        XCTAssertGreaterThan(backend.liveNativeBrightness, 0.66)
+        // User manually drags brightness down to 0.45 on Lock Screen.
+        backend.liveNativeBrightness = 0.45
+        backend.isScreenLocked = false
+        manager.handleScreenLock(false)
+        XCTAssertEqual(backend.liveNativeBrightness, 0.45, accuracy: 0.01)
+    }
+
+    @MainActor
     func testXDRWakeResidualLUTCleanupAndLockRaceProtection() throws {
         final class ResidualWakeBackend: DisplayControlBackend {
             var isScreenLocked: Bool = false

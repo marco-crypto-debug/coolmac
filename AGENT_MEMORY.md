@@ -1,7 +1,7 @@
 # 🧠 Project Agent Memory: coolmac
 
 > **專案名稱 Project**: `coolmac`
-> **最後更新時間 Last Updated**: `2026-12-26 19:28:00 +0800`
+> **最後更新時間 Last Updated**: `2026-12-28 23:29:00 +0800`
 > **適用 Agents**: OpenCode, Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, OmO
 
 ---
@@ -25,6 +25,12 @@
 
 ## 🕒 1. Episodic Action Timeline (以前的 Agent 做了些什麼)
 <!-- EPISODIC_LOG_START -->
+### 🔹 [2026-12-28T23:29:00+08:00] @OpenCode
+- **Summary**: Fixed post-lid-close/reopen sudden brightness drop bug across `AwakeSessionManager` and `DisplayControlManager`; added 2 regression tests (`120/120` tests green).
+- **Root Causes & Fixes**:
+  1. **Cross-Service Brightness Clobber (`DisplayControlManager.swift` ↔ `AwakeSessionManager.swift`)**: When Keep Awake closed-lid darkening (`darkenDisplayOnLidClose`) slammed built-in brightness to `0.0` (or macOS faded the backlight on lid close) before `screensDidSleep` / `screenIsLocked` arrived, `DisplayControlManager.capturePreLockNativeBrightnessIfNeeded()` captured `0.0` or a mid-fade low value (`~0.05–0.15`). On lid reopen/unlock, `applyLockScreenBrightnessCompensation()` and `restorePreLockNativeBrightness()` pulled the restored display brightness back down to that poisoned low value. Added `DisplayControlManager.setBuiltinLidDarkening(_:)` coordination, rejected `<= 0.02` captures, made lock-screen compensation strictly monotonic (re-anchoring to live brightness if higher than a stale snapshot, never lowering), respected manual user brightness changes on unlock via `boostedTarget` drift check, and pruned unboosted snapshots on unlock.
+  2. **Lid-Open Wake/Brightness Ordering & CoreBrightness Snap-Back (`AwakeSessionManager.swift`)**: `undoLidActions()` previously called `setBuiltinDisplayBrightness` before `wakeDisplay()` and after awaiting `pmset` Low Power restoration, allowing macOS panel wake to discard or snap brightness back to near-zero. Now calls `wakeDisplay()` before `setBuiltinDisplayBrightness(disp)` immediately on lid open (prior to `pmset`), skips saving `<= 0.02` mid-fade readings on lid close, and runs a cancellable post-wake brightness guard (`0.35s`, `1.0s`) that re-asserts `disp` if hardware brightness snaps back down.
+
 ### 🔹 [2026-12-26T23:08:00+08:00] @OpenCode
 - **Summary**: Fixed Notch expansion middle gap, Floating Player button-press refresh & text re-scroll, and Lock Screen bottom-right double-button pill parity against reverse-engineered Liqoria v2.4 (`NotchPlayerPanel`, `LockScreenDoubleButtons`, `br_compare.jpg`); verified `18/18` `MusicPlayerTests` green.
 - **Root Causes & Fixes**:

@@ -260,7 +260,7 @@
       'mp.spec3Body': '採用真正 macOS 26+ NSGlassEffectView 折射材質，未點擊視窗時依然保持完整玻璃模糊效果，搭配專輯取色光暈與 60fps 即時音波。',
       'mp.spec4Title': '同步歌詞與音訊輸出切換',
       'mp.spec4Body': '自動透過 LRCLIB 抓取時間軸同步歌詞，支援單曲時間偏移與字體縮放，並內建 CoreAudio 輸出切換器，秒切 AirPods、喇叭與外接 DAC。',
-      'inst.s1Body': '打開下載完成的 <code>CoolMac.dmg</code> (10.0 MB)，將 <code>CoolMac.app</code> 移至 <code>/Applications</code> 資料夾。',
+      'inst.s1Body': '打開下載完成的 <code>CoolMac.dmg</code> (10.1 MB)，將 <code>CoolMac.app</code> 移至 <code>/Applications</code> 資料夾。',
       'inst.s2Title': '首次啟動請按右鍵 →「打開」。',
       'inst.s2Body': 'CoolMac 為獨立免費發行，首次啟動請於 Finder 對 App 按右鍵選「打開」以通過 macOS Gatekeeper 驗證。',
       'inst.s3Title': '需要改寫轉速時再透過 Touch ID 授權。',

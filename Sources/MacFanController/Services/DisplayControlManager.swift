@@ -334,7 +334,8 @@ public final class DisplayControlManager {
     private var engagedXDRGain: [CGDirectDisplayID: Double] = [:]
     private var lastAppliedLUTGain: [CGDirectDisplayID: Double] = [:]
     private var gammaReadbackClampedToUnity: Set<CGDirectDisplayID> = []
-    private var preLockNativeBrightness: [CGDirectDisplayID: (original: Double, appliedGain: Double, didBoost: Bool)] = [:]
+    private var preLockNativeBrightness: [CGDirectDisplayID: (original: Double, appliedGain: Double, didBoost: Bool, boostedTarget: Double)] = [:]
+    private var isBuiltinLidDarkening = false
     private var lutRampTimer: Timer?
     private var colorWatchdogTimer: Timer?
     private var isScreenSleeping = false
@@ -946,31 +947,60 @@ public final class DisplayControlManager {
         return min(1.0, clampedNative * pow(clampedGain, 1.0 / 2.2))
     }
 
+    public func setBuiltinLidDarkening(_ active: Bool) {
+        isBuiltinLidDarkening = active
+        if active {
+            for display in displays where display.isBuiltIn {
+                preLockNativeBrightness.removeValue(forKey: display.id)
+            }
+        }
+    }
+
     private func capturePreLockNativeBrightnessIfNeeded() {
         for display in displays where display.xdrBoostEnabled && display.supportsXDRBoost && display.supportsNativeBrightness {
+            if isBuiltinLidDarkening && display.isBuiltIn { continue }
             if preLockNativeBrightness[display.id] != nil { continue }
             guard let currentNative = backend.getNativeBrightness(for: display.id) ?? display.nativeBrightness else {
                 continue
             }
+            // Never capture zero or near-zero readings produced while macOS or Keep Awake
+            // is fading/darkening the panel on lid close.
+            guard currentNative > 0.02 else { continue }
             let gain = engagedXDRGain[display.id] ?? (1.0 + display.xdrBoostIntensity)
             guard gain > 1.01 else { continue }
-            preLockNativeBrightness[display.id] = (original: currentNative, appliedGain: gain, didBoost: false)
+            preLockNativeBrightness[display.id] = (original: currentNative, appliedGain: gain, didBoost: false, boostedTarget: currentNative)
         }
     }
 
     private func applyLockScreenBrightnessCompensation() {
         capturePreLockNativeBrightnessIfNeeded()
         for (displayID, entry) in preLockNativeBrightness where !entry.didBoost {
+            if isBuiltinLidDarkening, let disp = displays.first(where: { $0.id == displayID }), disp.isBuiltIn {
+                continue
+            }
+            let liveNative = backend.getNativeBrightness(for: displayID)
+            if let liveNative, liveNative <= 0.02 {
+                continue
+            }
+            // If the live hardware brightness is significantly higher than a stale/mid-fade
+            // pre-lock snapshot, re-anchor to the live value so lock-screen compensation
+            // can NEVER pull a bright display down to a low pre-sleep reading.
+            var effectiveOriginal = entry.original
+            if let liveNative, liveNative > entry.original + 0.05 {
+                effectiveOriginal = liveNative
+                preLockNativeBrightness[displayID] = (original: liveNative, appliedGain: entry.appliedGain, didBoost: false, boostedTarget: liveNative)
+            }
             let target = Self.lockScreenMatchedNativeBrightness(
-                unlockedNativeBrightness: entry.original,
+                unlockedNativeBrightness: effectiveOriginal,
                 xdrBoostGain: entry.appliedGain
             )
-            if target > entry.original + 0.005 {
+            let floorNative = max(effectiveOriginal, liveNative ?? 0.0)
+            if target > floorNative + 0.005 {
                 if backend.setNativeBrightness(target, for: displayID) {
                     if let idx = displays.firstIndex(where: { $0.id == displayID }) {
                         displays[idx].nativeBrightness = target
                     }
-                    preLockNativeBrightness[displayID] = (original: entry.original, appliedGain: entry.appliedGain, didBoost: true)
+                    preLockNativeBrightness[displayID] = (original: effectiveOriginal, appliedGain: entry.appliedGain, didBoost: true, boostedTarget: target)
                 }
             }
         }
@@ -978,6 +1008,19 @@ public final class DisplayControlManager {
 
     private func restorePreLockNativeBrightness(for displayID: CGDirectDisplayID) {
         guard let saved = preLockNativeBrightness.removeValue(forKey: displayID), saved.didBoost else {
+            return
+        }
+        guard saved.original > 0.02 else { return }
+        if isBuiltinLidDarkening, let disp = displays.first(where: { $0.id == displayID }), disp.isBuiltIn {
+            return
+        }
+        // If the user or OS already changed hardware brightness away from our boosted lock-screen
+        // target, respect their current level rather than overwriting it with a stale snapshot.
+        if let liveNative = backend.getNativeBrightness(for: displayID),
+           abs(liveNative - saved.boostedTarget) > 0.08 {
+            if let idx = displays.firstIndex(where: { $0.id == displayID }) {
+                displays[idx].nativeBrightness = liveNative
+            }
             return
         }
         _ = backend.setNativeBrightness(saved.original, for: displayID)
@@ -1069,6 +1112,7 @@ public final class DisplayControlManager {
 
     private func resumeXDRFromSleepOrLock() {
         guard !hasCleanedUp, !isScreenSleeping, !isScreenLocked else { return }
+        preLockNativeBrightness = preLockNativeBrightness.filter { $0.value.didBoost }
         backend.setXDRSleepPaused(false)
         updateColorWatchdog()
         reapplyActiveColorAndXDR()
