@@ -9,6 +9,7 @@
   --color-primary: #0066cc;
   --color-primary-focus: #0071e3;
   --color-primary-on-dark: #2997ff;
+  --color-on-primary: #ffffff;
 
   /* Surfaces */
   --color-canvas: #ffffff;
@@ -2052,7 +2053,7 @@ button {
 }
 
 .release-search:focus {
-  outline: 2px solid var(--color-focus-ring);
+  outline: 2px solid var(--color-primary-focus);
   outline-offset: 1px;
 }
 
@@ -2096,9 +2097,9 @@ button {
 .release-row__badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: var(--radius-pill);
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-focus);
   color: var(--color-on-primary);
   font-size: 11px;
   font-weight: 600;
@@ -2131,7 +2132,7 @@ button {
 .release-row__links {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -2140,15 +2141,20 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  padding: 0 14px;
+  height: 34px;
+  padding: 0 16px;
   border-radius: var(--radius-pill);
-  background-color: var(--color-primary);
+  background-color: var(--color-ink);
   color: var(--color-on-primary);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.1px;
   white-space: nowrap;
   transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.release-btn-dmg:hover {
+  background-color: var(--color-surface-black);
 }
 
 .release-btn-dmg:active {
@@ -2159,12 +2165,14 @@ button {
   display: inline-flex;
   align-items: center;
   font-size: 13px;
-  font-weight: 500;
-  color: var(--color-primary);
+  font-weight: 600;
+  color: var(--color-ink-muted-80);
   white-space: nowrap;
+  transition: color 0.14s ease;
 }
 
 .release-link-gh:hover {
+  color: var(--color-ink);
   text-decoration: underline;
 }
 
