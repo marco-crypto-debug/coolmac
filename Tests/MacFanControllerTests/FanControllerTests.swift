@@ -780,7 +780,10 @@ final class FanControllerTests: XCTestCase {
 
         func capture<V: View>(_ view: V, size: NSSize? = nil, dark: Bool, filename: String) throws {
             let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
-            let themed = view.environment(\.colorScheme, dark ? .dark : .light)
+            let scale: CGFloat = renderDir != nil ? 3.0 : 2.0
+            let themed = view
+                .environment(\.colorScheme, dark ? .dark : .light)
+                .environment(\.displayScale, scale)
             let hosting: NSHostingView<AnyView>
             let targetSize: NSSize
             if let explicitSize = size {
@@ -801,10 +804,24 @@ final class FanControllerTests: XCTestCase {
                 hosting.layoutSubtreeIfNeeded()
             }
 
-            guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
+            let pixelW = Int(ceil(targetSize.width * scale))
+            let pixelH = Int(ceil(targetSize.height * scale))
+            guard let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: pixelW,
+                pixelsHigh: pixelH,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ) else {
                 XCTFail("Failed to allocate bitmapImageRep for \(filename)")
                 return
             }
+            rep.size = targetSize
             appearance.performAsCurrentDrawingAppearance {
                 hosting.cacheDisplay(in: hosting.bounds, to: rep)
             }
