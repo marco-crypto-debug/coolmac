@@ -858,6 +858,27 @@ final class FanControllerTests: XCTestCase {
             dark: true,
             filename: "popover_battery_details_apps_dark.png"
         )
+
+        if renderDir != nil {
+            vm.selectedDashboardSection = .cooling
+            try capture(DashboardView(viewModel: vm), size: NSSize(width: 960, height: 760), dark: true, filename: "dashboard_cooling_dark.png")
+            vm.selectedDashboardSection = .displays
+            try capture(DashboardView(viewModel: vm), size: NSSize(width: 960, height: 760), dark: true, filename: "dashboard_displays_dark.png")
+            vm.selectedDashboardSection = .cinemaSound
+            try capture(DashboardView(viewModel: vm), size: NSSize(width: 960, height: 760), dark: false, filename: "dashboard_cinema_light.png")
+            vm.selectedDashboardSection = .trackpad
+            try capture(DashboardView(viewModel: vm), size: NSSize(width: 960, height: 760), dark: true, filename: "dashboard_trackpad_dark.png")
+            vm.selectedDashboardSection = .music
+            try capture(DashboardView(viewModel: vm), size: NSSize(width: 960, height: 760), dark: true, filename: "dashboard_music_dark.png")
+            vm.selectedDashboardSection = .keepAwake
+            try capture(DashboardView(viewModel: vm), size: NSSize(width: 960, height: 760), dark: false, filename: "dashboard_keepawake_light.png")
+            try capture(
+                MenuBarPopupView(viewModel: vm, initialRoute: .summary, showsStandaloneBackground: true, onOpenDashboard: {}),
+                size: nil,
+                dark: false,
+                filename: "popover_summary_light.png"
+            )
+        }
     }
 
     func testAutoUpdateSemanticVersionAndSHA256Verification() throws {

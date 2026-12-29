@@ -3,1582 +3,780 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CoolMac — Native macOS Fan Curve, Thermal &amp; Power Telemetry</title>
-  <meta name="description" content="CoolMac (v1.3.4) is a 100% free Swift 6 menu bar fan curve controller, 2,000 → 0 RPM damping slider, Plug-In Auto Mode, and AppleSMC power monitor for macOS 14 Sonoma &amp; Sequoia.">
-  <meta name="theme-color" content="#f4f8fc">
-  <link rel="preload" href="./fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="./fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="./fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect x='16' y='16' width='480' height='480' rx='112' fill='%23F1F5F9' stroke='%23CBD5E1' stroke-width='12'/%3E%3Cg fill='%230F172A' transform='translate(256 256)'%3E%3Cpath d='M-18-46C-42-96-22-156 28-160 68-162 92-124 72-78 56-44 26-38-18-46Z'/%3E%3Cpath d='M-18-46C-42-96-22-156 28-160 68-162 92-124 72-78 56-44 26-38-18-46Z' transform='rotate(90)'/%3E%3Cpath d='M-18-46C-42-96-22-156 28-160 68-162 92-124 72-78 56-44 26-38-18-46Z' transform='rotate(180)'/%3E%3Cpath d='M-18-46C-42-96-22-156 28-160 68-162 92-124 72-78 56-44 26-38-18-46Z' transform='rotate(270)'/%3E%3Ccircle cx='0' cy='0' r='24'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="./assets/app-icon.png?v=4">
-  <meta property="og:title" content="CoolMac — Native macOS Fan Curve, Thermal &amp; Power Telemetry">
-  <meta property="og:description" content="Direct AppleSMC 4-point fan curves, 2,000 → 0 RPM damping slider, Plug-In Auto Mode, 64+ silicon sensors, and Sankey power rails — 100% free in pure Swift 6.">
+  <title>CoolMac — Native macOS Fan Control, Power Telemetry, XDR Display &amp; Liquid Glass Music Player</title>
+  <meta name="description" content="CoolMac is a 100% free native Swift 6 utility for macOS 14+: direct AppleSMC 4-point fan curves, IOKit power &amp; battery telemetry, XDR/DDC display control, Cinema Sound DSP, Force Touch trackpad edges, Keep Awake, and Liquid Glass Music Player.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="./assets/app-icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="./assets/app-icon.png">
+  <meta property="og:title" content="CoolMac — Precision Hardware Control, Built for Mac">
+  <meta property="og:description" content="Eight native macOS modules in one zero-daemon Swift 6 console: AppleSMC fan curves, power telemetry, XDR/DDC displays, Cinema Sound, Trackpad Edges, Keep Awake, and Liquid Glass Music Player.">
   <meta property="og:type" content="website">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body id="top">
-  <a class="skip-link" href="#main" data-i18n="nav.skip">Skip to content</a>
+  <a class="skip-link" href="#main" data-i18n="nav.skip">跳至主要內容</a>
 
-  <header class="site-header" id="siteHeader">
-    <div class="nav-inner">
-      <a class="brand" href="#top" aria-label="CoolMac home">
-        <img src="./assets/app-icon.png?v=4" alt="CoolMac turbine app icon" width="28" height="28">
+  <!-- =====================================================================
+       1. GLOBAL NAV (44px, pure black #000000)
+       ===================================================================== -->
+  <header class="global-nav">
+    <div class="global-nav__inner">
+      <a class="global-nav__brand" href="#top" aria-label="CoolMac">
+        <img src="./assets/app-icon.png" alt="CoolMac icon" width="18" height="18">
         <span>CoolMac</span>
-        <span class="brand-sub" data-i18n="nav.brandSub">Fan &amp; Power Control</span>
       </a>
 
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#simulator" data-i18n="nav.simulator">Live Simulator</a>
-        <a href="#power-telemetry" data-i18n="nav.powerTelemetry">Power &amp; Macs</a>
-        <a href="#capabilities" data-i18n="nav.capabilities">Capabilities</a>
-        <a href="#trackpad" data-i18n="nav.trackpad">Trackpad Edges</a>
-        <a href="#music-player" data-i18n="nav.musicPlayer">Music Player</a>
-        <a href="#architecture" data-i18n="nav.architecture">Safety &amp; SMC</a>
-        <a href="#install" data-i18n="nav.install">Setup</a>
-        <a href="#faq" data-i18n="nav.faq">FAQ</a>
-      </nav>
+      <ul class="global-nav__links" role="list">
+        <li><a href="#thermal" data-i18n="nav.thermal">溫控風扇</a></li>
+        <li><a href="#power" data-i18n="nav.power">電源遙測</a></li>
+        <li><a href="#display" data-i18n="nav.display">XDR 顯示</a></li>
+        <li><a href="#cinema" data-i18n="nav.cinema">影院音訊</a></li>
+        <li><a href="#trackpad" data-i18n="nav.trackpad">觸控板手勢</a></li>
+        <li><a href="#music-awake" data-i18n="nav.music">音樂與防休眠</a></li>
+        <li><a href="#architecture" data-i18n="nav.architecture">安全架構</a></li>
+        <li><a href="#releases" data-i18n="nav.releases">歷史版本</a></li>
+        <li><a href="#faq" data-i18n="nav.faq">常見問題</a></li>
+      </ul>
 
-      <div class="nav-actions">
-        <div class="lang-switch" role="group" aria-label="Language">
-          <button type="button" class="lang-btn is-active" data-lang="en">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh-Hant">繁</button>
+      <div class="global-nav__actions">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-toggle__btn is-active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-toggle__btn" data-lang="zh-Hant" aria-pressed="false">繁中</button>
         </div>
 
-        <a class="nav-icon-link" href="https://github.com/marco-crypto-debug" target="_blank" rel="noopener" aria-label="Marco TSK on GitHub">
+        <a class="global-nav__github" href="https://github.com/marco-crypto-debug/coolmac" target="_blank" rel="noopener" aria-label="CoolMac on GitHub">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.02c-3.2.7-3.88-1.38-3.88-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.02 11.02 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.7 5.39-5.27 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
         </a>
 
-        <a class="btn btn-primary nav-cta" href="#download" data-i18n="nav.download">Download Free</a>
-
-        <button class="menu-toggle" type="button" id="menuToggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobileDrawer">
+        <button type="button" class="global-nav__menu-btn" id="mobileNavToggle" aria-label="開啟選單" aria-expanded="false" aria-controls="mobileDrawer">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
       </div>
     </div>
   </header>
 
-  <div class="mobile-drawer" id="mobileDrawer" hidden>
-    <nav aria-label="Mobile">
-      <a href="#simulator"><span data-i18n="nav.simulator">Live Simulator</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      <a href="#power-telemetry"><span data-i18n="nav.powerTelemetry">Power &amp; Macs</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      <a href="#capabilities"><span data-i18n="nav.capabilities">Capabilities</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      <a href="#trackpad"><span data-i18n="nav.trackpad">Trackpad Edges</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      <a href="#music-player"><span data-i18n="nav.musicPlayer">Music Player</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      <a href="#architecture"><span data-i18n="nav.architecture">Safety &amp; SMC</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      <a href="#install"><span data-i18n="nav.install">Setup</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      <a href="#faq"><span data-i18n="nav.faq">FAQ</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      <a href="#download"><span data-i18n="nav.download">Download Free</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-    </nav>
-    <div class="mobile-drawer-foot">
-      <div class="lang-switch" role="group" aria-label="Mobile language">
-        <button type="button" class="lang-btn is-active" data-lang="en">EN</button>
-        <button type="button" class="lang-btn" data-lang="zh-Hant">繁體中文</button>
+  <nav class="mobile-drawer" id="mobileDrawer" aria-label="行動版導覽" hidden>
+    <ul class="mobile-drawer__list" role="list">
+      <li><a href="#thermal" data-i18n="nav.thermal">溫控風扇</a></li>
+      <li><a href="#power" data-i18n="nav.power">電源遙測</a></li>
+      <li><a href="#display" data-i18n="nav.display">XDR 顯示</a></li>
+      <li><a href="#cinema" data-i18n="nav.cinema">影院音訊</a></li>
+      <li><a href="#trackpad" data-i18n="nav.trackpad">觸控板手勢</a></li>
+      <li><a href="#music-awake" data-i18n="nav.music">音樂與防休眠</a></li>
+      <li><a href="#architecture" data-i18n="nav.architecture">安全架構</a></li>
+      <li><a href="#releases" data-i18n="nav.releases">歷史版本</a></li>
+      <li><a href="#faq" data-i18n="nav.faq">常見問題</a></li>
+    </ul>
+    <div class="mobile-drawer__foot">
+      <a class="btn-primary" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="cta.downloadFree">免費下載 DMG</a>
+    </div>
+  </nav>
+
+  <!-- =====================================================================
+       2. SUB-NAV FROSTED (52px, Parchment 80% + blur)
+       ===================================================================== -->
+  <div class="sub-nav-frosted">
+    <div class="sub-nav-frosted__inner">
+      <div class="sub-nav-frosted__title">
+        <span>CoolMac</span>
+        <span class="sub-nav-frosted__ver num-tabular" data-version-label>v1.6.6</span>
       </div>
-      <a class="btn btn-primary btn-sm" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="hero.dlShort">Get DMG</a>
+      <div class="sub-nav-frosted__right">
+        <div class="sub-nav-frosted__links">
+          <a href="#thermal" data-i18n="subnav.overview">核心功能</a>
+          <a href="#architecture" data-i18n="subnav.specs">技術規格</a>
+          <a href="#releases" data-i18n="nav.releases">歷史版本</a>
+          <a href="#setup" data-i18n="subnav.setup">安裝步驟</a>
+        </div>
+        <a class="btn-primary btn-primary--compact" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="cta.downloadShort">下載</a>
+      </div>
     </div>
   </div>
 
   <main id="main">
-    <!-- ============================================================
-         FIRST VIEWPORT: THESIS + LIVE MACOS MENU BAR & POPOVER
-    ============================================================= -->
-    <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <h1 class="animate__animated animate__fadeInDown animate__fast" data-i18n="hero.title">Precision cooling and live power telemetry, <span class="accent-word">right in your menu bar.</span></h1>
-
-          <p class="hero-lede" data-i18n="hero.lede">
-            CoolMac pairs raw AppleSMC 4-point fan curves, a 2,000 → 0 RPM damping slider, Plug-In Auto Mode, and Force Touch Trackpad Edges with live Sankey wattage rails and 2×2 battery telemetry graphs — 100% free inside a zero-Dock Swift 6 utility.
-          </p>
-
-          <div class="hero-actions">
-            <a class="btn btn-primary btn-lg" href="./CoolMac.dmg" download="CoolMac.dmg">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
-              <span data-i18n="hero.ctaDownload">Download CoolMac</span>
-              <span class="btn-tag">v1.6.3 · 9.9 MB</span>
-            </a>
-
-            <a class="btn btn-secondary btn-lg" href="#simulator">
-              <span data-i18n="hero.ctaSim">Open Simulator</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
-            </a>
+    <!-- ===================================================================
+         TILE 1 (LIGHT #ffffff): HERO — PRODUCT FIRST
+         =================================================================== -->
+    <section class="tile tile--light" aria-labelledby="heroTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="hero.eyebrow">macOS 14+ 原生 Swift 6 系統控制中樞</p>
+          <h1 class="hero-display" id="heroTitle" data-i18n="hero.title">為 Mac 而設嘅精密硬件控制台。</h1>
+          <p class="lead" data-i18n="hero.lead">集 AppleSMC 風扇曲線、電源遙測、XDR 顯示、影院音訊、觸控板手勢、防休眠同 Liquid Glass 音樂播放器於一身。100% 免費，零常駐背景程式。</p>
+          <div class="cta-row">
+            <a class="btn-primary" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="hero.ctaDownload">免費下載 CoolMac</a>
+            <a class="btn-secondary-pill" href="#thermal" data-i18n="hero.ctaExplore">瀏覽全部功能</a>
           </div>
-
-          <ul class="hero-specs">
-            <li>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
-              <span data-i18n="hero.spec1">100% Free · No accounts or cloud</span>
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
-              <span data-i18n="hero.spec2">macOS 14 Sonoma &amp; 15 Sequoia</span>
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
-              <span data-i18n="hero.spec3">Apple Silicon (M1–M4) &amp; Intel</span>
-            </li>
-          </ul>
+          <p class="meta-caption num-tabular" data-i18n="hero.meta">支援 Apple Silicon (M1–M4) 與 Intel · macOS 14 Sonoma 或以上 · 最新版本 <span data-version-label>v1.6.6</span></p>
         </div>
 
-        <div class="hero-stage animate__animated animate__fadeInDown">
-          <div class="macos-menubar" role="region" aria-label="Simulated macOS menu bar">
-            <div class="menubar-left">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.2.8-.6 0-1.7-.8-2.8-.7-1.4 0-2.7.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.7.7 2.8.7 1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.4 1.2-2.5-.1 0-2.5-.9-2.5-3.3ZM14.2 6.4c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2Z"/></svg>
-              <span>Xcode</span>
-              <span>Build</span>
-              <span>Debug</span>
+        <div class="product-pedestal">
+          <div class="ai-glow-frame ai-glow-frame--full">
+          <div class="product-render" aria-label="CoolMac Menu Bar Trio and 332pt Popover preview">
+            <div class="macos-menubar">
+              <div class="macos-menubar__left">
+                <span>Finder</span>
+                <span>File</span>
+                <span>Edit</span>
+                <span>View</span>
+              </div>
+              <div class="macos-menubar__trio num-tabular">
+                <span>48°C</span>
+                <span>1,420 RPM</span>
+                <span>18.4W</span>
+              </div>
             </div>
-            <div class="menubar-right">
-              <button type="button" class="trio-menubar-trigger" id="heroTrioTrigger" title="Toggle popover route">
-                <canvas id="heroTrioCanvas" width="80" height="80" aria-hidden="true"></canvas>
-                <span class="menubar-telemetry-text" id="heroMenubarReadout">2,840 RPM · 54°C</span>
-              </button>
-              <span class="menubar-clock">Sat 10:15</span>
+
+            <div class="hero-shots-grid">
+              <img src="./assets/screenshots/dashboard_cooling_light.png" alt="CoolMac native macOS Dashboard — Cooling &amp; Fan Curves" width="1920" height="1520" decoding="async">
+              <img src="./assets/screenshots/popover_summary_dark.png" alt="CoolMac 332pt Menu Bar Popover in Dark Mode" width="664" height="1496" decoding="async">
             </div>
           </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-          <div class="popover-window" aria-label="Interactive CoolMac menu bar popover">
-            <!-- Route 1: Summary -->
-            <div class="popover-view" id="popRouteSummary">
-              <button type="button" class="pop-battery-card" id="popOpenPowerBtn">
-                <span class="pop-battery-main">
-                  <span class="pop-icon-badge" id="popBatteryBadge" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>
-                  </span>
-                  <span class="pop-battery-copy">
-                    <strong id="popBatteryTitle">Battery · 84%</strong>
-                    <span id="popBatterySub" data-i18n="pop.chargingSub">Charging · 26m until full</span>
-                  </span>
-                </span>
-                <span class="pop-battery-right">
-                  <span id="popSystemWatts">38.4 W</span>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                </span>
-              </button>
+    <!-- ===================================================================
+         TILE 2 (DARK 1 #272729): APPLESMC FAN CURVES & THERMAL CONTROL
+         =================================================================== -->
+    <section class="tile tile--dark-1" id="thermal" aria-labelledby="thermalTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="thermal.eyebrow">AppleSMC 溫控與風扇引擎</p>
+          <h2 class="display-lg" id="thermalTitle" data-i18n="thermal.title">冷靜，全由你精準掌控。</h2>
+          <p class="lead" data-i18n="thermal.lead">直接讀寫 AppleSMC 核心鍵值，提供 4 點自訂風扇曲線、2,000 → 0 RPM 阻尼滑桿與插電自動模式。</p>
+        </div>
 
-              <div class="pop-divider"></div>
+        <div class="chip-row" id="simPresetGroup" role="radiogroup" aria-label="風扇預設模式">
+          <button type="button" class="option-chip is-selected" data-preset="balanced" aria-checked="true" data-i18n="sim.presetBalanced">Balanced 平衡</button>
+          <button type="button" class="option-chip" data-preset="silent" aria-checked="false" data-i18n="sim.presetSilent">Silent 極靜</button>
+          <button type="button" class="option-chip" data-preset="performance" aria-checked="false" data-i18n="sim.presetPerformance">Performance 效能</button>
+          <button type="button" class="option-chip" data-preset="auto" aria-checked="false" data-i18n="sim.presetAuto">Auto 原廠自動</button>
+        </div>
 
-              <div class="pop-cooling-head">
-                <div class="pop-cooling-left">
-                  <span class="pop-icon-badge is-cobalt" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 9a4.5 4.5 0 0 0-3-7.5C7 3 6.5 6 9 9m6 3a4.5 4.5 0 0 0 7.5-3C21 7 18 6.5 15 9m-3 6a4.5 4.5 0 0 0 3 7.5c2-1.5 2.5-4.5 0-7.5m-6-3a4.5 4.5 0 0 0-7.5 3C3 17 6 17.5 9 15"/></svg>
-                  </span>
-                  <div class="pop-cooling-copy">
-                    <strong id="popActiveModeLabel">Balanced</strong>
-                    <span class="tabular" id="popAvgRpmText">2,840 RPM avg</span>
+        <div class="product-pedestal">
+          <div class="product-render product-render--dark">
+            <div class="sim-shell">
+              <div class="sim-chart-box">
+                <svg class="sim-chart-svg" id="simCurveSvg" viewBox="0 0 460 250" role="img" aria-label="4 點風扇曲線互動模擬圖">
+                  <!-- Grid lines -->
+                  <line x1="48" y1="30" x2="436" y2="30" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                  <line x1="48" y1="80" x2="436" y2="80" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                  <line x1="48" y1="130" x2="436" y2="130" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                  <line x1="48" y1="180" x2="436" y2="180" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                  <line x1="48" y1="215" x2="436" y2="215" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                  <!-- Axis Labels -->
+                  <text x="40" y="34" fill="#cccccc" font-size="11" text-anchor="end">6000</text>
+                  <text x="40" y="84" fill="#cccccc" font-size="11" text-anchor="end">4500</text>
+                  <text x="40" y="134" fill="#cccccc" font-size="11" text-anchor="end">3000</text>
+                  <text x="40" y="184" fill="#cccccc" font-size="11" text-anchor="end">1500</text>
+                  <text x="40" y="219" fill="#cccccc" font-size="11" text-anchor="end">0</text>
+                  <text x="48" y="236" fill="#cccccc" font-size="11">30°C</text>
+                  <text x="177" y="236" fill="#cccccc" font-size="11">55°C</text>
+                  <text x="306" y="236" fill="#cccccc" font-size="11">75°C</text>
+                  <text x="436" y="236" fill="#cccccc" font-size="11" text-anchor="end">95°C</text>
+                  <!-- Curve Path & Points updated by app.js -->
+                  <polyline id="simCurveLine" fill="none" stroke="#2997ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="48,215 167,178 287,112 406,40"/>
+                  <g id="simCurveNodes"></g>
+                  <!-- Active Temp Marker -->
+                  <line id="simTempGuide" x1="210" y1="30" x2="210" y2="215" stroke="rgba(255,255,255,0.35)" stroke-dasharray="4 4" stroke-width="1"/>
+                  <circle id="simActiveDot" cx="210" cy="154" r="6" fill="#ffffff" stroke="#2997ff" stroke-width="3"/>
+                </svg>
+              </div>
+
+              <div class="sim-controls">
+                <div class="sim-readout-grid num-tabular">
+                  <div class="sim-readout">
+                    <div class="sim-readout__label" data-i18n="sim.tempLabel">模擬 SoC 溫度</div>
+                    <div class="sim-readout__value" id="simTempVal">58°C</div>
+                  </div>
+                  <div class="sim-readout">
+                    <div class="sim-readout__label" data-i18n="sim.rpmLabel">目標風扇轉速</div>
+                    <div class="sim-readout__value" id="simRpmVal">2,140 RPM</div>
                   </div>
                 </div>
-                <div class="pop-temp-chips">
-                  <span class="pop-temp-chip" id="popCpuChip">CPU 54°C</span>
-                  <span class="pop-temp-chip" id="popGpuChip">GPU 49°C</span>
-                </div>
-              </div>
 
-              <div class="pop-watchdog-banner" id="popWatchdogBanner" hidden>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
-                <span data-i18n="pop.watchdogMsg">95°C Safety Watchdog tripped — restored Auto SMC</span>
-              </div>
-
-              <div class="pop-presets" id="popPresetGrid" role="group" aria-label="Cooling presets">
-                <button type="button" class="pop-preset-btn" data-preset="auto">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
-                  <span data-i18n="preset.autoShort">Auto</span>
-                </button>
-                <button type="button" class="pop-preset-btn" data-preset="silent">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.8-5.4 5.1-6"/></svg>
-                  <span data-i18n="preset.silent">Silent</span>
-                </button>
-                <button type="button" class="pop-preset-btn is-active" data-preset="balanced">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14 16 10"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/></svg>
-                  <span data-i18n="preset.balanced">Balanced</span>
-                </button>
-                <button type="button" class="pop-preset-btn" data-preset="turbo">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>
-                  <span data-i18n="preset.turbo">Turbo</span>
-                </button>
-                <button type="button" class="pop-preset-btn" data-preset="max">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>
-                  <span data-i18n="preset.maxShort">Max</span>
-                </button>
-              </div>
-
-              <div class="pop-slider-box">
-                <div class="pop-slider-head">
-                  <span data-i18n="pop.manualLabel">Manual Target Override</span>
-                  <span class="tabular" id="popSliderValue">46% · 3,480 RPM</span>
-                </div>
-                <div class="pop-range-wrap">
-                  <input type="range" class="capsule-range" id="popManualRange" min="0" max="100" value="46" aria-label="Manual fan duty percentage">
-                  <span class="pop-detent-notch" aria-hidden="true" title="2,000 RPM Damping Detent"></span>
-                </div>
-                <div class="pop-damping-scale">
-                  <span class="pop-scale-zero" data-i18n="pop.scaleZero">0 RPM (Off)</span>
-                  <span class="pop-scale-detent" data-i18n="pop.scaleDetent">2,000 RPM</span>
-                  <span class="pop-scale-max">6,200 RPM</span>
-                </div>
-                <div class="pop-fan-pair">
-                  <span id="popLeftFan">F0Ac Left: 2,810 RPM</span>
-                  <span id="popRightFan">F1Ac Right: 2,870 RPM</span>
-                </div>
-              </div>
-
-              <div class="pop-auto-switch-box" id="popAutoSwitchBox">
-                <div class="pop-auto-top">
-                  <div class="pop-auto-copy">
-                    <strong data-i18n="pop.autoSwitchTitle">Plug-In Auto Mode</strong>
-                    <span id="popAutoSwitchStatus" data-i18n="pop.autoSwitchSub">Switch preset automatically on AC plug-in</span>
-                  </div>
-                  <div class="pop-auto-actions">
-                    <button type="button" class="pop-ac-plug-btn is-plugged" id="popAcSourceBtn" title="Simulate plugging/unplugging AC adapter">
-                      <span class="pop-ac-dot"></span>
-                      <span id="popAcSourceLabel">AC In</span>
-                    </button>
-                    <button type="button" class="pop-switch-toggle" id="popAutoSwitchToggle" role="switch" aria-checked="false" aria-label="Enable Plug-In Auto Mode">
-                      <span class="pop-switch-thumb"></span>
-                    </button>
-                  </div>
-                </div>
-                <div class="pop-auto-rules">
-                  <label class="pop-auto-rule">
-                    <span data-i18n="pop.whenPlugged">Plugged In</span>
-                    <select id="popPluggedPresetSelect" aria-label="Preset when plugged into AC">
-                      <option value="max">Max (Full Blast)</option>
-                      <option value="turbo">Turbo</option>
-                      <option value="balanced">Balanced</option>
-                      <option value="silent">Silent</option>
-                      <option value="auto">Auto (System)</option>
-                    </select>
+                <div class="sim-slider-wrap">
+                  <label for="simTempRange">
+                    <span data-i18n="sim.sliderLabel">拖曳模擬核心溫度</span>
+                    <span class="num-tabular" id="simStateBadge">Balanced</span>
                   </label>
-                  <label class="pop-auto-rule">
-                    <span data-i18n="pop.whenBattery">On Battery</span>
-                    <select id="popBatteryPresetSelect" aria-label="Preset when on battery">
-                      <option value="auto" selected>Auto (System)</option>
-                      <option value="silent">Silent</option>
-                      <option value="balanced">Balanced</option>
-                      <option value="turbo">Turbo</option>
-                    </select>
-                  </label>
+                  <input class="sim-slider" id="simTempRange" type="range" min="30" max="95" value="58">
                 </div>
-              </div>
 
-              <div class="pop-divider"></div>
-
-              <div class="pop-foot">
-                <span>LSUIElement · 0.04 W idle</span>
-                <a class="pop-link-btn" href="#simulator">
-                  <span data-i18n="pop.openDash">Open Dashboard</span>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
-                </a>
-              </div>
-            </div>
-
-            <!-- Route 2: Battery & AppleSMC Power Drill-down -->
-            <div class="popover-view" id="popRoutePower" hidden>
-              <div class="pop-back-row">
-                <button type="button" class="pop-link-btn" id="popBackBtn">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-                  <span data-i18n="pop.back">Back to Cooling</span>
-                </button>
-                <span class="tabular">AppleSmartBattery</span>
-              </div>
-
-              <div class="pop-rail-list">
-                <div class="pop-rail-row">
-                  <span><code>PDTR</code> <span data-i18n="rail.adapter">USB-C Adapter Input</span></span>
-                  <strong class="tabular" id="popRailAdapter">65.0 W</strong>
-                </div>
-                <div class="pop-rail-row">
-                  <span><code>PSTR</code> <span data-i18n="rail.system">Total System Load</span></span>
-                  <strong class="tabular" id="popRailSystem">38.4 W</strong>
-                </div>
-                <div class="pop-rail-row">
-                  <span><code>B0AC</code> <span data-i18n="rail.batteryShort">Battery Rail</span></span>
-                  <strong class="tabular" id="popRailBattery">+26.6 W</strong>
-                </div>
-                <div class="pop-rail-row">
-                  <span><code>PHPC</code> <span data-i18n="rail.soc">Apple Silicon SoC Package</span></span>
-                  <strong class="tabular" id="popRailSoc">27.6 W</strong>
-                </div>
-                <div class="pop-rail-row">
-                  <span><code>PDBR</code> <span data-i18n="rail.display">Liquid Retina XDR Backlight</span></span>
-                  <strong class="tabular" id="popRailDisplay">6.4 W</strong>
-                </div>
-                <div class="pop-rail-row">
-                  <span><code>B0AV</code> <span data-i18n="rail.pack">Pack Health · 94% Max Cap</span></span>
-                  <strong class="tabular" id="popRailPack">12.62 V · 32.1°C</strong>
-                </div>
+                <p class="sim-note" id="simPresetNote" data-i18n="sim.noteBalanced">45°C 以下維持極低底噪，55°C 起線性加速，高負載時平順爬升而不突兀。</p>
               </div>
             </div>
           </div>
+        </div>
 
-          <p class="stage-caption" data-i18n="hero.stageNote">Interactive simulation — click presets, slide RPM, or inspect AppleSMC power rails above.</p>
+        <div class="product-pedestal">
+          <figure class="shot-frame shot-frame--dark" style="margin:0;">
+            <img src="./assets/screenshots/dashboard_cooling_dark.png" alt="CoolMac Cooling &amp; Fan Curves Dashboard in Dark Mode" width="1920" height="1520" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">CoolMac Dashboard — AppleSMC Cooling &amp; 4-Point Fan Curves (Dark Mode)</figcaption>
+          </figure>
+        </div>
+
+        <div class="spec-strip">
+          <div class="spec-strip__item">
+            <h3 data-i18n="thermal.f1Title">2,000 → 0 RPM 阻尼手動滑桿</h3>
+            <p data-i18n="thermal.f1Desc">獨有物理阻尼曲線令低速微調更跟手，Silent 模式於 50°C 以下嚴格守住最低轉速底線，唔會無故拉高風扇噪音。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="thermal.f2Title">Plug-In Auto 插電自動切換</h3>
+            <p data-i18n="thermal.f2Desc">接駁電源時自動切換至高散熱或預設模式，拔電後即刻回歸靜音省電；當硬體已處於 Auto 模式時絕不多餘寫入 SMC。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="thermal.f3Title">64+ 晶片與機身感應器</h3>
+            <p data-i18n="thermal.f3Desc">即時讀取 Apple Silicon CPU / GPU / Neural Engine / NAND / 電池與散熱片感應器，異常升溫一目了然。</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ============================================================
-         FULL INTERACTIVE DASHBOARD SIMULATOR (#simulator)
-    ============================================================= -->
-    <section class="section-dark" id="simulator">
-      <div class="container">
-        <header class="section-intro">
-          <h2 data-i18n="sim.title">Test every curve, rail, and sensor live in your browser.</h2>
-          <p data-i18n="sim.sub">Switch workloads below, drag the 4-point curve handles, inspect 64-channel telemetry, or customize the status-trio menu bar renderer — simulated with real thermal inertia.</p>
-        </header>
-
-        <div class="sim-workload-bar" role="region" aria-label="Synthetic Mac workload generator">
-          <span class="sim-workload-label">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 6h3M1 9h3m-3 6h3"/></svg>
-            <span data-i18n="sim.workloadLabel">Synthetic Silicon Load:</span>
-          </span>
-          <div class="sim-workload-group" id="workloadGroup">
-            <button type="button" class="workload-btn" data-workload="idle" data-i18n="sim.loadIdle">Idle Desktop (8 W)</button>
-            <button type="button" class="workload-btn is-active" data-workload="xcode" data-i18n="sim.loadXcode">Xcode Swift 6 Build (38 W)</button>
-            <button type="button" class="workload-btn" data-workload="llm" data-i18n="sim.loadLlm">Local LLM + GPU (64 W)</button>
-            <button type="button" class="workload-btn workload-btn--danger" data-workload="spike" data-i18n="sim.loadSpike">Trigger 95°C Watchdog</button>
-          </div>
+    <!-- ===================================================================
+         TILE 3 (PARCHMENT #f5f5f7): POWER & BATTERY TELEMETRY
+         =================================================================== -->
+    <section class="tile tile--parchment" id="power" aria-labelledby="powerTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="power.eyebrow">IOKit 電源與電池遙測</p>
+          <h2 class="display-lg" id="powerTitle" data-i18n="power.title">每一瓦特流向，清清楚楚。</h2>
+          <p class="lead" data-i18n="power.lead">實時監察 USB-C / MagSafe 變壓器輸入、系統即時負載、電池充放電淨功率與 2×2 遙測歷史曲線。</p>
         </div>
 
-        <div class="sim-window" id="simWindow">
-          <div class="sim-titlebar">
-            <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="sim-titlebar-app">
-              <img src="./assets/app-icon.png?v=4" alt="" width="18" height="18">
-              <span>CoolMac</span>
-              <span class="sim-badge" data-i18n="sim.badge">Interactive Simulation</span>
-            </span>
-            <span class="sim-titlebar-status" id="simTopReadout">M3 Max · 2 Fans · XPC Helper Ready</span>
-          </div>
-
-          <div class="sim-body">
-            <aside class="sim-sidebar" aria-label="Dashboard sections">
-              <button type="button" class="sim-nav-btn is-active" data-tab="cooling">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 9a4.5 4.5 0 0 0-3-7.5C7 3 6.5 6 9 9m6 3a4.5 4.5 0 0 0 7.5-3C21 7 18 6.5 15 9m-3 6a4.5 4.5 0 0 0 3 7.5c2-1.5 2.5-4.5 0-7.5m-6-3a4.5 4.5 0 0 0-7.5 3C3 17 6 17.5 9 15"/></svg>
-                <span data-i18n="sim.tabCooling">Cooling &amp; Fans</span>
-              </button>
-              <button type="button" class="sim-nav-btn" data-tab="power">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>
-                <span data-i18n="sim.tabPower">Battery &amp; Power</span>
-              </button>
-              <button type="button" class="sim-nav-btn" data-tab="sensors">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0Z"/></svg>
-                <span data-i18n="sim.tabSensors">Thermal Matrix</span>
-              </button>
-              <button type="button" class="sim-nav-btn" data-tab="menubar">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><circle cx="17" cy="6.5" r="1"/></svg>
-                <span data-i18n="sim.tabMenubar">Menu Bar &amp; Icon</span>
-              </button>
-
-              <div class="sim-sidebar-hw">
-                <div class="sim-hw-row"><span>SoC</span><strong>Apple M3 Max</strong></div>
-                <div class="sim-hw-row"><span>SMC Keys</span><strong>FNum = 2</strong></div>
-                <div class="sim-hw-row"><span data-i18n="sim.hwCpu">CPU Avg</span><strong id="simSideCpu">54.2°C</strong></div>
-                <div class="sim-hw-row"><span data-i18n="sim.hwPower">System PSTR</span><strong id="simSideWatts">24.8 W</strong></div>
-                <div class="sim-hw-row"><span data-i18n="sim.hwWatchdog">Watchdog</span><strong id="simSideWatchdog">Armed (95°C)</strong></div>
-              </div>
-            </aside>
-
-            <div class="sim-main">
-              <!-- TAB 1: COOLING & FANS + 4-POINT CURVE EDITOR -->
-              <div class="sim-pane" id="pane-cooling">
-                <div class="sim-preset-strip">
-                  <div class="sim-preset-pills" id="simPresetBar" role="group" aria-label="Dashboard cooling presets">
-                    <button type="button" class="sim-preset-pill" data-preset="auto" data-i18n="preset.auto">Auto (System)</button>
-                    <button type="button" class="sim-preset-pill" data-preset="silent" data-i18n="preset.silent">Silent</button>
-                    <button type="button" class="sim-preset-pill is-active" data-preset="balanced" data-i18n="preset.balanced">Balanced</button>
-                    <button type="button" class="sim-preset-pill" data-preset="turbo" data-i18n="preset.turbo">Turbo</button>
-                    <button type="button" class="sim-preset-pill" data-preset="max" data-i18n="preset.max">Max (Full Blast)</button>
-                    <button type="button" class="sim-preset-pill" data-preset="custom" data-i18n="preset.custom">Custom Curve</button>
-                  </div>
-                  <span class="tabular" id="simTargetSummary">Target: 46% duty</span>
+        <div class="product-pedestal">
+          <div class="product-render">
+            <div class="power-stage">
+              <div class="power-flow-grid num-tabular">
+                <div class="power-node">
+                  <div class="power-node__k" data-i18n="power.adapter">USB-C / MagSafe 輸入</div>
+                  <div class="power-node__v">67.0 W</div>
+                  <div class="power-node__sub" data-i18n="power.adapterSub">20.0V · 3.35A PD 協商</div>
                 </div>
-
-                <div class="sim-cooling-grid">
-                  <div class="sim-fan-stack">
-                    <div class="fan-unit-card">
-                      <div class="fan-rotor-wrap" aria-hidden="true">
-                        <svg class="fan-rotor" id="rotorLeft" viewBox="0 0 100 100">
-                          <g fill="currentColor">
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(51.4 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(102.8 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(154.3 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(205.7 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(257.1 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(308.6 50 50)"/>
-                          </g>
-                          <circle cx="50" cy="50" r="13" fill="#0a101c" stroke="#22d3ee" stroke-width="3"/>
-                        </svg>
-                      </div>
-                      <div class="fan-unit-meta">
-                        <div class="fan-unit-top">
-                          <strong data-i18n="sim.leftFanTitle">Left Exhaust Fan</strong>
-                          <span class="fan-unit-rpm" id="simLeftRpm">2,810 RPM</span>
-                        </div>
-                        <div class="fan-unit-sub">
-                          <span>F0Ac · Min 1,200</span>
-                          <span id="simLeftTarget">F0Tg: 2,850 · Max 6,100</span>
-                        </div>
-                        <div class="fan-duty-bar"><span id="simLeftBar"></span></div>
-                      </div>
-                    </div>
-
-                    <div class="fan-unit-card">
-                      <div class="fan-rotor-wrap" aria-hidden="true">
-                        <svg class="fan-rotor" id="rotorRight" viewBox="0 0 100 100">
-                          <g fill="currentColor">
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(51.4 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(102.8 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(154.3 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(205.7 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(257.1 50 50)"/>
-                            <path d="M50 12c9 0 15 9 11 22l-7 10-8-3c-2-11 0-29 4-29z" transform="rotate(308.6 50 50)"/>
-                          </g>
-                          <circle cx="50" cy="50" r="13" fill="#0a101c" stroke="#22d3ee" stroke-width="3"/>
-                        </svg>
-                      </div>
-                      <div class="fan-unit-meta">
-                        <div class="fan-unit-top">
-                          <strong data-i18n="sim.rightFanTitle">Right Exhaust Fan</strong>
-                          <span class="fan-unit-rpm" id="simRightRpm">2,870 RPM</span>
-                        </div>
-                        <div class="fan-unit-sub">
-                          <span>F1Ac · Min 1,200</span>
-                          <span id="simRightTarget">F1Tg: 2,900 · Max 6,200</span>
-                        </div>
-                        <div class="fan-duty-bar"><span id="simRightBar"></span></div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="curve-card">
-                    <div class="curve-head">
-                      <h3 data-i18n="sim.curveTitle">4-Point Piecewise Fan Curve (Drag Points)</h3>
-                      <select class="curve-sensor-select" id="curveSensorSelect" aria-label="Bind curve to sensor">
-                        <option value="cpu" data-i18n="sensor.cpu">CPU Average</option>
-                        <option value="gpu" data-i18n="sensor.gpu">GPU Peak</option>
-                        <option value="ane" data-i18n="sensor.ane">Neural Engine (ANE)</option>
-                      </select>
-                    </div>
-
-                    <div class="curve-svg-wrap" id="curveWrap">
-                      <svg class="curve-svg" id="curveSvg" viewBox="0 0 420 205" role="img" aria-label="Interactive temperature to fan percentage curve editor">
-                        <g class="curve-minor-ticks" id="curveMinorTicks" aria-hidden="true"></g>
-                        <line class="curve-grid-line" x1="44" y1="20" x2="404" y2="20"/>
-                        <line class="curve-grid-line" x1="44" y1="58" x2="404" y2="58"/>
-                        <line class="curve-grid-line" x1="44" y1="95" x2="404" y2="95"/>
-                        <line class="curve-grid-line" x1="44" y1="133" x2="404" y2="133"/>
-                        <line class="curve-grid-line" x1="44" y1="170" x2="404" y2="170"/>
-
-                        <line class="curve-grid-line" x1="92" y1="20" x2="92" y2="170"/>
-                        <line class="curve-grid-line" x1="188" y1="20" x2="188" y2="170"/>
-                        <line class="curve-grid-line" x1="284" y1="20" x2="284" y2="170"/>
-                        <line class="curve-watchdog-line" x1="380" y1="20" x2="380" y2="170"/>
-
-                        <text class="curve-axis-text" x="39" y="25" text-anchor="end">100%</text>
-                        <text class="curve-axis-text" x="39" y="99" text-anchor="end">50%</text>
-                        <text class="curve-axis-text" x="39" y="174" text-anchor="end">0%</text>
-
-                        <text class="curve-axis-text" x="92" y="193" text-anchor="middle">35°C</text>
-                        <text class="curve-axis-text" x="188" y="193" text-anchor="middle">55°C</text>
-                        <text class="curve-axis-text" x="284" y="193" text-anchor="middle">75°C</text>
-                        <text class="curve-axis-text curve-axis-text--alert" x="380" y="193" text-anchor="middle">95°C</text>
-
-                        <path class="curve-ref-line" id="curveRefPath" d=""/>
-                        <path class="curve-area" id="curveAreaPath" d=""/>
-                        <path class="curve-line" id="curveLinePath" d=""/>
-                        <line class="curve-op-line" id="curveOpLine" x1="184" y1="20" x2="184" y2="170"/>
-                        <circle class="curve-op-dot" id="curveOpDot" cx="184" cy="100" r="5.5"/>
-                        <g class="curve-cursor-tag" id="curveCursorGroup" aria-hidden="true">
-                          <rect id="curveCursorBg" x="148" y="68" width="76" height="20" rx="5"/>
-                          <text id="curveCursorText" x="186" y="82" text-anchor="middle">54°C · 46%</text>
-                        </g>
-                        <g id="curveNodesGroup"></g>
-                      </svg>
-                    </div>
-
-                    <div class="curve-readout-row">
-                      <span id="curveLivePoint">Sensor: 54.2°C → 46% duty</span>
-                      <span id="curvePointsSummary">P1 38°C/15% · P2 55°C/40% · P3 75°C/75% · P4 90°C/100%</span>
-                    </div>
-                  </div>
+                <div class="power-node">
+                  <div class="power-node__k" data-i18n="power.system">系統即時功耗</div>
+                  <div class="power-node__v">24.6 W</div>
+                  <div class="power-node__sub" data-i18n="power.systemSub">CPU 11.2W · GPU 6.8W · 顯示器 4.1W</div>
+                </div>
+                <div class="power-node">
+                  <div class="power-node__k" data-i18n="power.battery">電池淨充電</div>
+                  <div class="power-node__v">+42.4 W</div>
+                  <div class="power-node__sub" data-i18n="power.batterySub">預計 38 分鐘充滿 · 31.4°C</div>
                 </div>
               </div>
 
-              <!-- TAB 2: BATTERY & SANKEY POWER FLOW -->
-              <div class="sim-pane" id="pane-power" hidden>
-                <div class="power-kpi-row">
-                  <div class="power-kpi">
-                    <span data-i18n="rail.adapterShort">Adapter Input</span>
-                    <strong id="kpiAdapter">65.0 W</strong>
-                    <code>SMC · PDTR</code>
-                  </div>
-                  <div class="power-kpi">
-                    <span data-i18n="rail.systemShort">System Load</span>
-                    <strong id="kpiSystem">24.8 W</strong>
-                    <code>SMC · PSTR</code>
-                  </div>
-                  <div class="power-kpi">
-                    <span data-i18n="rail.socShort">SoC Package</span>
-                    <strong id="kpiSoc">15.2 W</strong>
-                    <code>SMC · PHPC</code>
-                  </div>
-                  <div class="power-kpi">
-                    <span data-i18n="rail.batteryShort">Battery Rail</span>
-                    <strong id="kpiBattery">+26.6 W</strong>
-                    <code id="kpiBatterySub">B0AV × B0AC · Charging</code>
-                  </div>
+              <div class="power-quad num-tabular">
+                <div class="power-quad__cell">
+                  <span data-i18n="power.q1">電池最大容量</span>
+                  <strong>96.4%</strong>
                 </div>
-
-                <div class="sankey-box">
-                  <div class="sankey-head">
-                    <div>
-                      <h3 data-i18n="sim.sankeyTitle">Real-Time Unprivileged AppleSMC Power Sankey</h3>
-                      <p class="sankey-meta-text" id="sankeyMeta">Pack 84% · 31.8°C · 12.62 V · Cycle Count 64</p>
-                    </div>
-                    <button type="button" class="sim-charge-btn is-active" id="simAcPlugBtn">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7v4m6-4v4M7 11h10v3a5 5 0 0 1-10 0v-3Zm5 8v3"/></svg>
-                      <span id="simAcPlugLabel">AC Plugged</span>
-                    </button>
-                  </div>
-                  <svg class="sankey-svg" id="sankeySvg" viewBox="0 0 720 205" role="img" aria-label="Power flow from USB-C adapter to battery charge, SoC package, display backlight, and USB-C peripherals"></svg>
+                <div class="power-quad__cell">
+                  <span data-i18n="power.q2">循環次數</span>
+                  <strong>84</strong>
                 </div>
-
-                <div class="quad-graphs-grid" id="quadGraphsGrid">
-                  <!-- 1. Battery Level -->
-                  <div class="quad-graph-panel">
-                    <div class="quad-graph-head">
-                      <div class="quad-metric-group">
-                        <div class="quad-metric-item">
-                          <span class="quad-metric-label" data-i18n="quad.batteryLevel">Battery Level</span>
-                          <strong class="quad-metric-val tabular" id="quadBatLevelVal">86 %</strong>
-                        </div>
-                        <div class="quad-metric-item">
-                          <span class="quad-metric-label" data-i18n="quad.timeToFull">Time to full</span>
-                          <strong class="quad-metric-val tabular">
-                            <svg class="quad-clock-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                            <span id="quadTimeToFullVal">34m</span>
-                          </strong>
-                        </div>
-                      </div>
-                      <svg class="quad-bat-glyph" viewBox="0 0 28 16" aria-hidden="true">
-                        <rect x="1.5" y="2" width="21" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                        <rect x="4" y="4.3" width="13.5" height="7.4" rx="1.2" fill="currentColor"/>
-                        <path d="M24.2 5.5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                      </svg>
-                    </div>
-                    <div class="quad-chart-card">
-                      <svg class="quad-chart-svg" id="quadSvgLevel" viewBox="0 0 360 176" role="img" aria-label="Battery level history graph"></svg>
-                    </div>
-                  </div>
-
-                  <!-- 2. Battery Temperature -->
-                  <div class="quad-graph-panel">
-                    <div class="quad-graph-head">
-                      <div class="quad-metric-group">
-                        <div class="quad-metric-item">
-                          <span class="quad-metric-label" data-i18n="quad.batteryTemp">Battery Temperature</span>
-                          <strong class="quad-metric-val tabular" id="quadBatTempVal">33.3°C</strong>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="quad-chart-card">
-                      <svg class="quad-chart-svg" id="quadSvgTemp" viewBox="0 0 360 176" role="img" aria-label="Battery temperature history graph"></svg>
-                    </div>
-                  </div>
-
-                  <!-- 3. Power Consumption -->
-                  <div class="quad-graph-panel">
-                    <div class="quad-graph-head">
-                      <div class="quad-metric-group">
-                        <div class="quad-metric-item">
-                          <span class="quad-metric-label" data-i18n="quad.powerConsumption">Power Consumption</span>
-                          <strong class="quad-metric-val tabular">
-                            <span class="quad-avg-badge" aria-hidden="true">ø</span>
-                            <span id="quadPowerAvgVal">24.80 W</span>
-                          </strong>
-                        </div>
-                        <div class="quad-metric-item">
-                          <span class="quad-metric-label" data-i18n="quad.timeRemaining">Time Remaining</span>
-                          <strong class="quad-metric-val tabular">
-                            <svg class="quad-clock-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                            <span id="quadTimeRemVal">2h 59m</span>
-                          </strong>
-                        </div>
-                      </div>
-                      <button type="button" class="quad-range-pill tabular" id="quadRangeBtn" title="Cycle telemetry window">15 m</button>
-                    </div>
-                    <div class="quad-chart-card">
-                      <svg class="quad-chart-svg" id="quadSvgPower" viewBox="0 0 360 176" role="img" aria-label="Power consumption history graph"></svg>
-                    </div>
-                  </div>
-
-                  <!-- 4. Maximum Capacity -->
-                  <div class="quad-graph-panel">
-                    <div class="quad-graph-head">
-                      <div class="quad-metric-group">
-                        <div class="quad-metric-item">
-                          <span class="quad-metric-label" data-i18n="quad.maxCapacity">Maximum Capacity</span>
-                          <strong class="quad-metric-val tabular" id="quadMaxCapVal">94 %</strong>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="quad-chart-card">
-                      <svg class="quad-chart-svg" id="quadSvgCap" viewBox="0 0 360 176" role="img" aria-label="Maximum capacity history graph"></svg>
-                    </div>
-                  </div>
+                <div class="power-quad__cell">
+                  <span data-i18n="power.q3">即時電壓 / 電流</span>
+                  <strong>12.48V · 3.4A</strong>
                 </div>
-              </div>
-
-              <!-- TAB 3: 64-SENSOR THERMAL MATRIX -->
-              <div class="sim-pane" id="pane-sensors" hidden>
-                <div class="sensor-toolbar">
-                  <div class="sensor-filters" id="sensorFilterGroup" role="group" aria-label="Sensor categories">
-                    <button type="button" class="sensor-filter-btn is-active" data-cat="all" data-i18n="cat.all">All (14 shown of 64)</button>
-                    <button type="button" class="sensor-filter-btn" data-cat="CPU" data-i18n="cat.cpu">CPU Die</button>
-                    <button type="button" class="sensor-filter-btn" data-cat="GPU" data-i18n="cat.gpu">GPU Cluster</button>
-                    <button type="button" class="sensor-filter-btn" data-cat="ANE" data-i18n="cat.ane">ANE</button>
-                    <button type="button" class="sensor-filter-btn" data-cat="Power" data-i18n="cat.power">Power &amp; Battery</button>
-                  </div>
-                  <input type="search" class="sensor-search" id="sensorSearchInput" placeholder="Filter SMC key or name..." data-i18n-placeholder="sim.searchPlaceholder" aria-label="Filter sensors">
-                </div>
-                <div class="sensor-table-wrap" id="sensorTableWrap"></div>
-              </div>
-
-              <!-- TAB 4: MENU BAR & COMPOSITE TRIO ICON STUDIO -->
-              <div class="sim-pane" id="pane-menubar" hidden>
-                <div class="trio-studio-grid">
-                  <div class="trio-preview-stage">
-                    <div class="trio-preview-bars">
-                      <div class="trio-mock-bar trio-mock-bar--dark">
-                        <span data-i18n="trio.darkBar">Dark Wallpaper (NSAppearance.darkAqua)</span>
-                        <canvas id="studioDarkBarCanvas" width="88" height="88"></canvas>
-                      </div>
-                      <div class="trio-mock-bar trio-mock-bar--light">
-                        <span data-i18n="trio.lightBar">Light Wallpaper (NSAppearance.aqua)</span>
-                        <canvas id="studioLightBarCanvas" width="88" height="88"></canvas>
-                      </div>
-                    </div>
-                    <div class="trio-zoom-box">
-                      <canvas id="studioZoomCanvas" width="200" height="200"></canvas>
-                      <div class="trio-zoom-copy">
-                        <p data-i18n="sim.trioDesc">2x supersampled 120×120 CoreGraphics vector geometry. Changes here also update the live menu bar icon at the top of this page.</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="trio-controls-card">
-                    <div class="trio-opt-group">
-                      <label data-i18n="trio.topLabel">Outer Battery Ring Top Gap</label>
-                      <div class="trio-seg" data-trio-group="topStyle">
-                        <button type="button" class="is-active" data-val="smart" data-i18n="trio.topSmart">Smart Bolt / Plug</button>
-                        <button type="button" data-val="percentage" data-i18n="trio.topPct">Battery %</button>
-                        <button type="button" data-val="ringOnly" data-i18n="trio.topRing">Solid Ring</button>
-                      </div>
-                    </div>
-                    <div class="trio-opt-group">
-                      <label data-i18n="trio.centerLabel">Center Telemetry Slot</label>
-                      <div class="trio-seg" data-trio-group="centerSlot">
-                        <button type="button" class="is-active" data-val="fanGlyph" data-i18n="trio.centerFan">Fan Blades</button>
-                        <button type="button" data-val="powerWatts" data-i18n="trio.centerWatts">Watts (W)</button>
-                        <button type="button" data-val="batteryPercent" data-i18n="trio.centerBat">Battery %</button>
-                        <button type="button" data-val="fanPercent" data-i18n="trio.centerDuty">Fan %</button>
-                      </div>
-                    </div>
-                    <div class="trio-opt-group">
-                      <label data-i18n="trio.bottomLabel">Bottom Fan Speed Indicator</label>
-                      <div class="trio-seg" data-trio-group="bottomStyle">
-                        <button type="button" class="is-active" data-val="dots" data-i18n="trio.botDots">4-Stage Dots</button>
-                        <button type="button" data-val="arc" data-i18n="trio.botArc">Proportional Arc</button>
-                        <button type="button" data-val="hidden" data-i18n="trio.botHidden">Hidden</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- LIVE SMC LOG -->
-              <div class="sim-log-bar">
-                <div class="sim-log-head">
-                  <span data-i18n="sim.logTitle">SMC &amp; XPC Activity Stream</span>
-                  <button type="button" class="sim-reset-btn" id="simResetBtn" data-i18n="sim.reset">Reset simulation</button>
-                </div>
-                <ol class="sim-log-list" id="simLogList" role="log" aria-live="off"></ol>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <p class="sim-footnote" data-i18n="sim.footnote">Illustrative browser physics modeled on CoolMac v1.3.4's SMCService, PowerBatteryService, FanPreset, and TrioMenuBarIconRenderer.</p>
-      </div>
-    </section>
-
-    <!-- ============================================================
-         POWER TELEMETRY, AUTO-SWITCH & MAC MATRIX (#power-telemetry)
-    ============================================================= -->
-    <section class="section-surface" id="power-telemetry">
-      <div class="container">
-        <header class="section-intro section-intro--left">
-          <h2 data-i18n="pwr.title">Every watt, rail, and power transition — observed without touching charging firmware.</h2>
-          <p data-i18n="pwr.sub">CoolMac leaves macOS battery charging 100% native and conflict-free — reconciling live AppleSMC pack wattage (B0AV × B0AC) with IOPowerSources while switching your fan profiles automatically the instant MagSafe or USB-C power connects.</p>
-        </header>
-
-        <div class="care-bento-grid">
-          <article class="care-panel care-panel--span7">
-            <div class="care-copy">
-              <h3 data-i18n="pwr.sankeyTitle">Read-only AppleSMC wattage rails reconciled in real time.</h3>
-              <p data-i18n="pwr.sankeyBody">macOS IOPowerSources flags can lag 10–30 seconds behind physical adapter transitions. CoolMac cross-checks live signed battery current (B0AV × B0AC) against PDTR adapter input and PSTR system load so your Sankey flow and charging badge never disagree.</p>
-            </div>
-
-            <div class="care-voltage-bench">
-              <svg class="care-voltage-svg" viewBox="0 0 560 148" role="img" aria-label="AppleSMC power telemetry distribution from PDTR adapter input into Battery, SoC, and Display rails">
-                <rect x="20" y="34" width="14" height="82" rx="4" fill="#0956d6"/>
-                <text x="42" y="26" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#0b1526">PDTR · 65.0 W USB-C Input</text>
-
-                <path d="M 34 52 C 150 52, 186 38, 308 38" fill="none" stroke="rgba(21,128,61,0.32)" stroke-width="26"/>
-                <path d="M 34 86 C 150 86, 186 88, 308 88" fill="none" stroke="rgba(9,86,214,0.28)" stroke-width="34"/>
-                <path d="M 34 110 C 150 110, 186 126, 308 126" fill="none" stroke="rgba(12,166,194,0.28)" stroke-width="12"/>
-
-                <rect x="308" y="25" width="12" height="26" rx="3" fill="#15803d"/>
-                <text x="328" y="42" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#15803d">B0AV × B0AC · +21.9 W Charging</text>
-
-                <rect x="308" y="71" width="12" height="34" rx="3" fill="#0956d6"/>
-                <text x="328" y="92" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#0b1526">PSTR / PHPC · 34.7 W System &amp; SoC</text>
-
-                <rect x="308" y="120" width="12" height="12" rx="3" fill="#0ca6c2"/>
-                <text x="328" y="130" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#475e7b">PDBR + D1J..D4J · 5.8 W Display &amp; USB-C</text>
-              </svg>
-
-              <div class="care-reg-strip">
-                <span class="care-reg-pill">PDTR · Adapter Input</span>
-                <span class="care-reg-pill">PSTR · System Load</span>
-                <span class="care-reg-pill">B0AV × B0AC · Signed Pack Rail</span>
-                <span class="care-reg-pill">Zero SMC Charge Writes</span>
-              </div>
-            </div>
-          </article>
-
-          <article class="care-panel care-panel--span5 care-panel--dark">
-            <div class="care-copy">
-              <h3 data-i18n="pwr.autoTitle">Plug-In Auto Mode switches cooling profiles on AC transitions.</h3>
-              <p data-i18n="pwr.autoBody">Bind one cooling preset for desk AC power (such as Gaming Performance or Max) and a quiet profile for battery (Auto or Silent). Dragging the manual slider to 0 RPM pauses the rule cleanly with zero mode conflicts.</p>
-            </div>
-
-            <div class="care-heat-bench">
-              <div class="care-heat-row">
-                <strong data-i18n="pwr.aRow1">1. Connect MagSafe or USB-C dock</strong>
-                <code>AC → Max / Custom</code>
-              </div>
-              <div class="care-heat-row">
-                <strong data-i18n="pwr.aRow2">2. Unplug onto internal battery</strong>
-                <code>Bat → Auto / Silent</code>
-              </div>
-              <div class="care-heat-row">
-                <strong data-i18n="pwr.aRow3">3. Drag manual slider to 0 RPM</strong>
-                <code>Rule Auto-Paused</code>
-              </div>
-            </div>
-          </article>
-
-          <article class="care-panel care-panel--span5">
-            <div class="care-copy">
-              <h3 data-i18n="pwr.dampTitle">2,000 → 0 RPM magnetic damping slider for silent desk work.</h3>
-              <p data-i18n="pwr.dampBody">A tactile deadband holds at 2,000 RPM so you never stall fans accidentally while sliding — pull decisively past the detent to stop fans completely (0 RPM) until the 95°C safety watchdog intervenes.</p>
-            </div>
-
-            <div class="care-sailing-bench">
-              <div class="care-sail-track" aria-hidden="true">
-                <span class="care-sail-fill"></span>
-                <span class="care-sail-zone"></span>
-              </div>
-              <div class="care-sail-labels">
-                <span data-i18n="pwr.dampZero">0 RPM (Off)</span>
-                <span data-i18n="pwr.dampDetent">2,000 RPM Detent</span>
-                <span data-i18n="pwr.dampMax">6,800 RPM Max</span>
-              </div>
-            </div>
-          </article>
-
-          <article class="care-panel care-panel--span7">
-            <div class="care-copy">
-              <h3 data-i18n="pwr.quadTitle">2×2 Quad Telemetry History &amp; conflict-free native macOS charging.</h3>
-              <p data-i18n="pwr.quadBody">Inspect Battery Level, Pack Temperature, Power Consumption (with ø average wattage), and Maximum Capacity across 15m, 1h, 6h, and 24h windows — while macOS Optimized Battery Charging stays 100% untouched.</p>
-            </div>
-
-            <div class="care-ops-split">
-              <div class="care-op-tile">
-                <div class="care-op-head">
-                  <strong data-i18n="pwr.op1Title">15m – 24h Quad Graphs</strong>
-                  <code>4 Live Charts</code>
-                </div>
-                <p data-i18n="pwr.op1Body">Tracks battery percentage, thermistor °C, system wattage, and maximum capacity health inside the Battery &amp; Power dashboard.</p>
-              </div>
-              <div class="care-op-tile">
-                <div class="care-op-head">
-                  <strong data-i18n="pwr.op2Title">100% Native Charging</strong>
-                  <code>Zero Conflicts</code>
-                </div>
-                <p data-i18n="pwr.op2Body">Never writes SMC charge-inhibit or adapter-disconnect keys, eliminating helper mismatches and working cleanly with macOS Battery Health.</p>
-              </div>
-            </div>
-          </article>
-
-          <article class="care-panel care-panel--span12">
-            <div class="mac-compat-head">
-              <div class="care-copy">
-                <h3 data-i18n="care.compatTitle">Supported Mac hardware matrix.</h3>
-                <p data-i18n="care.compatSub">Native universal support across Apple Silicon M1–M4 notebooks, fanless MacBook Airs, Apple desktops, and Intel Macs running macOS 14 Sonoma or newer.</p>
-              </div>
-              <div class="mac-filter-pills" id="macCompatFilter" role="group" aria-label="Filter supported Mac families">
-                <button type="button" class="mac-filter-btn is-active" data-family="all" data-i18n="compat.all">All Macs</button>
-                <button type="button" class="mac-filter-btn" data-family="mbp" data-i18n="compat.mbp">MacBook Pro</button>
-                <button type="button" class="mac-filter-btn" data-family="mba" data-i18n="compat.mba">MacBook Air</button>
-                <button type="button" class="mac-filter-btn" data-family="desktop" data-i18n="compat.desktop">Mac Desktops</button>
-                <button type="button" class="mac-filter-btn" data-family="intel" data-i18n="compat.intel">Intel Macs</button>
-              </div>
-            </div>
-
-            <div class="mac-compat-grid" id="macCompatGrid">
-              <div class="mac-compat-card" data-family="mbp">
-                <div>
-                  <strong data-i18n="compat.c1Title">MacBook Pro 14" &amp; 16" / 13"</strong>
-                  <span class="mac-compat-gen">Apple M1 · M2 · M3 · M4 (Pro / Max)</span>
-                </div>
-                <ul class="mac-compat-caps">
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capFans">Dual/Single 4-Point Curves &amp; 0 RPM Detent</span></li>
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capAutoSwitch">Plug-In Auto Mode (AC vs Battery)</span></li>
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capQuad">Sankey Power Rails &amp; 2×2 Quad Graphs</span></li>
-                </ul>
-              </div>
-
-              <div class="mac-compat-card" data-family="mba">
-                <div>
-                  <strong data-i18n="compat.c2Title">MacBook Air 13" &amp; 15"</strong>
-                  <span class="mac-compat-gen">Apple M1 · M2 · M3 · M4 (Fanless)</span>
-                </div>
-                <ul class="mac-compat-caps">
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capQuad">Sankey Power Rails &amp; 2×2 Quad Graphs</span></li>
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capLpm">One-Click Low Power Mode &amp; Pack Health</span></li>
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capAirSim">Live 64ch Sensors &amp; Virtual Fan Bench</span></li>
-                </ul>
-              </div>
-
-              <div class="mac-compat-card" data-family="desktop">
-                <div>
-                  <strong data-i18n="compat.c3Title">Mac mini, Mac Studio, iMac &amp; Mac Pro</strong>
-                  <span class="mac-compat-gen">Apple M1 – M4 Max / Ultra</span>
-                </div>
-                <ul class="mac-compat-caps">
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capDeskFans">Multi-Fan 4-Point Curves &amp; 0 RPM Detent</span></li>
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capDeskPower">AC System Power Sankey &amp; USB-C Rails</span></li>
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capWatchdog">95°C Watchdog &amp; Auto Quit Restore</span></li>
-                </ul>
-              </div>
-
-              <div class="mac-compat-card" data-family="intel">
-                <div>
-                  <strong data-i18n="compat.c4Title">Intel MacBook Pro &amp; MacBook Air</strong>
-                  <span class="mac-compat-gen">2018–2020 T2 / SMC · macOS 14+</span>
-                </div>
-                <ul class="mac-compat-caps">
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capIntelFs">FS! Bitmask Fan Curves &amp; Tachometers</span></li>
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capAutoSwitch">Plug-In Auto Mode (AC vs Battery)</span></li>
-                  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="compat.capWatchdog">95°C Watchdog &amp; Auto Quit Restore</span></li>
-                </ul>
-              </div>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================
-         HARDWARE CAPABILITIES WORKBENCH (#capabilities)
-    ============================================================= -->
-    <section class="section-light" id="capabilities">
-      <div class="container">
-        <header class="section-intro section-intro--left">
-          <h2 data-i18n="cap.title">Engineered down to the 80-byte SMC struct.</h2>
-          <p data-i18n="cap.sub">Every visual indicator maps directly to an AppleSMC register, IOHID thermal channel, or AppKit power optimization — nothing polled blindly or rendered at wasted refresh rates.</p>
-        </header>
-
-        <div class="workbench-grid">
-          <article class="wb-panel wb-panel--span7">
-            <div class="wb-copy">
-              <h3 data-i18n="cap.trioTitle">Three hardware signals in a single 22pt menu bar glyph.</h3>
-              <p data-i18n="cap.trioBody">TrioMenuBarIconRenderer composites battery charge, live wattage or fan state, and 4-stage speed into one wallpaper-adaptive CoreGraphics vector backed by a 96-entry LRU cache.</p>
-            </div>
-
-            <div class="trio-blueprint">
-              <svg class="blueprint-svg" viewBox="0 0 212 156" aria-hidden="true">
-                <!-- Outer 242.6° angle dimension arc & end ticks (coaxial at 74,80 r=60) -->
-                <path d="M 22.7 111.2 A 60 60 0 1 1 125.3 111.2" fill="none" stroke="#93acc8" stroke-width="1.2" stroke-dasharray="3 3"/>
-                <line x1="19.3" y1="113.2" x2="26.1" y2="109.1" stroke="#6d86a4" stroke-width="1.4"/>
-                <line x1="121.9" y1="109.1" x2="128.7" y2="113.2" stroke="#6d86a4" stroke-width="1.4"/>
-                <text x="12" y="21" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#475e7b">242.6°</text>
-
-                <!-- Coaxial background ring track (center 74,80 r=48, split around top gap) -->
-                <path d="M 33.0 104.9 A 48 48 0 0 1 59.2 34.4" fill="none" stroke="#cbd9ea" stroke-width="10" stroke-linecap="round"/>
-                <path d="M 88.8 34.4 A 48 48 0 0 1 115.0 104.9" fill="none" stroke="#cbd9ea" stroke-width="10" stroke-linecap="round"/>
-
-                <!-- Coaxial 86% emerald battery progress fill (strictly large-arc-flag=0 on <180° segments) -->
-                <path d="M 33.0 104.9 A 48 48 0 0 1 59.2 34.4" fill="none" stroke="#15803d" stroke-width="10" stroke-linecap="round"/>
-                <path d="M 88.8 34.4 A 48 48 0 0 1 121.9 77.7" fill="none" stroke="#15803d" stroke-width="10" stroke-linecap="round"/>
-
-                <!-- Top gap charging bolt -->
-                <path d="M76 15 67 28h7l-2 11 10-13h-7l1-11Z" fill="#15803d"/>
-
-                <!-- Center telemetry slot -->
-                <text x="74" y="87" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="22" font-weight="700" fill="#0b1526">25W</text>
-
-                <!-- Bottom 4-stage speed dots along r=50 -->
-                <circle cx="49" cy="123" r="5.5" fill="#0956d6"/>
-                <circle cx="65" cy="129" r="5.5" fill="#0956d6"/>
-                <circle cx="83" cy="129" r="5.5" fill="#0ca6c2"/>
-                <circle cx="99" cy="123" r="5.5" fill="#cbd9ea"/>
-
-                <!-- Exploded instruction leader lines & numbered badges 1-3 -->
-                <g stroke="#0956d6" stroke-width="1.25" fill="none">
-                  <line x1="84" y1="28" x2="178" y2="28"/>
-                  <line x1="101" y1="80" x2="178" y2="80"/>
-                  <line x1="106" y1="126" x2="178" y2="126"/>
-                </g>
-                <circle cx="84" cy="28" r="2.6" fill="#0956d6"/>
-                <circle cx="101" cy="80" r="2.6" fill="#0956d6"/>
-                <circle cx="106" cy="126" r="2.6" fill="#0956d6"/>
-
-                <rect x="178" y="18" width="20" height="20" rx="5" fill="#0956d6"/>
-                <text x="188" y="32" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#ffffff">1</text>
-
-                <rect x="178" y="70" width="20" height="20" rx="5" fill="#0956d6"/>
-                <text x="188" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#ffffff">2</text>
-
-                <rect x="178" y="116" width="20" height="20" rx="5" fill="#0956d6"/>
-                <text x="188" y="130" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#ffffff">3</text>
-              </svg>
-              <div class="blueprint-callouts">
-                <div class="bp-item">
-                  <span class="bp-num">1</span>
-                  <div><strong data-i18n="cap.bp1Title">242.6° Split Battery Arc</strong><span data-i18n="cap.bp1Sub">Frames charging bolt, AC plug, or numeric % inside the top gap.</span></div>
-                </div>
-                <div class="bp-item">
-                  <span class="bp-num">2</span>
-                  <div><strong data-i18n="cap.bp2Title">Configurable Center Slot</strong><span data-i18n="cap.bp2Sub">Switch between turbine blades, system watts, battery %, or fan duty.</span></div>
-                </div>
-                <div class="bp-item">
-                  <span class="bp-num">3</span>
-                  <div><strong data-i18n="cap.bp3Title">Cyan Override &amp; Speed Dots</strong><span data-i18n="cap.bp3Sub">Lights electric cyan whenever manual RPM or custom curves override Auto.</span></div>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <article class="wb-panel wb-panel--span5 wb-panel--dark">
-            <div class="wb-copy">
-              <h3 data-i18n="cap.wdTitle">95°C hardware watchdog &amp; deterministic quit restore.</h3>
-              <p data-i18n="cap.wdBody">Even if you lock a silent profile during a heavy render, CoolMac trips automatically at 95°C CPU die temperature — and restores native Apple Auto cooling synchronously before the app exits.</p>
-            </div>
-
-            <div class="watchdog-bench">
-              <div class="wd-scale">
-                <span data-i18n="cap.wdIdle">35°C Idle</span>
-                <span data-i18n="cap.wdLoad">75°C Load</span>
-                <span data-i18n="cap.wdTrip">95°C Trip</span>
-              </div>
-              <div class="wd-track">
-                <div class="wd-fill" id="wbWatchdogFill"></div>
-              </div>
-              <div class="wd-foot">
-                <span class="wd-readout" id="wbWatchdogText" data-i18n="cap.wdStatus">68°C · Custom Curve Active</span>
-                <button type="button" class="btn btn-dark-surface btn-sm" id="wbTestTripBtn" data-i18n="cap.wdBtn">Simulate 95°C Trip</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="wb-panel wb-panel--span5">
-            <div class="wb-copy">
-              <h3 data-i18n="cap.energyTitle">Zero Dock icon. Near-zero background watts.</h3>
-              <p data-i18n="cap.energyBody">Running as an AppKit LSUIElement accessory, CoolMac unmounts SwiftUI popover trees on close, skips 150-key SmartBattery dumps while hidden, and coalesces SMC key-info caches to stay under 0.05 W.</p>
-            </div>
-
-            <div class="energy-compare">
-              <div class="energy-row">
-                <div class="energy-row-top">
-                  <span data-i18n="cap.energyCoolmac">CoolMac v1.3.4 (Closed Menu Bar)</span>
-                  <span class="tabular">~0.04 W</span>
-                </div>
-                <div class="energy-bar energy-bar--good"><span></span></div>
-              </div>
-              <div class="energy-row">
-                <div class="energy-row-top">
-                  <span data-i18n="cap.energyHeavy">Uncached 120Hz Status Monitor</span>
-                  <span class="tabular">~1.30 W</span>
-                </div>
-                <div class="energy-bar energy-bar--heavy"><span></span></div>
-              </div>
-            </div>
-          </article>
-
-          <article class="wb-panel wb-panel--span7">
-            <div class="wb-copy">
-              <h3 data-i18n="cap.smcTitle">Apple Silicon endian-aware SMC &amp; fanless simulation.</h3>
-              <p data-i18n="cap.smcBody">Decodes IEEE-754 flt floats, fpe2, sp78, big-endian fan mode bits, and little-endian arm64 battery rails (B0AV / B0AC). On fanless MacBook Airs (FNum == 0), virtual thermal physics activate automatically.</p>
-            </div>
-
-            <div class="smc-struct-grid">
-              <div class="smc-key-tile"><code>F0Ac / F1Ac</code><span data-i18n="cap.k1">Live tachometer RPM</span></div>
-              <div class="smc-key-tile"><code>F0Md / FS! </code><span data-i18n="cap.k2">Apple Silicon &amp; Intel mode</span></div>
-              <div class="smc-key-tile"><code>PSTR / PDTR</code><span data-i18n="cap.k3">System &amp; adapter watts</span></div>
-              <div class="smc-key-tile"><code>PHPC / PDBR</code><span data-i18n="cap.k4">SoC &amp; XDR display rails</span></div>
-              <div class="smc-key-tile"><code>D1JV..D4JI</code><span data-i18n="cap.k5">Per-port USB-C delivery</span></div>
-              <div class="smc-key-tile"><code>IOHID 64ch</code><span data-i18n="cap.k6">Die, GPU &amp; ANE fallback</span></div>
-            </div>
-          </article>
-
-          <article class="wb-panel wb-panel--span12" id="trackpad-edges">
-            <div class="wb-copy">
-              <h3 data-i18n="cap.tpTitle">New: Trackpad Edges &amp; Corner Shortcuts built right in.</h3>
-              <p data-i18n="cap.tpBody">Slide along any edge of your MacBook or Magic Trackpad to adjust volume, display brightness, keyboard backlight, or skip tracks with native macOS HUD feedback, Force Touch Taptic clicks on every step, cursor freeze while sliding, and customizable four-corner double-tap shortcuts.</p>
-            </div>
-
-            <div class="smc-struct-grid">
-              <div class="smc-key-tile"><code>Right / Left</code><span data-i18n="cap.tp1">Volume &amp; Brightness (swappable)</span></div>
-              <div class="smc-key-tile"><code>Top / Bottom</code><span data-i18n="cap.tp2">Keyboard light &amp; Media strip</span></div>
-              <div class="smc-key-tile"><code>4 Corners</code><span data-i18n="cap.tp3">Double-tap Mute, Lock, Mission Control</span></div>
-              <div class="smc-key-tile"><code>MTActuator</code><span data-i18n="cap.tp4">Crisp Taptic click per step</span></div>
-              <div class="smc-key-tile"><code>Pointer Hold</code><span data-i18n="cap.tp5">Freezes cursor during edge slides</span></div>
-              <div class="smc-key-tile"><code>⇧⌥ Precision</code><span data-i18n="cap.tp6">Quarter-step fine control &amp; Fn/⌥ gate</span></div>
-            </div>
-          </article>
-
-          <article class="wb-panel wb-panel--span12" id="music-player-bento">
-            <div class="wb-copy">
-              <h3 data-i18n="cap.mpTitle">New in v1.6: Native Liquid Glass Music Player.</h3>
-              <p data-i18n="cap.mpBody">Control Spotify, Apple Music, YouTube Music, and any macOS MediaRemote source from an always-active Liquid Glass floating card, Lock Screen player, or Menu Bar strip. Inspect and reorder your real Playing Next queue and history locally with zero OAuth login required.</p>
-            </div>
-
-            <div class="smc-struct-grid">
-              <div class="smc-key-tile"><code>3 Surfaces</code><span data-i18n="cap.mp1">Floating, Lock Screen &amp; Menu Bar</span></div>
-              <div class="smc-key-tile"><code>Liquid Glass</code><span data-i18n="cap.mp2">Always-active macOS 26 refraction &amp; glow</span></div>
-              <div class="smc-key-tile"><code>Playing Next</code><span data-i18n="cap.mp3">Real Spotify CLI &amp; MediaRemote queue</span></div>
-              <div class="smc-key-tile"><code>Synced Lyrics</code><span data-i18n="cap.mp4">LRCLIB live scrolling &amp; per-track offset</span></div>
-              <div class="smc-key-tile"><code>Audio Output</code><span data-i18n="cap.mp5">Instant AirPods, speakers &amp; DAC switch</span></div>
-              <div class="smc-key-tile"><code>Zero OAuth</code><span data-i18n="cap.mp6">100% local control without cloud login</span></div>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================
-         TRACKPAD EDGES INTERACTIVE SHOWCASE (#trackpad)
-    ============================================================= -->
-    <section class="section-dark" id="trackpad">
-      <div class="container">
-        <header class="section-intro">
-          <h2 data-i18n="tp.title">Slide the edge. Command your Mac.</h2>
-          <p data-i18n="tp.lede">Slide along any edge of your MacBook or Magic Trackpad to adjust volume, display brightness, keyboard backlight, or switch tracks. Your cursor stays pinned on frame one while Force Touch ticks on every step.</p>
-        </header>
-
-        <div class="tp-stage">
-          <div class="tp-toolbar">
-            <div class="tp-toolbar__group">
-              <span class="tp-toolbar__label" data-i18n="tp.dirLabel">Slide Direction</span>
-              <div class="tp-seg" role="group" aria-label="Showcase slide direction">
-                <button type="button" class="tp-seg__btn is-active" data-tp-dir="up" data-i18n="tp.dirUp">↑ Up (+1)</button>
-                <button type="button" class="tp-seg__btn" data-tp-dir="down" data-i18n="tp.dirDown">↓ Down (−1)</button>
-                <button type="button" class="tp-seg__btn" data-tp-dir="left" data-i18n="tp.dirLeft">← Left (−1)</button>
-                <button type="button" class="tp-seg__btn" data-tp-dir="right" data-i18n="tp.dirRight">→ Right (+1)</button>
-              </div>
-            </div>
-            <div class="tp-toolbar__group">
-              <span class="tp-toolbar__label" data-i18n="tp.dragLabel">Drag Mode</span>
-              <div class="tp-seg" role="group" aria-label="Drag direction mode">
-                <button type="button" class="tp-seg__btn is-active" data-tp-invert="false" data-i18n="tp.dragStd">Standard</button>
-                <button type="button" class="tp-seg__btn" data-tp-invert="true" data-i18n="tp.dragRev">Reversed</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="tp-pad" id="tpPlayground" aria-label="Interactive trackpad edge simulator">
-            <div class="tp-zone tp-zone--top" data-tp-zone="top" tabindex="0" role="button" aria-label="Top edge keyboard backlight">
-              <span data-i18n="tp.zoneTop">Top Edge · Keyboard Light</span>
-            </div>
-            <div class="tp-zone tp-zone--left" data-tp-zone="left" tabindex="0" role="button" aria-label="Left edge display brightness">
-              <span data-i18n="tp.zoneLeft">Brightness</span>
-            </div>
-            <div class="tp-zone tp-zone--right" data-tp-zone="right" tabindex="0" role="button" aria-label="Right edge system volume">
-              <span data-i18n="tp.zoneRight">Volume</span>
-            </div>
-            <div class="tp-zone tp-zone--bottom" data-tp-zone="bottom" tabindex="0" role="button" aria-label="Bottom edge media strip">
-              <span data-i18n="tp.zoneBottom">Bottom Edge · Swipe Prev / Next Track</span>
-            </div>
-
-            <div class="tp-center">
-              <div class="macos-hud" id="tpHud" aria-live="polite">
-                <div class="macos-hud__icon" id="tpHudIcon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-                </div>
-                <div class="macos-hud__label" id="tpHudLabel" data-i18n="tp.hudDefault">Volume</div>
-                <div class="macos-hud__bars" id="tpHudBars" aria-hidden="true"></div>
-                <div class="macos-hud__sub tabular" id="tpHudSub" data-i18n="tp.hudHint">Drag along any glowing edge or click to try</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="tp-spec-grid">
-          <article class="tp-spec-card">
-            <h3 data-i18n="tp.spec1Title">5% Precision Edge Zone</h3>
-            <p data-i18n="tp.spec1Body">Default 5% width stays completely out of everyday typing and cursor paths, and is adjustable from 4% to 24% in Settings.</p>
-          </article>
-          <article class="tp-spec-card">
-            <h3 data-i18n="tp.spec2Title">Zero-Drift Pointer Lock</h3>
-            <p data-i18n="tp.spec2Body">A dedicated HID event tap pins your cursor at the exact touch anchor on frame one, so sliding never drags text or nudges windows.</p>
-          </article>
-          <article class="tp-spec-card">
-            <h3 data-i18n="tp.spec3Title">Force Touch Taptic Clicks</h3>
-            <p data-i18n="tp.spec3Body">Directly drives Apple's MTActuator for one crisp haptic detent per native macOS HUD step, plus quarter-step precision with Shift+Option.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================
-         LIQUID GLASS MUSIC PLAYER SHOWCASE (#music-player)
-    ============================================================= -->
-    <section class="section-light" id="music-player">
-      <div class="container">
-        <header class="section-intro">
-          <h2 data-i18n="mp.title">Music, dressed in Liquid Glass.</h2>
-          <p data-i18n="mp.lede">A native macOS music companion for Spotify, Apple Music, and YouTube Music. Switch between Compact and Expanded album cards, follow live synced lyrics, manage your real Playing Next queue and history, or switch audio outputs without leaving your workflow.</p>
-        </header>
-
-        <div class="mp-stage">
-          <div class="mp-mode-bar" role="tablist" aria-label="Music player preview modes">
-            <button type="button" class="mp-mode-btn is-active" data-mp-mode="expanded" role="tab" aria-selected="true" data-i18n="mp.modeExpanded">Expanded Card</button>
-            <button type="button" class="mp-mode-btn" data-mp-mode="compact" role="tab" aria-selected="false" data-i18n="mp.modeCompact">Compact Bar</button>
-            <button type="button" class="mp-mode-btn" data-mp-mode="lyrics" role="tab" aria-selected="false" data-i18n="mp.modeLyrics">Synced Lyrics</button>
-            <button type="button" class="mp-mode-btn" data-mp-mode="queue" role="tab" aria-selected="false" data-i18n="mp.modeQueue">Playing Next</button>
-            <button type="button" class="mp-mode-btn" data-mp-mode="output" role="tab" aria-selected="false" data-i18n="mp.modeOutput">Audio Output</button>
-          </div>
-
-          <div class="mp-canvas">
-            <div class="mp-glass-card" id="mpGlassCard" data-mode="expanded">
-              <div class="mp-view mp-view--expanded">
-                <div class="mp-art-lg">
-                  <div class="mp-art-disc"></div>
-                  <span class="mp-source-pill">Spotify</span>
-                </div>
-                <div class="mp-track-row">
-                  <div>
-                    <div class="mp-track-title">Write This Down</div>
-                    <div class="mp-track-artist">SoulChef, Nieve</div>
-                  </div>
-                  <span class="mp-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                </div>
-                <div class="mp-scrub">
-                  <div class="mp-scrub-bar"><span style="width: 42%"></span></div>
-                  <div class="mp-scrub-times tabular"><span>1:18</span><span>-1:46</span></div>
-                </div>
-                <div class="mp-controls" aria-hidden="true">
-                  <span>⏮</span><span class="mp-play">⏸</span><span>⏭</span>
-                </div>
-                <div class="mp-card-footer" aria-hidden="true">
-                  <span>❝</span><span>💻</span><span>☰</span>
-                </div>
-              </div>
-
-              <div class="mp-view mp-view--compact">
-                <div class="mp-compact-top">
-                  <div class="mp-art-sm"></div>
-                  <div class="mp-compact-meta">
-                    <div class="mp-track-title">Write This Down</div>
-                    <div class="mp-track-artist">SoulChef, Nieve</div>
-                  </div>
-                  <span class="mp-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                </div>
-                <div class="mp-scrub">
-                  <div class="mp-scrub-bar"><span style="width: 42%"></span></div>
-                </div>
-                <div class="mp-controls mp-controls--sm" aria-hidden="true">
-                  <span>❝</span><span>⏮</span><span class="mp-play">⏸</span><span>⏭</span><span>☰</span>
-                </div>
-              </div>
-
-              <div class="mp-view mp-view--lyrics">
-                <div class="mp-mini-head">
-                  <div class="mp-art-xs"></div>
-                  <div>
-                    <div class="mp-track-title">Write This Down</div>
-                    <div class="mp-track-artist">LRCLIB · Synced (+0.00s)</div>
-                  </div>
-                </div>
-                <div class="mp-lyrics-lines">
-                  <p class="is-past">Pull up a chair and listen close tonight</p>
-                  <p class="is-active">Write this down before the rhythm fades</p>
-                  <p class="is-next">Every beat stays locked in Liquid Glass</p>
-                  <p class="is-next">Smooth playback across your Mac desktop</p>
-                </div>
-                <div class="mp-card-footer" aria-hidden="true">
-                  <span class="is-on">❝</span><span class="mp-pill-tag">1.00x</span><span>☰</span>
-                </div>
-              </div>
-
-              <div class="mp-view mp-view--queue">
-                <div class="mp-mini-head">
-                  <div class="mp-art-xs"></div>
-                  <div>
-                    <div class="mp-track-title" data-i18n="mp.queueHead">Playing Next</div>
-                    <div class="mp-track-artist" data-i18n="mp.queueSub">Live Spotify CLI &amp; MediaRemote</div>
-                  </div>
-                </div>
-                <ul class="mp-queue-list">
-                  <li><span class="mp-q-dot"></span><div><strong>All I Want for Christmas Is You</strong><small>Mariah Carey</small></div><span class="tabular">4:01</span></li>
-                  <li><span class="mp-q-dot"></span><div><strong>太陽與地球</strong><small>盧廣仲</small></div><span class="tabular">4:22</span></li>
-                  <li><span class="mp-q-dot"></span><div><strong>其實寂寞</strong><small>謝安琪</small></div><span class="tabular">3:54</span></li>
-                  <li><span class="mp-q-dot"></span><div><strong>Walk Thru Fire</strong><small>Vicetone</small></div><span class="tabular">3:14</span></li>
-                </ul>
-                <div class="mp-card-footer" aria-hidden="true">
-                  <span>❝</span><span>💻</span><span class="is-on">☰</span>
-                </div>
-              </div>
-
-              <div class="mp-view mp-view--output">
-                <div class="mp-mini-head">
-                  <div class="mp-art-xs"></div>
-                  <div>
-                    <div class="mp-track-title" data-i18n="mp.outHead">Audio Output</div>
-                    <div class="mp-track-artist" data-i18n="mp.outSub">CoreAudio Instant Routing</div>
-                  </div>
-                </div>
-                <ul class="mp-output-list">
-                  <li class="is-selected"><span data-i18n="mp.outMac">MacBook Pro Speakers</span><span>✓</span></li>
-                  <li><span>AirPods Pro (USB-C)</span><span></span></li>
-                  <li><span>Studio Display Audio</span><span></span></li>
-                </ul>
-                <div class="mp-card-footer" aria-hidden="true">
-                  <span>❝</span><span class="is-on">✕</span><span>☰</span>
+                <div class="power-quad__cell">
+                  <span data-i18n="power.q4">電源歷史追蹤</span>
+                  <strong data-i18n="power.q4Val">即時 2×2 圖表</strong>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="mp-spec-grid">
-          <article class="mp-spec-card">
-            <h3 data-i18n="mp.spec1Title">3 Native Surfaces</h3>
-            <p data-i18n="mp.spec1Body">Floating Card (Compact &amp; Expanded), Lock Screen Player with optional compact clock, and a live Menu Bar ticker — each toggleable independently.</p>
-          </article>
-          <article class="mp-spec-card">
-            <h3 data-i18n="mp.spec2Title">Real Playing Next &amp; History</h3>
-            <p data-i18n="mp.spec2Body">Reads live Spotify queues and recently played history directly through Spotify's local CLI with album artwork, instant play, remove, and reorder, plus native MediaRemote support for Apple Music.</p>
-          </article>
-          <article class="mp-spec-card">
-            <h3 data-i18n="mp.spec3Title">Always-Active Liquid Glass</h3>
-            <p data-i18n="mp.spec3Body">True macOS 26+ NSGlassEffectView refraction that stays active even when unfocused, paired with album-extracted Sound Glow and 60fps real-time waveform bars.</p>
-          </article>
-          <article class="mp-spec-card">
-            <h3 data-i18n="mp.spec4Title">Synced Lyrics &amp; Output Switch</h3>
-            <p data-i18n="mp.spec4Body">Fetches LRCLIB time-synced lyrics automatically with per-track timing offset and font scaling, alongside one-click CoreAudio output routing for AirPods, speakers, and DACs.</p>
-          </article>
+        <div class="shot-pair">
+          <figure class="shot-frame" style="margin:0;">
+            <img src="./assets/screenshots/dashboard_power_light.png" alt="CoolMac Battery &amp; Power Telemetry Dashboard with 2x2 graphs" width="1920" height="2240" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">Battery &amp; Power Telemetry Dashboard — Sankey Flow &amp; 2×2 Live History</figcaption>
+          </figure>
+          <figure class="shot-frame shot-frame--dark" style="margin:0;">
+            <img src="./assets/screenshots/popover_battery_details_apps_dark.png" alt="CoolMac Menu Bar Battery Details Popover showing Top Energy Apps" width="664" height="1668" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">332pt Menu Bar Popover — Battery Details &amp; Top Energy Apps</figcaption>
+          </figure>
+        </div>
+
+        <div class="spec-strip">
+          <div class="spec-strip__item">
+            <h3 data-i18n="power.f1Title">Sankey 供電軌道視覺化</h3>
+            <p data-i18n="power.f1Desc">一眼睇清電源由變壓器分流到主機負載同電池充電嘅比例，插邊條線、充得快唔快即時知。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="power.f2Title">電池健康與溫度監護</h3>
+            <p data-i18n="power.f2Desc">直接透過 AppleSmartBattery 讀取設計容量、真實滿電容量、循環次數與電芯溫度。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="power.f3Title">2×2 遙測歷史面板</h3>
+            <p data-i18n="power.f3Desc">Dashboard 內建四格實時走勢圖（包含 PowerHistoryChartView），長時間監測待機漏電與高負載峰值。</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ============================================================
-         PRIVILEGE SEPARATION & SECURITY (#architecture)
-    ============================================================= -->
-    <section class="section-surface" id="architecture">
-      <div class="container">
-        <header class="section-intro">
-          <h2 data-i18n="arch.title">Read without root. Write only through an isolated helper.</h2>
-          <p data-i18n="arch.sub">macOS protects fan target registers inside the kernel (<code>kIOReturnNotPrivileged</code>). CoolMac separates unprivileged monitoring from root register writes so you can inspect every sensor before authorizing anything.</p>
-        </header>
+    <!-- ===================================================================
+         TILE 4 (DARK 2 #2a2a2c): DISPLAY & XDR BRIGHTNESS CONTROL
+         =================================================================== -->
+    <section class="tile tile--dark-2" id="display" aria-labelledby="displayTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="display.eyebrow">Display、DDC/CI 與 XDR 顯示控制</p>
+          <h2 class="display-lg" id="displayTitle" data-i18n="display.title">釋放 1,600 nits，外接螢幕一樣就手。</h2>
+          <p class="lead" data-i18n="display.lead">結合內建螢幕原生亮度、XDR/EDR 超亮增幅、外接螢幕 DDC/CI 硬體控制與休眠鎖屏亮度補償。</p>
+        </div>
 
-        <div class="arch-compare">
-          <article class="arch-pane">
-            <div class="arch-head">
-              <h3 data-i18n="arch.unprivTitle">Unprivileged User Session</h3>
-              <span class="arch-pill">euid != 0 · Instant</span>
+        <div class="product-pedestal">
+          <div class="product-render product-render--dark">
+            <div class="visual-split">
+              <div class="visual-panel">
+                <div class="visual-panel__tag" data-i18n="display.card1Tag">內建 Liquid Retina XDR</div>
+                <div class="visual-panel__metric num-tabular">1,600 nits</div>
+                <p class="visual-panel__desc" data-i18n="display.card1Desc">透過 EDR Headroom 突破系統 500–600 nits 日常上限，戶外強光下依然清晰，絕不裁切淺灰階細節，亦唔會產生閃爍或鎖屏後突然變暗。</p>
+                <div class="meter-track" aria-hidden="true"><div class="meter-fill" style="width: 92%;"></div></div>
+              </div>
+              <div class="visual-panel">
+                <div class="visual-panel__tag" data-i18n="display.card2Tag">外接螢幕 DDC/CI 硬體協議</div>
+                <div class="visual-panel__metric" data-i18n="display.card2Val">原生鍵盤直控</div>
+                <p class="visual-panel__desc" data-i18n="display.card2Desc">經 Apple Silicon IOAVService 直傳 DDC/CI 指令，直接調節外接顯示器硬體亮度、對比度、音量、靜音與訊號輸入源，無需再摸螢幕實體按鍵。</p>
+                <div class="meter-track" aria-hidden="true"><div class="meter-fill" style="width: 78%;"></div></div>
+              </div>
             </div>
-            <ul class="arch-list">
-              <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
-                <span data-i18n="arch.u1"><strong>All 64+ Thermal Sensors:</strong> CPU cores, GPU clusters, Neural Engine, NVMe, and battery pack temperatures work immediately on first launch.</span>
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
-                <span data-i18n="arch.u2"><strong>Live Tachometer &amp; Power Sankey:</strong> Reads fan RPMs, adapter input, SoC watts, and USB-C port draw with zero admin prompts.</span>
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
-                <span data-i18n="arch.u3"><strong>Zero-Risk Hardware Simulation:</strong> Test custom curves and UI behavior in Virtual Mode on any Mac without touching SMC registers.</span>
-              </li>
-            </ul>
-          </article>
+          </div>
+        </div>
 
-          <article class="arch-pane arch-pane--privileged">
-            <div class="arch-head">
-              <h3 data-i18n="arch.privTitle">On-Demand MacFanHelper</h3>
-              <span class="arch-pill">Zero Daemon · euid == 0</span>
-            </div>
-            <ul class="arch-list">
-              <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3 7.9 7.5 9.5 4.5-1.6 7.5-5.1 7.5-9.5V6L12 3Z"/></svg>
-                <span data-i18n="arch.p1"><strong>One-Time Touch ID / Admin Setup:</strong> Installs <code>com.coolmac.smchelper</code> with zero background LaunchDaemon or Login Items clutter, unlocking instant daily fan curve and Low Power Mode writes.</span>
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3 7.9 7.5 9.5 4.5-1.6 7.5-5.1 7.5-9.5V6L12 3Z"/></svg>
-                <span data-i18n="arch.p2"><strong>Hardware-Clamped Fan Bounds:</strong> Enforces <code>F0Mn</code>–<code>F0Mx</code> RPM limits (plus intentional 0 RPM manual stop) before touching AppleSMC, while leaving battery charging 100% read-only.</span>
-              </li>
-              <li>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3 7.9 7.5 9.5 4.5-1.6 7.5-5.1 7.5-9.5V6L12 3Z"/></svg>
-                <span data-i18n="arch.p3"><strong>Never Fails Silently:</strong> Any helper or permission error surfaces immediately in the popover banner with one-click recovery.</span>
-              </li>
-            </ul>
-          </article>
+        <div class="product-pedestal">
+          <figure class="shot-frame shot-frame--dark" style="margin:0;">
+            <img src="./assets/screenshots/dashboard_displays_dark.png" alt="CoolMac Displays &amp; XDR Brightness Control Dashboard" width="1920" height="1520" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">Displays &amp; XDR Control — Built-in 1,600-nit EDR Boost &amp; External DDC/CI</figcaption>
+          </figure>
+        </div>
+
+        <div class="spec-strip">
+          <div class="spec-strip__item">
+            <h3 data-i18n="display.f1Title">零閃爍安全伽馬與色溫</h3>
+            <p data-i18n="display.f1Desc">支援低於最低背光嘅軟件柔光調暗與色溫調節，連按亮度鍵時絕不觸發中途重設色表閃屏。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="display.f2Title">開蓋與解鎖亮度保護</h3>
+            <p data-i18n="display.f2Desc">嚴格單調鎖屏亮度補償機制，與 Keep Awake 闔蓋變暗深度協同，杜絕開蓋喚醒後亮度被拉回近零嘅問題。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="display.f3Title">獨立記憶每部顯示器設定</h3>
+            <p data-i18n="display.f3Desc">透過 EDID 識別每一部內建與外接螢幕，插拔切換工作站時自動還原對應亮度與 XDR 狀態。</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ============================================================
-         3-STEP SETUP (#install)
-    ============================================================= -->
-    <section class="section-light" id="install">
-      <div class="container">
-        <header class="section-intro">
-          <h2 data-i18n="inst.title">Up and cooling in under a minute.</h2>
-          <p data-i18n="inst.sub">No background bloatware, no account sign-in, and no kernel extensions (kexts).</p>
-        </header>
+    <!-- ===================================================================
+         TILE 5 (LIGHT #ffffff): CINEMA SOUND & HEADPHONE SPATIAL ENGINE
+         =================================================================== -->
+    <section class="tile tile--light" id="cinema" aria-labelledby="cinemaTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="cinema.eyebrow">CoreAudio 音訊引擎</p>
+          <h2 class="display-lg" id="cinemaTitle" data-i18n="cinema.title">影院級聲場，直接內建於系統核心。</h2>
+          <p class="lead" data-i18n="cinema.lead">以低延遲 CoreAudio Process Tap 驅動 Cinema Sound DSP 與耳機空間音訊，無需安裝虛擬聲卡驅動。</p>
+        </div>
 
-        <div class="install-steps">
-          <article class="install-step">
-            <div class="install-step-head">
-              <span class="step-badge" aria-hidden="true">1</span>
-              <h3 data-i18n="inst.s1Title">Mount &amp; copy to Applications.</h3>
+        <div class="product-pedestal">
+          <div class="product-render">
+            <div class="visual-split">
+              <div class="visual-panel">
+                <div class="visual-panel__tag">CinemaAudioDSP</div>
+                <div class="visual-panel__metric num-tabular">≤ 0.95 Peak</div>
+                <p class="visual-panel__desc" data-i18n="cinema.c1Desc">專為 MacBook 揚聲器調校嘅動態影院增強與對白清晰度提升，內建嚴格瞬態限幅天花板（≤ 0.95）與零 NaN/Inf 保護，大動態場景一樣純淨唔破音。</p>
+                <div class="meter-track" aria-hidden="true"><div class="meter-fill" style="width: 84%;"></div></div>
+              </div>
+              <div class="visual-panel">
+                <div class="visual-panel__tag">HeadphoneSpatialEngineDSP</div>
+                <div class="visual-panel__metric" data-i18n="cinema.c2Val">耳機空間聲場</div>
+                <p class="visual-panel__desc" data-i18n="cinema.c2Desc">為有線與藍牙耳機提供立體聲場擴展與自然頭外定位，睇戲、剪片同聽歌即時獲得更開闊嘅空間層次。</p>
+                <div class="meter-track" aria-hidden="true"><div class="meter-fill" style="width: 72%;"></div></div>
+              </div>
             </div>
-            <p data-i18n="inst.s1Body">Open <code>CoolMac.dmg</code> (10.1 MB) and move <code>CoolMac.app</code> into <code>/Applications</code>.</p>
-          </article>
-          <article class="install-step">
-            <div class="install-step-head">
-              <span class="step-badge" aria-hidden="true">2</span>
-              <h3 data-i18n="inst.s2Title">Right-click → Open once.</h3>
-            </div>
-            <p data-i18n="inst.s2Body">Because CoolMac is an independent signed build, right-click the app and choose Open on first launch to clear macOS Gatekeeper.</p>
-          </article>
-          <article class="install-step">
-            <div class="install-step-head">
-              <span class="step-badge" aria-hidden="true">3</span>
-              <h3 data-i18n="inst.s3Title">Authorize helper when ready.</h3>
-            </div>
-            <p data-i18n="inst.s3Body">Sensors and power Sankey start right away in the menu bar. Authorize once with Touch ID or your admin password to unlock custom RPM curves and Plug-In Auto Mode.</p>
-          </article>
+          </div>
+        </div>
+
+        <div class="product-pedestal">
+          <figure class="shot-frame" style="margin:0;">
+            <img src="./assets/screenshots/dashboard_cinema_light.png" alt="CoolMac Cinema Sound &amp; Headphone Spatial Engine Dashboard" width="1920" height="1520" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">Cinema Sound &amp; Headphone Spatial Engine — CoreAudio Process Tap DSP</figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
-    <!-- ============================================================
-         DOWNLOAD & VERIFICATION CLI (#download)
-    ============================================================= -->
-    <section class="section-dark" id="download">
-      <div class="container">
-        <header class="section-intro">
-          <h2 data-i18n="dl.title">Download CoolMac for macOS.</h2>
-          <p data-i18n="dl.sub">100% free release. Native Swift 6 binary with Trackpad Edges, zero-daemon MacFanHelper for fan curves, Plug-In Auto Mode &amp; live AppleSMC power telemetry.</p>
-        </header>
+    <!-- ===================================================================
+         TILE 6 (DARK 1 #272729): FORCE TOUCH TRACKPAD EDGES
+         =================================================================== -->
+    <section class="tile tile--dark-1" id="trackpad" aria-labelledby="trackpadTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="trackpad.eyebrow">MultitouchSupport 邊緣手勢</p>
+          <h2 class="display-lg" id="trackpadTitle" data-i18n="trackpad.title">觸控板邊緣，從此大有可為。</h2>
+          <p class="lead" data-i18n="trackpad.lead">直接監聽原生多點觸控座標，配合 Force Touch 細膩觸覺回饋，一掃邊緣即刻調節音量、亮度或系統動作。</p>
+        </div>
 
-        <div class="dl-dual-grid">
-          <article class="dl-flagship-card">
-            <div>
-              <span class="dl-edition-badge is-eco" data-i18n="dl.latestBadge">v1.6.3 (Build 23) · Latest Release</span>
-              <div class="dl-app-row">
-                <img src="./assets/app-icon.png?v=4" alt="CoolMac app icon" width="64" height="64">
-                <div class="dl-app-meta">
-                  <h3>CoolMac</h3>
-                  <p data-i18n="dl.cardSub">v1.6.3 Stable · macOS 14.0 Sonoma, 15.0 Sequoia &amp; newer</p>
+        <div class="product-pedestal">
+          <div class="product-render product-render--dark">
+            <div class="trackpad-diagram">
+              <div class="trackpad-surface" aria-label="觸控板左、右、頂部邊緣感應區示意圖">
+                <div class="trackpad-edge-bar trackpad-edge-bar--left" aria-hidden="true"></div>
+                <div class="trackpad-edge-bar trackpad-edge-bar--right" aria-hidden="true"></div>
+                <div class="trackpad-edge-bar trackpad-edge-bar--top" aria-hidden="true"></div>
+                <div class="trackpad-center-label">
+                  <strong>Force Touch</strong>
+                  <span data-i18n="trackpad.padSub">左 · 右 · 頂部獨立邊緣感應區</span>
                 </div>
               </div>
-
-              <ul class="dl-feature-checks">
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f1">5 presets + 4-point curve &amp; 0 RPM detent</span></li>
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f2">Plug-In Auto Mode (AC vs Battery rules)</span></li>
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f3">Real-time AppleSMC Power Sankey rails</span></li>
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.fTrackpad">Force Touch Trackpad Edges with native HUD &amp; pointer lock</span></li>
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.fMusic">Liquid Glass Music Player with live Spotify/MediaRemote queue &amp; synced lyrics</span></li>
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f5">95°C CPU watchdog &amp; 64+ silicon thermal sensors</span></li>
-                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span data-i18n="dl.f6">Zero Dock &amp; zero daemon (LSUIElement)</span></li>
+              <ul class="gesture-list" role="list">
+                <li>
+                  <strong data-i18n="trackpad.g1Title">左側邊緣上下滑動</strong>
+                  <span data-i18n="trackpad.g1Desc">順滑微調螢幕亮度（含 XDR 與外接螢幕）</span>
+                </li>
+                <li>
+                  <strong data-i18n="trackpad.g2Title">右側邊緣上下滑動</strong>
+                  <span data-i18n="trackpad.g2Desc">精準調節系統音量，每一格附帶即時觸覺回饋</span>
+                </li>
+                <li>
+                  <strong data-i18n="trackpad.g3Title">頂部邊緣 / 自訂動作</strong>
+                  <span data-i18n="trackpad.g3Desc">媒體播放控制、靜音、切換視窗或自訂系統捷徑，內建防誤觸安全區</span>
+                </li>
               </ul>
             </div>
+          </div>
+        </div>
 
-            <div class="dl-cta-stack">
-              <a class="btn btn-primary btn-lg" href="./CoolMac.dmg" download="CoolMac.dmg">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
-                <span data-i18n="dl.btn">Download CoolMac.dmg</span>
-                <span class="btn-tag">v1.6.3 · 9.9 MB</span>
-              </a>
-              <div class="dl-meta-line">
-                <span class="tabular">Bundle ID: com.coolmac.MacFanController</span>
-                <a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" style="color: var(--cyan-bright); text-decoration: none;" data-i18n="dl.githubRelease">GitHub Release v1.6.3 ↗</a>
+        <div class="product-pedestal">
+          <figure class="shot-frame shot-frame--dark" style="margin:0;">
+            <img src="./assets/screenshots/dashboard_trackpad_dark.png" alt="CoolMac Force Touch Trackpad Edges Dashboard" width="1920" height="1520" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">Force Touch Trackpad Edges — Multitouch Edge Zones &amp; Haptic Actions</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TILE 7 (PARCHMENT #f5f5f7): 2-COLUMN — LIQUID GLASS MUSIC PLAYER + KEEP AWAKE
+         =================================================================== -->
+    <section class="tile tile--parchment" id="music-awake" aria-labelledby="musicAwakeTitle">
+      <div class="tile__inner tile__inner--wide">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="duo.eyebrow">日常體驗升級</p>
+          <h2 class="display-lg" id="musicAwakeTitle" data-i18n="duo.title">沉浸聽歌，全天候保持清醒。</h2>
+        </div>
+
+        <div class="dual-tile-grid">
+          <!-- Left Card: Liquid Glass Music Player -->
+          <article class="dual-tile-card dual-tile-card--dark">
+            <div>
+              <p class="tile__eyebrow">Liquid Glass Music Player</p>
+              <h3 class="display-md" data-i18n="music.title">五種液態玻璃介面，歌詞即時同步。</h3>
+              <p class="body-copy" data-i18n="music.desc">原生 macOS 26+ NSGlassEffectView 液態玻璃折射（macOS 14–15 自動優雅降級），支援 Apple Music、Spotify、YouTube 與瀏覽器 MediaRemote，完全無需 Spotify OAuth 登入。</p>
+
+              <div class="chip-row" id="musicSurfaceTabs" style="margin-top: 20px;" role="tablist" aria-label="音樂播放器介面切換">
+                <button type="button" class="option-chip is-selected" role="tab" aria-selected="true" data-surface="floating" data-i18n="music.tabFloating">浮動島</button>
+                <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="notch" data-i18n="music.tabNotch">瀏海動態島</button>
+                <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="lockscreen" data-i18n="music.tabLock">鎖定畫面</button>
+                <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="dock" data-i18n="music.tabDock">Dock 迷你條</button>
               </div>
             </div>
 
-            <div class="terminal-card" style="margin-top: 14px;">
-              <div class="terminal-bar">
-                <span class="terminal-title" data-i18n="dl.termTitle1">Terminal · Verify SHA-256 Checksum</span>
-                <button type="button" class="copy-cmd-btn" data-copy="shasum -a 256 ~/Downloads/CoolMac.dmg">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                  <span data-i18n="dl.copy">Copy</span>
-                </button>
+            <div class="ai-glow-frame ai-glow-frame--stage">
+            <div class="music-surface-stage">
+              <div class="music-surface-stage__head">
+                <div>
+                  <div class="music-surface-stage__title" id="musicStageTitle">Floating Island · Liquid Glass</div>
+                  <div class="music-surface-stage__sub" id="musicStageMeta">Apple Music / Spotify / MediaRemote · LRCLib Synced</div>
+                </div>
+                <span class="popover-mock__badge" style="color: var(--color-primary-on-dark);" id="musicStageTag">30Hz Glow</span>
               </div>
-              <pre class="terminal-body"><code><span class="cmd-comment" data-i18n="dl.termComment1"># Verify downloaded installer</span>
-shasum -a 256 ~/Downloads/CoolMac.dmg
-<span class="cmd-hash">4ced414e48b39ae385f4bf752ab33a381373fc0be3b9bb9fe2e72ad8eee14dc3</span></code></pre>
+              <div class="music-surface-stage__lyric" id="musicStageLyric" data-i18n="music.lyricPreview">「點擊歌詞即刻跳轉進度，支援 0.75×–1.50× 縮放與 Playing Next 待播佇列。」</div>
+              <div class="meter-track" aria-hidden="true"><div class="meter-fill" id="musicStageProgress" style="width: 62%;"></div></div>
+            </div>
+            </div>
+            <div class="shot-card-img">
+              <img src="./assets/screenshots/dashboard_music_dark.png" alt="CoolMac Liquid Glass Music Player Settings Dashboard" width="1920" height="1520" loading="lazy" decoding="async">
+            </div>
+          </article>
+
+          <!-- Right Card: Keep Awake -->
+          <article class="dual-tile-card">
+            <div>
+              <p class="tile__eyebrow">Keep Awake</p>
+              <h3 class="display-md" data-i18n="awake.title">需要長開嗰陣，Mac 唔會中途瞓著。</h3>
+              <p class="body-copy" data-i18n="awake.desc">透過原生 IOKit 電源斷言與 pmset 協調，支援倒數計時或無限期保持清醒，進行大型編譯、下載、算圖或簡報時穩定可靠。</p>
+            </div>
+
+            <div class="awake-card-stage">
+              <div class="popover-mock__head">
+                <span class="popover-mock__title" data-i18n="awake.stageTitle">防休眠工作階段</span>
+                <span class="popover-mock__badge" data-i18n="awake.stageState">已啟用 · 防休眠</span>
+              </div>
+              <p class="body-copy" style="font-size: 14px; color: var(--color-ink-muted-80);" data-i18n="awake.stageDesc">支援闔蓋保持運行並自動調暗內建螢幕背光；重新開蓋時即刻安全喚醒並守護原本亮度，絕唔會黑屏或亮度暴跌。</p>
+              <div class="awake-preset-list">
+                <div class="awake-preset">
+                  <strong data-i18n="awake.p1Title">定時模式</strong>
+                  <span data-i18n="awake.p1Sub">15 分鐘 / 1 小時 / 自訂時長</span>
+                </div>
+                <div class="awake-preset">
+                  <strong data-i18n="awake.p2Title">無限期模式</strong>
+                  <span data-i18n="awake.p2Sub">持續保持系統與顯示器喚醒</span>
+                </div>
+                <div class="awake-preset">
+                  <strong data-i18n="awake.p3Title">闔蓋安全變暗</strong>
+                  <span data-i18n="awake.p3Sub">外接工作或下載時保護螢幕</span>
+                </div>
+                <div class="awake-preset">
+                  <strong data-i18n="awake.p4Title">低電量自動保護</strong>
+                  <span data-i18n="awake.p4Sub">電量低於門檻自動恢復休眠</span>
+                </div>
+              </div>
+            </div>
+            <div class="shot-card-img">
+              <img src="./assets/screenshots/dashboard_keepawake_light.png" alt="CoolMac Keep Awake Dashboard" width="1920" height="1520" loading="lazy" decoding="async">
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- ============================================================
-         FAQ (#faq)
-    ============================================================= -->
-    <section class="section-light" id="faq">
-      <div class="container faq-layout">
-        <div class="faq-aside">
-          <h2 data-i18n="faq.title">Questions before you spin up.</h2>
-          <p data-i18n="faq.sub">Details on Apple Silicon safety, privilege separation, fanless MacBooks, and first-launch setup.</p>
-          <a class="btn btn-secondary" href="https://instagram.com/marco.tsk_smile" target="_blank" rel="noopener">
-            <span data-i18n="faq.contact">Message @marco.tsk_smile</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
-          </a>
+    <!-- ===================================================================
+         TILE 8 (LIGHT #ffffff): UTILITY CARD GRIDS — ARCHITECTURE, SPECS & SETUP
+         =================================================================== -->
+    <section class="tile tile--light" id="architecture" aria-labelledby="archTitle">
+      <div class="tile__inner tile__inner--wide">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="arch.eyebrow">工程架構與安全承諾</p>
+          <h2 class="display-lg" id="archTitle" data-i18n="arch.title">乾淨、透明，值得信賴嘅系統級工具。</h2>
+          <p class="lead-airy" data-i18n="arch.lead">無需帳戶、無追蹤遙測、無常駐背景守護進程。所有底層行為都可由終端機一行指令公開驗證。</p>
         </div>
 
-        <div class="faq-accordion" id="faqAccordion">
-          <div class="faq-item is-open">
-            <button type="button" class="faq-q" aria-expanded="true" aria-controls="faq-p1" id="faq-b1">
-              <span data-i18n="faq.q1">Is overriding fan curves safe on Apple Silicon Macs?</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="faq-a" id="faq-p1" role="region" aria-labelledby="faq-b1">
-              <div class="faq-a-inner"><p data-i18n="faq.a1">Yes. CoolMac clamps every target RPM strictly within the hardware bounds reported by your Mac's own SMC (<code>F0Mn</code> to <code>F0Mx</code>), runs a continuous 95°C CPU watchdog that restores native Apple Auto mode if temperatures spike, and resets <code>FS! </code> / <code>F0Md</code> back to Auto synchronously whenever you quit the app.</p></div>
+        <div class="utility-grid">
+          <article class="utility-card">
+            <div>
+              <div class="utility-card__eyebrow" data-i18n="arch.c1Tag">零常駐背景程式</div>
+              <h3 data-i18n="arch.c1Title">按需喚醒 MacFanHelper</h3>
             </div>
-          </div>
+            <p data-i18n="arch.c1Desc">唔會安裝任何 LaunchDaemon 或隱形登入項目。僅在需要寫入 AppleSMC 或 pmset 時透過 setuid 工具執行，平時零資源佔用。</p>
+          </article>
 
-          <div class="faq-item">
-            <button type="button" class="faq-q" aria-expanded="false" aria-controls="faq-p2" id="faq-b2">
-              <span data-i18n="faq.q2">Why does CoolMac ask for admin authorization to change fan speeds?</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="faq-a" id="faq-p2" role="region" aria-labelledby="faq-b2">
-              <div class="faq-a-inner"><p data-i18n="faq.a2">macOS allows any user-space app to read temperature sensors and wattage rails, but restricts writing to <code>AppleSMC</code> fan target registers to <code>root</code> (<code>euid == 0</code>). CoolMac installs a tiny on-demand <code>com.coolmac.smchelper</code> binary once — with zero persistent background daemon — so you never run the UI as root or type <code>sudo</code> repeatedly.</p></div>
+          <article class="utility-card">
+            <div>
+              <div class="utility-card__eyebrow" data-i18n="arch.c2Tag">內建自我診斷</div>
+              <h3 data-i18n="arch.c2Title">CLI --verify 全面核查</h3>
             </div>
-          </div>
+            <p data-i18n="arch.c2Desc">執行 <code>CoolMac --verify</code> 即可即場驗證 SMC 讀寫、電源遙測、預設規則同零背景項目狀態，並通過 120 項自動化單元測試。</p>
+          </article>
 
-          <div class="faq-item">
-            <button type="button" class="faq-q" aria-expanded="false" aria-controls="faq-p6" id="faq-b6">
-              <span data-i18n="faq.q6">Does CoolMac modify battery charging limits or conflict with macOS Battery Health?</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="faq-a" id="faq-p6" role="region" aria-labelledby="faq-b6">
-              <div class="faq-a-inner"><p data-i18n="faq.a6">No. CoolMac v1.3.4 is 100% read-only for battery charging — it never writes SMC charge-inhibit or forced-discharge registers, so macOS Optimized Battery Charging and any external power tools work with zero conflicts. Instead, CoolMac reconciles live AppleSMC battery wattage (<code>B0AV × B0AC</code>) with <code>IOPowerSources</code> and lets you automate fan profiles on AC plug/unplug via Plug-In Auto Mode.</p></div>
+          <article class="utility-card">
+            <div>
+              <div class="utility-card__eyebrow" data-i18n="arch.c3Tag">通用二進位檔</div>
+              <h3 data-i18n="arch.c3Title">Apple Silicon 與 Intel</h3>
             </div>
-          </div>
+            <p data-i18n="arch.c3Desc">原生編譯 arm64 + x86_64 通用執行檔，全面支援 M1、M2、M3、M4 系列 MacBook / Mac mini / Mac Studio 及 Intel Mac。</p>
+          </article>
 
-          <div class="faq-item">
-            <button type="button" class="faq-q" aria-expanded="false" aria-controls="faq-p3" id="faq-b3">
-              <span data-i18n="faq.q3">What happens on a fanless MacBook Air?</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="faq-a" id="faq-p3" role="region" aria-labelledby="faq-b3">
-              <div class="faq-a-inner"><p data-i18n="faq.a3">All real-time silicon temperatures, battery health metrics, and AppleSMC Sankey power rails work natively on MacBook Air. When CoolMac detects <code>FNum == 0</code>, it enables Virtual Hardware Simulation mode for the fan controls while keeping real thermal and wattage telemetry active.</p></div>
+          <article class="utility-card">
+            <div>
+              <div class="utility-card__eyebrow" data-i18n="arch.c4Tag">安全自動更新</div>
+              <h3 data-i18n="arch.c4Title">SHA-256 校驗更新</h3>
             </div>
-          </div>
-
-          <div class="faq-item">
-            <button type="button" class="faq-q" aria-expanded="false" aria-controls="faq-p4" id="faq-b4">
-              <span data-i18n="faq.q4">macOS says "CoolMac cannot be verified" on first launch. How do I open it?</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="faq-a" id="faq-p4" role="region" aria-labelledby="faq-b4">
-              <div class="faq-a-inner"><p data-i18n="faq.a4">CoolMac is distributed 100% free and signed ad-hoc rather than with a paid Apple Developer ID. In Finder, right-click <code>CoolMac.app</code> inside <code>/Applications</code>, choose <strong>Open</strong>, and confirm once — or allow it in <code>System Settings → Privacy &amp; Security</code>.</p></div>
-            </div>
-          </div>
-
-          <div class="faq-item">
-            <button type="button" class="faq-q" aria-expanded="false" aria-controls="faq-p5" id="faq-b5">
-              <span data-i18n="faq.q5">Why doesn't CoolMac show an icon in my Dock?</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="faq-a" id="faq-p5" role="region" aria-labelledby="faq-b5">
-              <div class="faq-a-inner"><p data-i18n="faq.a5">By design, CoolMac ships with <code>LSUIElement = true</code> and runs permanently as a <code>.accessory</code> menu bar utility. Even when you open the full Dashboard window (<code>⌘W</code> to close, <code>⌘Q</code> to quit), your Dock stays completely clutter-free.</p></div>
-            </div>
-          </div>
+            <p data-i18n="arch.c4Desc">內建 AutoUpdateService 直接比對官方 <code>version.json</code> 與 SHA-256 雜湊值，確保每次更新完整可信。</p>
+          </article>
         </div>
+      </div>
+    </section>
+
+    <!-- Setup Section (Parchment) -->
+    <section class="tile tile--parchment" id="setup" aria-labelledby="setupTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="setup.eyebrow">快速開始</p>
+          <h2 class="display-lg" id="setupTitle" data-i18n="setup.title">三步完成安裝，即刻上手。</h2>
+        </div>
+
+        <div class="utility-grid utility-grid--3">
+          <article class="utility-card">
+            <div>
+              <div class="utility-card__eyebrow">01</div>
+              <h3 data-i18n="setup.s1Title">下載並拖入應用程式</h3>
+            </div>
+            <p data-i18n="setup.s1Desc">打開 <code>CoolMac.dmg</code>，將 CoolMac 拖放至 Applications 資料夾，然後啟動 App。</p>
+          </article>
+
+          <article class="utility-card">
+            <div>
+              <div class="utility-card__eyebrow">02</div>
+              <h3 data-i18n="setup.s2Title">一次性授權特權工具</h3>
+            </div>
+            <p data-i18n="setup.s2Desc">首次手動控制風扇時，依提示授權安裝 <code>com.coolmac.smchelper</code>；亦可隨時於設定一鍵解除安裝。</p>
+          </article>
+
+          <article class="utility-card">
+            <div>
+              <div class="utility-card__eyebrow">03</div>
+              <h3 data-i18n="setup.s3Title">自訂你的選單列中樞</h3>
+            </div>
+            <p data-i18n="setup.s3Desc">自由選擇狀態列顯示項目、開啟 XDR / Cinema Sound / Trackpad Edges 或 Liquid Glass 音樂播放器。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section (Light) -->
+    <section class="tile tile--light" id="faq" aria-labelledby="faqTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow">FAQ</p>
+          <h2 class="display-lg" id="faqTitle" data-i18n="faq.title">常見問題</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>
+              <span data-i18n="faq.q1">CoolMac 真係 100% 免費同開源？會唔會收集個人資料？</span>
+              <span class="faq-item__plus" aria-hidden="true">+</span>
+            </summary>
+            <p class="faq-item__body" data-i18n="faq.a1">係，CoolMac 完全免費、無廣告、無需登入帳戶，亦唔會上傳任何遙測資料。所有感應器讀數、風扇曲線同介面設定都只保存在你部 Mac 本機。</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span data-i18n="faq.q2">退出 CoolMac 之後，風扇會唔會鎖死喺手動轉速？</span>
+              <span class="faq-item__plus" aria-hidden="true">+</span>
+            </summary>
+            <p class="faq-item__body" data-i18n="faq.a2">唔會。CoolMac 內建退出安全保護，當你關閉應用程式時會自動將風扇模式恢復為 macOS 原廠 Auto 控制，確保硬件絕對安全。</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span data-i18n="faq.q3">點解 macOS 第一次開啟時可能會提示未識別開發者？</span>
+              <span class="faq-item__plus" aria-hidden="true">+</span>
+            </summary>
+            <p class="faq-item__body" data-i18n="faq.a3">CoolMac 係免費獨立開源軟件，目前採用本地簽署發行。如果 Gatekeeper 攔截，只要前往「系統設定 → 私隱與安全性」按「仍要打開」即可安心使用，你亦可以核對下方 SHA-256 雜湊值。</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span data-i18n="faq.q4">Liquid Glass 音樂播放器需要登入 Spotify 帳戶嗎？</span>
+              <span class="faq-item__plus" aria-hidden="true">+</span>
+            </summary>
+            <p class="faq-item__body" data-i18n="faq.a4">完全唔需要。CoolMac 直接透過原生系統 MediaRemote 與 AppleScript 讀取 Apple Music、Spotify、YouTube 及瀏覽器播放狀態，並由公開 LRCLib 擷取同步歌詞，零 OAuth 授權風險。</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TILE 9 (DARK 3 #252527): FINAL DOWNLOAD BAND
+         =================================================================== -->
+    <section class="tile tile--dark-3" id="download" aria-labelledby="downloadTitle">
+      <div class="tile__inner">
+        <div class="download-box">
+          <p class="tile__eyebrow" data-i18n="dl.eyebrow">立即體驗</p>
+          <h2 class="display-lg" id="downloadTitle" data-i18n="dl.title">一個工具，統御你嘅 Mac。</h2>
+          <p class="lead" data-i18n="dl.lead">原生 Swift 6 編寫，支援 macOS 14 Sonoma、macOS 15 Sequoia 及更新版本。</p>
+          <div class="cta-row">
+            <a class="btn-store-hero" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="dl.ctaMain">下載 CoolMac DMG</a>
+            <a class="btn-secondary-pill" href="https://github.com/marco-crypto-debug/coolmac" target="_blank" rel="noopener" data-i18n="dl.ctaGithub">查看 GitHub 原始碼</a>
+          </div>
+          <p class="meta-caption num-tabular" id="releaseNotesLine">CoolMac <span data-version-label>v1.6.6</span> · Universal (arm64 + x86_64)</p>
+          <div class="sha-pill num-tabular">SHA-256: <span data-sha-label>4ced414e48b39ae385f4bf752ab33a381373fc0be3b9bb9fe2e72ad8eee14dc3</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TILE 10 (LIGHT #ffffff): ALL HISTORICAL VERSIONS & RELEASE ARCHIVE
+         =================================================================== -->
+    <section class="tile tile--light" id="releases" aria-labelledby="releasesTitle">
+      <div class="tile__inner tile__inner--wide">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="rel.eyebrow">Release Archive</p>
+          <h2 class="display-lg" id="releasesTitle" data-i18n="rel.title">All Historical Versions.</h2>
+          <p class="lead-airy" data-i18n="rel.lead">Every public CoolMac release from v1.3.2 to the latest build, with direct DMG downloads and GitHub release links.</p>
+        </div>
+
+        <div class="release-toolbar">
+          <span class="release-count-pill num-tabular" id="releaseCountLabel">16 Releases · v1.3.2 – v1.6.6</span>
+          <input type="search" class="release-search" id="releaseSearchInput" placeholder="Filter version (e.g. 1.6, 1.5, 1.3.4)..." aria-label="Filter historical versions">
+        </div>
+
+        <div class="release-list" id="releaseHistoryList" role="list" aria-live="polite"></div>
       </div>
     </section>
   </main>
 
+  <!-- =====================================================================
+       FOOTER (Parchment #f5f5f7, 2.41 line-height dense link columns)
+       ===================================================================== -->
   <footer class="site-footer">
-    <div class="container">
-      <div class="footer-banner">
-        <h2 data-i18n="footer.ctaHeadline">Keep your Mac cool, quiet, and visible.</h2>
-        <a class="btn btn-primary btn-lg" href="./CoolMac.dmg" download="CoolMac.dmg">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
-          <span data-i18n="footer.ctaBtn">Download CoolMac (DMG)</span>
-        </a>
+    <div class="site-footer__inner">
+      <div class="site-footer__notes" data-i18n="footer.notes">
+        1. XDR 1,600 nits 亮度增幅需配備 Liquid Retina XDR 顯示器（如 14 吋與 16 吋 MacBook Pro 或 Pro Display XDR）。外接螢幕硬體亮度與音量控制需顯示器支援 DDC/CI 協議。2. 原生液態玻璃折射（NSGlassEffectView）需 macOS 26 或以上版本，macOS 14–15 自動啟用原生 VisualEffectView 毛玻璃介面。3. 測試數據來自本機 XCTest 120/120 驗證與 CoolMac --verify 診斷。
       </div>
 
-      <div class="footer-cols">
-        <div class="footer-brand">
-          <a class="brand" href="#top">
-            <img src="./assets/app-icon.png?v=4" alt="" width="28" height="28">
-            <span>CoolMac</span>
-          </a>
-          <p data-i18n="footer.brandDesc">Native Swift 6 fan curve, Plug-In Auto Mode, and AppleSMC thermal power telemetry for macOS 14 Sonoma &amp; Sequoia.</p>
-        </div>
-
-        <div class="footer-col">
-          <h3 data-i18n="footer.colProduct">Product</h3>
+      <div class="site-footer__cols">
+        <div class="site-footer__col">
+          <h4 data-i18n="footer.col1">核心模組</h4>
           <ul>
-            <li><a href="#simulator" data-i18n="nav.simulator">Live Simulator</a></li>
-            <li><a href="#power-telemetry" data-i18n="nav.powerTelemetry">Power &amp; Macs</a></li>
-            <li><a href="#capabilities" data-i18n="nav.capabilities">Capabilities</a></li>
-            <li><a href="#trackpad" data-i18n="nav.trackpad">Trackpad Edges</a></li>
-            <li><a href="#music-player" data-i18n="nav.musicPlayer">Music Player</a></li>
-            <li><a href="#architecture" data-i18n="nav.architecture">Safety &amp; SMC</a></li>
-            <li><a href="#download" data-i18n="nav.download">Download Free</a></li>
+            <li><a href="#thermal" data-i18n="nav.thermal">溫控風扇</a></li>
+            <li><a href="#power" data-i18n="nav.power">電源遙測</a></li>
+            <li><a href="#display" data-i18n="nav.display">XDR 顯示</a></li>
+            <li><a href="#cinema" data-i18n="nav.cinema">影院音訊</a></li>
           </ul>
         </div>
-
-        <div class="footer-col">
-          <h3 data-i18n="footer.colSister">More by Marco TSK</h3>
+        <div class="site-footer__col">
+          <h4 data-i18n="footer.col2">進階體驗</h4>
           <ul>
-            <li><a href="https://focusin.pages.dev" target="_blank" rel="noopener">FocusIn Classroom Broadcast</a></li>
-            <li><a href="https://github.com/marco-crypto-debug/coolmac" target="_blank" rel="noopener">GitHub (marco-crypto-debug/coolmac)</a></li>
-            <li><a href="#faq" data-i18n="nav.faq">FAQ</a></li>
+            <li><a href="#trackpad" data-i18n="nav.trackpad">觸控板手勢</a></li>
+            <li><a href="#music-awake" data-i18n="music.link">Liquid Glass 音樂</a></li>
+            <li><a href="#music-awake" data-i18n="awake.link">Keep Awake 防休眠</a></li>
           </ul>
         </div>
-
-        <div class="footer-col">
-          <h3 data-i18n="footer.colContact">Downloads &amp; Code</h3>
+        <div class="site-footer__col">
+          <h4 data-i18n="footer.col3">技術與資源</h4>
           <ul>
-            <li><a href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="footer.dlDmg">Download CoolMac v1.6.3 (DMG)</a></li>
-            <li><a href="https://github.com/marco-crypto-debug/coolmac/releases/latest" target="_blank" rel="noopener" data-i18n="footer.ghRelease">GitHub Release v1.6.3</a></li>
-            <li><a href="https://instagram.com/marco.tsk_smile" target="_blank" rel="noopener">Instagram (@marco.tsk_smile)</a></li>
+            <li><a href="#architecture" data-i18n="nav.architecture">安全架構</a></li>
+            <li><a href="#setup" data-i18n="subnav.setup">安裝步驟</a></li>
+            <li><a href="#faq" data-i18n="nav.faq">常見問題</a></li>
+            <li><a href="./version.json" target="_blank" rel="noopener">version.json</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h4 data-i18n="footer.col4">下載與社群</h4>
+          <ul>
+            <li><a href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="cta.downloadFree">免費下載 DMG</a></li>
+            <li><a href="https://github.com/marco-crypto-debug/coolmac" target="_blank" rel="noopener">GitHub Repository</a></li>
+            <li><a href="https://github.com/marco-crypto-debug/coolmac/releases" target="_blank" rel="noopener" data-i18n="footer.releases">版本更新記錄</a></li>
           </ul>
         </div>
       </div>
 
-      <div class="footer-bottom">
-        <span>© 2026 Marco TSK. All rights reserved.</span>
-        <span data-i18n="footer.legal">Independent project. Not affiliated with Apple Inc. macOS and Apple Silicon are trademarks of Apple Inc.</span>
+      <div class="site-footer__legal">
+        <span>Copyright © 2026 CoolMac · Marco TSK. All rights reserved.</span>
+        <span data-i18n="footer.made">為 macOS 14+ 以純 Swift 6 原生打造</span>
       </div>
     </div>
   </footer>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <!-- =====================================================================
+       FLOATING STICKY BAR (64px, Parchment 80% + blur, visible on scroll)
+       ===================================================================== -->
+  <aside class="floating-sticky-bar" id="floatingStickyBar" aria-label="快速下載列">
+    <div class="floating-sticky-bar__inner">
+      <div class="floating-sticky-bar__info">
+        <span>CoolMac <span class="num-tabular" data-version-label>v1.6.6</span></span>
+        <span class="floating-sticky-bar__sub" data-i18n="sticky.sub">100% 免費 · macOS 14+ 通用版</span>
+      </div>
+      <a class="btn-primary btn-primary--compact" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="cta.downloadFree">免費下載 DMG</a>
+    </div>
+  </aside>
 
   <script src="./app.js" defer></script>
 </body>
