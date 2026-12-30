@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CoolMac — Native macOS Fan Control, Power Telemetry, XDR Display &amp; Liquid Glass Music Player</title>
-  <meta name="description" content="CoolMac is a 100% free native Swift 6 utility for macOS 14+: direct AppleSMC 4-point fan curves, IOKit power &amp; battery telemetry, XDR/DDC display control, Cinema Sound DSP, Force Touch trackpad edges, Keep Awake, and Liquid Glass Music Player.">
+  <meta name="description" content="CoolMac is a 100% free native Swift 6 utility for macOS 14+: direct AppleSMC 4-point fan curves, IOKit power &amp; battery telemetry, XDR/DDC display control, Cinema Sound True-Stereo BRIR DSP, Force Touch trackpad edges, Liquid Glass Music Player, Keep Awake clamshell protection, and Menu Bar Trio.">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="./assets/app-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/app-icon.png">
   <meta property="og:title" content="CoolMac — Precision Hardware Control, Built for Mac">
-  <meta property="og:description" content="Eight native macOS modules in one zero-daemon Swift 6 console: AppleSMC fan curves, power telemetry, XDR/DDC displays, Cinema Sound, Trackpad Edges, Keep Awake, and Liquid Glass Music Player.">
+  <meta property="og:description" content="Nine native macOS modules in one zero-daemon Swift 6 console: AppleSMC fan curves, power telemetry, XDR/DDC displays, Cinema Sound BRIR, Trackpad Edges, Liquid Glass Music Player, Keep Awake, Live Sensors, and Menu Bar Trio.">
   <meta property="og:type" content="website">
-  <link rel="stylesheet" href="./styles.css?v=20261229b">
+  <link rel="stylesheet" href="./styles.css?v=20261230">
 </head>
 <body id="top">
   <a class="skip-link" href="#main" data-i18n="nav.skip">跳至主要內容</a>
@@ -30,12 +30,12 @@
         <li><a href="#thermal" data-i18n="nav.thermal">溫控風扇</a></li>
         <li><a href="#power" data-i18n="nav.power">電源遙測</a></li>
         <li><a href="#display" data-i18n="nav.display">XDR 顯示</a></li>
-        <li><a href="#cinema" data-i18n="nav.cinema">影院音訊</a></li>
+        <li><a href="#cinema" data-i18n="nav.cinema">劇院音效</a></li>
         <li><a href="#trackpad" data-i18n="nav.trackpad">觸控板手勢</a></li>
-        <li><a href="#music-awake" data-i18n="nav.music">音樂與防休眠</a></li>
-        <li><a href="#architecture" data-i18n="nav.architecture">安全架構</a></li>
+        <li><a href="#music" data-i18n="nav.musicOnly">音樂播放器</a></li>
+        <li><a href="#awake" data-i18n="nav.awake">保持醒覺</a></li>
+        <li><a href="#menubar" data-i18n="nav.menubar">選單列與感應器</a></li>
         <li><a href="#releases" data-i18n="nav.releases">歷史版本</a></li>
-        <li><a href="#faq" data-i18n="nav.faq">常見問題</a></li>
       </ul>
 
       <div class="global-nav__actions">
@@ -60,9 +60,11 @@
       <li><a href="#thermal" data-i18n="nav.thermal">溫控風扇</a></li>
       <li><a href="#power" data-i18n="nav.power">電源遙測</a></li>
       <li><a href="#display" data-i18n="nav.display">XDR 顯示</a></li>
-      <li><a href="#cinema" data-i18n="nav.cinema">影院音訊</a></li>
+      <li><a href="#cinema" data-i18n="nav.cinema">劇院音效</a></li>
       <li><a href="#trackpad" data-i18n="nav.trackpad">觸控板手勢</a></li>
-      <li><a href="#music-awake" data-i18n="nav.music">音樂與防休眠</a></li>
+      <li><a href="#music" data-i18n="nav.musicOnly">音樂播放器</a></li>
+      <li><a href="#awake" data-i18n="nav.awake">保持醒覺</a></li>
+      <li><a href="#menubar" data-i18n="nav.menubar">選單列與感應器</a></li>
       <li><a href="#architecture" data-i18n="nav.architecture">安全架構</a></li>
       <li><a href="#releases" data-i18n="nav.releases">歷史版本</a></li>
       <li><a href="#faq" data-i18n="nav.faq">常見問題</a></li>
@@ -404,8 +406,23 @@
         <div class="product-pedestal">
           <figure class="shot-frame" style="margin:0;">
             <img src="./assets/screenshots/dashboard_cinema_light.png?v=3x" alt="CoolMac Cinema Sound &amp; Headphone Spatial Engine Dashboard" width="2880" height="2280" loading="lazy" decoding="async">
-            <figcaption class="shot-caption">Cinema Sound &amp; Headphone Spatial Engine — CoreAudio Process Tap DSP</figcaption>
+            <figcaption class="shot-caption">Cinema Sound &amp; Headphone Spatial Engine — CoreAudio Process Tap &amp; True-Stereo BRIR</figcaption>
           </figure>
+        </div>
+
+        <div class="spec-strip">
+          <div class="spec-strip__item">
+            <h3 data-i18n="cinema.f1Title">四大耳機虛擬空間與自訂 WAV</h3>
+            <p data-i18n="cinema.f1Desc">內建錄音室（Studio）、杜比影廳（Cinema Hall）、Live 現場三大 True-Stereo BRIR 空間，更支援匯入 4 聲道 BRIR 或 14 聲道 HeSuVi WAV。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="cinema.f2Title">自動偵測與強制輸出路由</h3>
+            <p data-i18n="cinema.f2Desc">自動識別內建揚聲器、有線／藍牙耳機與外接喇叭，亦可一鍵強制切換耳機或揚聲器調音管線。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="cinema.f3Title">內建聲學測試音與零虛擬驅動</h3>
+            <p data-i18n="cinema.f3Desc">直接透過系統 CoreAudio Process Tap 即時運算，無需安裝任何第三方虛擬聲卡，並附帶聲學定位測試音。</p>
+          </div>
         </div>
       </div>
     </section>
@@ -461,86 +478,148 @@
     </section>
 
     <!-- ===================================================================
-         TILE 7 (PARCHMENT #f5f5f7): 2-COLUMN — LIQUID GLASS MUSIC PLAYER + KEEP AWAKE
+         TILE 7 (LIGHT #ffffff): LIQUID GLASS MUSIC PLAYER (DEDICATED FULL TILE)
          =================================================================== -->
-    <section class="tile tile--parchment" id="music-awake" aria-labelledby="musicAwakeTitle">
-      <div class="tile__inner tile__inner--wide">
+    <section class="tile tile--light" id="music" aria-labelledby="musicTitle">
+      <div class="tile__inner">
         <div class="tile__header">
-          <p class="tile__eyebrow" data-i18n="duo.eyebrow">日常體驗升級</p>
-          <h2 class="display-lg" id="musicAwakeTitle" data-i18n="duo.title">沉浸聽歌，全天候保持清醒。</h2>
+          <p class="tile__eyebrow" data-i18n="music.eyebrow">Liquid Glass 音樂播放器</p>
+          <h2 class="display-lg" id="musicTitle" data-i18n="music.title">桌面懸浮與鎖定畫面，液態玻璃同步歌詞。</h2>
+          <p class="lead" data-i18n="music.desc">原生 macOS 26+ NSGlassEffectView 液態玻璃折射（macOS 14–15 自動優雅降級），支援 Apple Music、Spotify、YouTube Music、YouTube、Cider 與瀏覽器 MediaRemote，零 Spotify OAuth 登入。</p>
         </div>
 
-        <div class="dual-tile-grid">
-          <!-- Left Card: Liquid Glass Music Player -->
-          <article class="dual-tile-card dual-tile-card--dark">
-            <div>
-              <p class="tile__eyebrow">Liquid Glass Music Player</p>
-              <h3 class="display-md" data-i18n="music.title">五種液態玻璃介面，歌詞即時同步。</h3>
-              <p class="body-copy" data-i18n="music.desc">原生 macOS 26+ NSGlassEffectView 液態玻璃折射（macOS 14–15 自動優雅降級），支援 Apple Music、Spotify、YouTube 與瀏覽器 MediaRemote，完全無需 Spotify OAuth 登入。</p>
+        <div class="chip-row" id="musicSurfaceTabs" role="tablist" aria-label="音樂播放器介面模式切換">
+          <button type="button" class="option-chip is-selected" role="tab" aria-selected="true" data-surface="floatingCompact" data-i18n="music.tabCompact">懸浮精簡橫條</button>
+          <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="floatingCard" data-i18n="music.tabCard">懸浮大封面卡片</button>
+          <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="lockArtwork" data-i18n="music.tabLockArt">鎖定畫面全封面</button>
+          <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="lockLyrics" data-i18n="music.tabLockLyrics">鎖定畫面歌詞與佇列</button>
+        </div>
 
-              <div class="chip-row" id="musicSurfaceTabs" style="margin-top: 20px;" role="tablist" aria-label="音樂播放器介面切換">
-                <button type="button" class="option-chip is-selected" role="tab" aria-selected="true" data-surface="floating" data-i18n="music.tabFloating">浮動島</button>
-                <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="notch" data-i18n="music.tabNotch">瀏海動態島</button>
-                <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="lockscreen" data-i18n="music.tabLock">鎖定畫面</button>
-                <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="dock" data-i18n="music.tabDock">Dock 迷你條</button>
-              </div>
-            </div>
-
-            <div class="ai-glow-frame ai-glow-frame--stage">
+        <div class="product-pedestal">
+          <div class="ai-glow-frame ai-glow-frame--full">
             <div class="music-surface-stage">
               <div class="music-surface-stage__head">
                 <div>
-                  <div class="music-surface-stage__title" id="musicStageTitle">Floating Island · Liquid Glass</div>
-                  <div class="music-surface-stage__sub" id="musicStageMeta">Apple Music / Spotify / MediaRemote · LRCLib Synced</div>
+                  <div class="music-surface-stage__title" id="musicStageTitle">Floating Player · Compact Bar</div>
+                  <div class="music-surface-stage__sub" id="musicStageMeta">Liquid Glass · Clear Glass · Frosted Matte · Midnight Ink</div>
                 </div>
-                <span class="popover-mock__badge" style="color: var(--color-primary-on-dark);" id="musicStageTag">30Hz Glow</span>
+                <span class="popover-mock__badge" style="color: var(--color-primary-on-dark);" id="musicStageTag">30Hz Waveform</span>
               </div>
-              <div class="music-surface-stage__lyric" id="musicStageLyric" data-i18n="music.lyricPreview">「點擊歌詞即刻跳轉進度，支援 0.75×–1.50× 縮放與 Playing Next 待播佇列。」</div>
+              <div class="music-surface-stage__lyric" id="musicStageLyric" data-i18n="music.lyricPreview">「點擊任意一句同步歌詞即刻跳轉進度，支援繁簡自動轉換、0.75×–1.50× 字體縮放與待播清單管理。」</div>
               <div class="meter-track" aria-hidden="true"><div class="meter-fill" id="musicStageProgress" style="width: 62%;"></div></div>
             </div>
-            </div>
-            <div class="shot-card-img">
-              <img src="./assets/screenshots/dashboard_music_dark.png?v=3x" alt="CoolMac Liquid Glass Music Player Settings Dashboard" width="2880" height="2280" loading="lazy" decoding="async">
-            </div>
-          </article>
+          </div>
+        </div>
 
-          <!-- Right Card: Keep Awake -->
-          <article class="dual-tile-card">
-            <div>
-              <p class="tile__eyebrow">Keep Awake</p>
-              <h3 class="display-md" data-i18n="awake.title">需要長開嗰陣，Mac 唔會中途瞓著。</h3>
-              <p class="body-copy" data-i18n="awake.desc">透過原生 IOKit 電源斷言與 pmset 協調，支援倒數計時或無限期保持清醒，進行大型編譯、下載、算圖或簡報時穩定可靠。</p>
-            </div>
+        <div class="product-pedestal">
+          <figure class="shot-frame shot-frame--dark" style="margin:0;">
+            <img src="./assets/screenshots/dashboard_music_dark.png?v=3x" alt="CoolMac Liquid Glass Music Player Settings Dashboard" width="2880" height="2280" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">Liquid Glass Music Player — Floating &amp; Lock Screen Surfaces, 4 Glass Styles &amp; LRCLib Synced Lyrics</figcaption>
+          </figure>
+        </div>
 
-            <div class="awake-card-stage">
-              <div class="popover-mock__head">
-                <span class="popover-mock__title" data-i18n="awake.stageTitle">防休眠工作階段</span>
-                <span class="popover-mock__badge" data-i18n="awake.stageState">已啟用 · 防休眠</span>
+        <div class="spec-strip">
+          <div class="spec-strip__item">
+            <h3 data-i18n="music.f1Title">四種玻璃材質與三種文字對比</h3>
+            <p data-i18n="music.f1Desc">自由切換液態玻璃、極致透明玻璃、霧面磨砂與午夜深黑，並提供標準、雙層光暈（Crisp Halo）及原廠自適應對比，喺任何桌布都清晰銳利。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="music.f2Title">七大播放來源、內建搜尋與輸出切換</h3>
+            <p data-i18n="music.f2Desc">原生整合 Apple Music、Spotify、YouTube Music、YouTube、Cider 與網頁播放器，免 OAuth 登入即可即時搜尋歌曲、檢視 Playing Next 佇列並一鍵切換音訊輸出裝置。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="music.f3Title">即時同步歌詞與繁簡自動轉換</h3>
+            <p data-i18n="music.f3Desc">由 LRCLib 自動擷取時間軸歌詞，點擊即跳轉播放位置，內建繁簡中文轉換器與 30Hz 順滑波形光暈，鎖定畫面同樣可展開全封面或分欄歌詞。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TILE 8 (DARK 2 #161618): KEEP AWAKE — CLAMSHELL & RECOVERY PROTECTION
+         =================================================================== -->
+    <section class="tile tile--dark-2" id="awake" aria-labelledby="awakeTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="awake.eyebrow">Keep Awake 保持醒覺</p>
+          <h2 class="display-lg" id="awakeTitle" data-i18n="awake.title">需要長開嗰陣，Mac 唔會中途瞓著。</h2>
+          <p class="lead" data-i18n="awake.lead">透過原生 IOKit 電源斷言與 pmset 深度協調，支援定時與無限期保持清醒、闔蓋安全運行、雙重電量底線與防當機狀態還原日誌。</p>
+        </div>
+
+        <div class="product-pedestal">
+          <div class="product-render product-render--dark">
+            <div class="visual-split">
+              <div class="visual-panel">
+                <div class="visual-panel__tag" data-i18n="awake.c1Tag">定時與無限期工作階段</div>
+                <div class="visual-panel__metric" data-i18n="awake.c1Val">一鍵保持清醒</div>
+                <p class="visual-panel__desc" data-i18n="awake.c1Desc">提供 15 分鐘、1 小時、自訂時長、快速加時與無限期模式，可獨立設定是否同時保持螢幕常亮，進行大型編譯、下載、算圖或簡報時穩定不斷線。</p>
+                <div class="meter-track" aria-hidden="true"><div class="meter-fill" style="width: 82%;"></div></div>
               </div>
-              <p class="body-copy" style="font-size: 14px; color: var(--color-ink-muted-80);" data-i18n="awake.stageDesc">支援闔蓋保持運行並自動調暗內建螢幕背光；重新開蓋時即刻安全喚醒並守護原本亮度，絕唔會黑屏或亮度暴跌。</p>
-              <div class="awake-preset-list">
-                <div class="awake-preset">
-                  <strong data-i18n="awake.p1Title">定時模式</strong>
-                  <span data-i18n="awake.p1Sub">15 分鐘 / 1 小時 / 自訂時長</span>
-                </div>
-                <div class="awake-preset">
-                  <strong data-i18n="awake.p2Title">無限期模式</strong>
-                  <span data-i18n="awake.p2Sub">持續保持系統與顯示器喚醒</span>
-                </div>
-                <div class="awake-preset">
-                  <strong data-i18n="awake.p3Title">闔蓋安全變暗</strong>
-                  <span data-i18n="awake.p3Sub">外接工作或下載時保護螢幕</span>
-                </div>
-                <div class="awake-preset">
-                  <strong data-i18n="awake.p4Title">低電量自動保護</strong>
-                  <span data-i18n="awake.p4Sub">電量低於門檻自動恢復休眠</span>
-                </div>
+              <div class="visual-panel">
+                <div class="visual-panel__tag" data-i18n="awake.c2Tag">闔蓋（Clamshell）安全守護</div>
+                <div class="visual-panel__metric" data-i18n="awake.c2Val">自動變暗 · 靜音 · 鎖屏</div>
+                <p class="visual-panel__desc" data-i18n="awake.c2Desc">支援電池狀態下闔蓋繼續運行，並可自動調暗內建螢幕與鍵盤背光、靜音喇叭、鎖定畫面及切換低耗電模式；開蓋即刻無縫還原原本亮度與音量。</p>
+                <div class="meter-track" aria-hidden="true"><div class="meter-fill" style="width: 90%;"></div></div>
               </div>
             </div>
-            <div class="shot-card-img">
-              <img src="./assets/screenshots/dashboard_keepawake_light.png?v=3x" alt="CoolMac Keep Awake Dashboard" width="2880" height="2280" loading="lazy" decoding="async">
-            </div>
-          </article>
+          </div>
+        </div>
+
+        <div class="product-pedestal">
+          <figure class="shot-frame" style="margin:0;">
+            <img src="./assets/screenshots/dashboard_keepawake_light.png?v=3x" alt="CoolMac Keep Awake Dashboard" width="2880" height="2280" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">Keep Awake — Timed &amp; Indefinite Sessions, Closed-Lid Guards &amp; Battery Floors</figcaption>
+          </figure>
+        </div>
+
+        <div class="spec-strip">
+          <div class="spec-strip__item">
+            <h3 data-i18n="awake.f1Title">雙重低電量安全底線</h3>
+            <p data-i18n="awake.f1Desc">預設電量跌穿 40% 自動啟用低耗電模式，跌穿 10% 自動結束防休眠並安全進入休眠，絕唔會因忘記關閉而耗盡電池。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="awake.f2Title">開蓋亮度與逐裝置靜音還原</h3>
+            <p data-i18n="awake.f2Desc">闔蓋前自動記錄螢幕亮度、鍵盤背光與每個音訊裝置靜音狀態，開蓋即刻精準還原，徹底杜絕喚醒後黑屏或無聲。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="awake.f3Title">防意外 Recovery Journal 還原日誌</h3>
+            <p data-i18n="awake.f3Desc">內建持久化 AwakeRecoveryJournal，即使遇到系統異常重啟或強制結束，重開 App 亦會自動清理 pmset 並還原硬件設定。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TILE 9 (PARCHMENT #f5f5f7): MENU BAR TRIO & 64+ HARDWARE SENSORS
+         =================================================================== -->
+    <section class="tile tile--parchment" id="menubar" aria-labelledby="menubarTitle">
+      <div class="tile__inner">
+        <div class="tile__header">
+          <p class="tile__eyebrow" data-i18n="menubar.eyebrow">選單列中樞與全機感應器</p>
+          <h2 class="display-lg" id="menubarTitle" data-i18n="menubar.title">你最關心嘅數據，一眼盡收。</h2>
+          <p class="lead" data-i18n="menubar.lead">高度自訂 Trio 狀態列圖示與 332pt 快速彈窗，同時內建超過 64 個即時晶片與機身感應器檢視器。</p>
+        </div>
+
+        <div class="product-pedestal">
+          <figure class="shot-frame" style="margin:0;">
+            <img src="./assets/screenshots/dashboard_menubar_light.png?v=3x" alt="CoolMac Menu Bar Trio &amp; App Customization Dashboard" width="2880" height="2280" loading="lazy" decoding="async">
+            <figcaption class="shot-caption">Menu Bar Customization — Live Trio Metrics, Bilingual UI &amp; Launch Preferences</figcaption>
+          </figure>
+        </div>
+
+        <div class="spec-strip">
+          <div class="spec-strip__item">
+            <h3 data-i18n="menubar.f1Title">可自訂 Trio 狀態列顯示</h3>
+            <p data-i18n="menubar.f1Desc">自由組合即時溫度、風扇轉速、系統功耗與電量指標，以 120×120 離屏 CoreText 點陣快取渲染，低耗電又銳利。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="menubar.f2Title">64+ 晶片與機身感應器列表</h3>
+            <p data-i18n="menubar.f2Desc">內建可搜尋、分類篩選嘅全機感應器分頁，涵蓋 CPU、GPU、Neural Engine、SSD、電池電芯與散熱片即時溫度。</p>
+          </div>
+          <div class="spec-strip__item">
+            <h3 data-i18n="menubar.f3Title">繁體中文／英文即時無縫切換</h3>
+            <p data-i18n="menubar.f3Desc">無需重啟應用程式即可於繁體中文與英文之間即時切換，支援開機自動啟動與一鍵檢查 SHA-256 校驗更新。</p>
+          </div>
         </div>
       </div>
     </section>
@@ -735,8 +814,9 @@
           <h4 data-i18n="footer.col2">進階體驗</h4>
           <ul>
             <li><a href="#trackpad" data-i18n="nav.trackpad">觸控板手勢</a></li>
-            <li><a href="#music-awake" data-i18n="music.link">Liquid Glass 音樂</a></li>
-            <li><a href="#music-awake" data-i18n="awake.link">Keep Awake 防休眠</a></li>
+            <li><a href="#music" data-i18n="music.link">Liquid Glass 音樂</a></li>
+            <li><a href="#awake" data-i18n="awake.link">Keep Awake 保持醒覺</a></li>
+            <li><a href="#menubar" data-i18n="nav.menubar">選單列與感應器</a></li>
           </ul>
         </div>
         <div class="site-footer__col">
@@ -778,6 +858,6 @@
     </div>
   </aside>
 
-  <script src="./app.js?v=20261229" defer></script>
+  <script src="./app.js?v=20261230" defer></script>
 </body>
 </html>
