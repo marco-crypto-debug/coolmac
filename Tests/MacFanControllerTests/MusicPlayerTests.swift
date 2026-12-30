@@ -1339,4 +1339,593 @@ final class MusicPlayerTests: XCTestCase {
         XCTAssertLessThan(afterOnePauseStep, peakBeforePause)
         XCTAssertGreaterThan(afterOnePauseStep, 0.12)
     }
+
+    func testLyricsCandidateScoringRejectsWrongSongAndRoutesChineseTracks() {
+        // Chinese-titled Cantopop/Mandopop tracks route to Kugou first; English/JP/KR stay LRCLIB-first
+        XCTAssertTrue(LRCLibLyricsFetcher.isLikelyChineseTrack(title: "青春頌", artist: "許廷鏗"))
+        XCTAssertTrue(LRCLibLyricsFetcher.isLikelyChineseTrack(title: "K歌之王", artist: "陳奕迅"))
+        XCTAssertFalse(LRCLibLyricsFetcher.isLikelyChineseTrack(title: "Bohemian Rhapsody", artist: "Queen"))
+        XCTAssertFalse(LRCLibLyricsFetcher.isLikelyChineseTrack(title: "Lemon", artist: "米津玄師"))
+        XCTAssertFalse(LRCLibLyricsFetcher.isLikelyChineseTrack(title: "ひまわりの約束", artist: "秦基博"))
+        XCTAssertFalse(LRCLibLyricsFetcher.isLikelyChineseTrack(title: "강남스타일", artist: "PSY"))
+
+        // Wrong title, wrong artist, >10s duration mismatch, or instrumental must be rejected (nil)
+        let wrongSong = LRCLibLyricsFetcher.CandidateMetadata(
+            trackName: "完全不同的歌",
+            artistName: "許廷鏗",
+            duration: 280,
+            isSynced: true
+        )
+        XCTAssertNil(LRCLibLyricsFetcher.scoreCandidate(
+            wrongSong,
+            targetDuration: 280,
+            expectedTitle: "青春頌",
+            expectedArtist: "許廷鏗"
+        ))
+
+        let wrongArtist = LRCLibLyricsFetcher.CandidateMetadata(
+            trackName: "青春頌",
+            artistName: "陳奕迅",
+            duration: 280,
+            isSynced: true
+        )
+        XCTAssertNil(LRCLibLyricsFetcher.scoreCandidate(
+            wrongArtist,
+            targetDuration: 280,
+            expectedTitle: "青春頌",
+            expectedArtist: "許廷鏗"
+        ))
+
+        let wrongDuration = LRCLibLyricsFetcher.CandidateMetadata(
+            trackName: "青春頌",
+            artistName: "許廷鏗",
+            duration: 259,
+            isSynced: true
+        )
+        XCTAssertNil(LRCLibLyricsFetcher.scoreCandidate(
+            wrongDuration,
+            targetDuration: 280,
+            expectedTitle: "青春頌",
+            expectedArtist: "許廷鏗"
+        ))
+
+        let instrumental = LRCLibLyricsFetcher.CandidateMetadata(
+            trackName: "青春頌 (伴奏)",
+            artistName: "許廷鏗",
+            duration: 280,
+            isSynced: true
+        )
+        XCTAssertNil(LRCLibLyricsFetcher.scoreCandidate(
+            instrumental,
+            targetDuration: 280,
+            expectedTitle: "青春頌",
+            expectedArtist: "許廷鏗"
+        ))
+
+        // Exact studio match must strongly outscore Live or Mandarin-labeled variants
+        let studioMatch = LRCLibLyricsFetcher.CandidateMetadata(
+            trackName: "青春颂",
+            artistName: "许廷铿",
+            duration: 280.6,
+            isSynced: true
+        )
+        let mandarinVariant = LRCLibLyricsFetcher.CandidateMetadata(
+            trackName: "青春颂 (国语版)",
+            artistName: "许廷铿",
+            duration: 280.6,
+            isSynced: true
+        )
+        let studioScore = LRCLibLyricsFetcher.scoreCandidate(
+            studioMatch,
+            targetDuration: 280,
+            expectedTitle: "青春頌",
+            expectedArtist: "許廷鏗"
+        )
+        let mandarinScore = LRCLibLyricsFetcher.scoreCandidate(
+            mandarinVariant,
+            targetDuration: 280,
+            expectedTitle: "青春頌",
+            expectedArtist: "許廷鏗"
+        )
+        XCTAssertNotNil(studioScore)
+        XCTAssertGreaterThan(studioScore ?? 0, mandarinScore ?? 0)
+
+        // Multi-script / prefix artist match (MC 張天賦 <-> 张天赋) and cross-script alias (許廷鏗 <-> Alfred Hui)
+        let mcMatch = LRCLibLyricsFetcher.CandidateMetadata(
+            trackName: "记忆棉",
+            artistName: "张天赋",
+            duration: 273.4,
+            isSynced: true
+        )
+        XCTAssertNotNil(LRCLibLyricsFetcher.scoreCandidate(
+            mcMatch,
+            targetDuration: 274,
+            expectedTitle: "記憶棉",
+            expectedArtist: "MC 張天賦"
+        ))
+
+        let aliasMatch = LRCLibLyricsFetcher.CandidateMetadata(
+            trackName: "青春頌",
+            artistName: "Alfred Hui",
+            duration: 280.5,
+            isSynced: true
+        )
+        XCTAssertNotNil(LRCLibLyricsFetcher.scoreCandidate(
+            aliasMatch,
+            targetDuration: 280,
+            expectedTitle: "青春頌",
+            expectedArtist: "許廷鏗"
+        ))
+    }
+
+    func testLyricsScriptConverterMatchesTrackMetadataScript() {
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "記憶棉", artist: "MC 張天賦"),
+            .traditionalChinese
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "青春頌", artist: "許廷鏗"),
+            .traditionalChinese
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "晴天", artist: "周杰倫"),
+            .traditionalChinese
+        )
+
+        let simplifiedSynced = LyricsState.synced([
+            LyricLine(time: 10, text: "人抱着一张被")
+        ])
+        if case .synced(let convertedTrad) = LyricsScriptConverter.apply(
+            simplifiedSynced,
+            title: "記憶棉",
+            artist: "MC 張天賦"
+        ) {
+            XCTAssertEqual(convertedTrad.map(\.text), ["人抱著一張被"])
+        } else {
+            XCTFail("Expected synced Traditional lyrics")
+        }
+
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "记忆棉", artist: "张天赋"),
+            .simplifiedChinese
+        )
+        let traditionalSynced = LyricsState.synced([
+            LyricLine(time: 15, text: "若然現時士氣高昂")
+        ])
+        if case .synced(let convertedSimp) = LyricsScriptConverter.apply(
+            traditionalSynced,
+            title: "记忆棉",
+            artist: "张天赋"
+        ) {
+            XCTAssertEqual(convertedSimp.map(\.text), ["若然现时士气高昂"])
+        } else {
+            XCTFail("Expected synced Simplified lyrics")
+        }
+
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "晴天", artist: ""),
+            .original
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "一人之境", artist: ""),
+            .original
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "Bohemian Rhapsody", artist: "Queen"),
+            .original
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "ひまわりの約束", artist: "秦基博"),
+            .original
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(title: "강남스타일", artist: "PSY"),
+            .original
+        )
+
+        let japaneseLine = "夢ならばどれほどよかったでしょう"
+        XCTAssertEqual(
+            LyricsScriptConverter.convertText(japaneseLine, target: .traditionalChinese),
+            japaneseLine
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.convertText(japaneseLine, target: .simplifiedChinese),
+            japaneseLine
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.apply(.plain("人抱着一张被"), title: "一人之境", artist: ""),
+            .plain("人抱着一张被")
+        )
+    }
+
+    func testYouTubeBrowserAndMediaRemoteResolution() {
+        XCTAssertEqual(
+            MacOSMusicPlayerBackend.cleanBrowserYouTubeTitle("(163) 【HDR10】你的设备能撑住吗？影视飓风年度样片 - YouTube"),
+            "【HDR10】你的设备能撑住吗？影视飓风年度样片"
+        )
+        XCTAssertEqual(
+            MacOSMusicPlayerBackend.cleanBrowserYouTubeTitle("(4) Midnight City - YouTube Music"),
+            "Midnight City"
+        )
+        XCTAssertEqual(
+            MacOSMusicPlayerBackend.cleanBrowserYouTubeTitle("Normal Video (2026) - YouTube"),
+            "Normal Video (2026)"
+        )
+
+        XCTAssertEqual(MusicSourceApp.from(bundleIdentifier: "app.zen-browser.zen"), .browser)
+        XCTAssertEqual(MacOSMusicPlayerBackend.sourceApp(forBundleID: "app.zen-browser.zen"), .browser)
+        XCTAssertEqual(MacOSMusicPlayerBackend.sourceApp(forBundleID: "com.vivaldi.Vivaldi"), .browser)
+        XCTAssertEqual(MacOSMusicPlayerBackend.sourceApp(forBundleID: "com.operasoftware.Opera"), .browser)
+
+        let artwork = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let browserHit = MusicPollResult(track: TrackSnapshot(
+            title: "(163) 【HDR10】你的设备能撑住吗？影视飓风年度样片 - YouTube",
+            artist: "YouTube",
+            album: "Google Chrome",
+            duration: 0,
+            elapsed: 0,
+            playbackState: .paused,
+            sourceApp: .youtube
+        ))
+
+        for state in [PlaybackState.paused, PlaybackState.playing] {
+            let mediaRemoteHit = MusicPollResult(
+                track: TrackSnapshot(
+                    title: "【HDR10】你的设备能撑住吗？影视飓风年度样片",
+                    artist: "Mediastorm影视飓风",
+                    album: "",
+                    duration: 259.66,
+                    elapsed: 7.98,
+                    playbackState: state,
+                    sourceApp: .browser
+                ),
+                artworkData: artwork
+            )
+            let resolved = MacOSMusicPlayerBackend.resolveBrowserAndMediaRemote(
+                browserResult: browserHit,
+                mediaRemoteResult: mediaRemoteHit
+            )
+            XCTAssertNil(resolved.browser)
+            XCTAssertEqual(resolved.mediaRemote?.track.sourceApp, .youtube)
+            XCTAssertEqual(resolved.mediaRemote?.track.title, "【HDR10】你的设备能撑住吗？影视飓风年度样片")
+            XCTAssertEqual(resolved.mediaRemote?.track.artist, "Mediastorm影视飓风")
+            XCTAssertEqual(resolved.mediaRemote?.track.duration ?? 0, 259.66, accuracy: 0.01)
+            XCTAssertEqual(resolved.mediaRemote?.track.elapsed ?? 0, 7.98, accuracy: 0.01)
+            XCTAssertEqual(resolved.mediaRemote?.track.playbackState, state)
+            XCTAssertEqual(resolved.mediaRemote?.artworkData, artwork)
+
+            let primary = MacOSMusicPlayerBackend.selectPrimaryResult(
+                spotify: nil,
+                appleMusic: nil,
+                mediaRemote: resolved.mediaRemote,
+                browser: resolved.browser
+            )
+            XCTAssertEqual(primary.track.sourceApp, .youtube)
+            XCTAssertEqual(primary.track.playbackState, state)
+            XCTAssertEqual(primary.artworkData, artwork)
+        }
+
+        let soloSynthetic = MacOSMusicPlayerBackend.resolveBrowserAndMediaRemote(
+            browserResult: MusicPollResult(track: TrackSnapshot(
+                title: "(12) Solo Tab - YouTube",
+                artist: "YouTube",
+                duration: 0,
+                elapsed: 0,
+                playbackState: .playing,
+                sourceApp: .youtube
+            )),
+            mediaRemoteResult: nil
+        )
+        XCTAssertNil(soloSynthetic.mediaRemote)
+        XCTAssertEqual(soloSynthetic.browser?.track.title, "Solo Tab")
+        XCTAssertEqual(soloSynthetic.browser?.track.playbackState, .paused)
+
+        let realMediaRemote = MusicPollResult(
+            track: TrackSnapshot(
+                title: "Real Native Track",
+                artist: "Real Artist",
+                duration: 210,
+                elapsed: 45,
+                playbackState: .paused,
+                sourceApp: .other
+            ),
+            artworkData: artwork
+        )
+        let primaryWithSynthetic = MacOSMusicPlayerBackend.selectPrimaryResult(
+            spotify: nil,
+            appleMusic: nil,
+            mediaRemote: realMediaRemote,
+            browser: soloSynthetic.browser
+        )
+        XCTAssertEqual(primaryWithSynthetic.track.title, "Real Native Track")
+        XCTAssertEqual(primaryWithSynthetic.track.duration, 210, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testMusicPlayerSeekByRelativeDeltaClampsAndCoalesces() {
+        let suiteName = "com.coolmac.tests.music.seekby.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.seekby.settings",
+            startPolling: false
+        )
+        defer { manager.shutdown() }
+
+        let videoTrack = TrackSnapshot(
+            title: "Demo Video",
+            artist: "Channel",
+            duration: 100,
+            elapsed: 40,
+            playbackState: .paused,
+            sourceApp: .youtube
+        )
+        manager.applyPollResult(MusicPollResult(track: videoTrack))
+
+        manager.seekBy(deltaSeconds: 5)
+        let leadingExp = expectation(description: "leading-edge seek dispatched immediately")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { leadingExp.fulfill() }
+        wait(for: [leadingExp], timeout: 1.0)
+        let leadingCommands = backend.recordedCommands.compactMap { cmd, src -> (TimeInterval, MusicSourceApp)? in
+            if case let .seek(seconds) = cmd { return (seconds, src) }
+            return nil
+        }
+        XCTAssertEqual(leadingCommands.count, 1)
+        XCTAssertEqual(leadingCommands.first?.0 ?? -1, 45, accuracy: 0.1)
+        XCTAssertEqual(leadingCommands.first?.1, .youtube)
+
+        manager.seekBy(deltaSeconds: 5)
+        manager.seekBy(deltaSeconds: 5)
+        XCTAssertEqual(manager.liveElapsed, 55, accuracy: 0.1)
+        XCTAssertEqual(manager.track.elapsed, 55, accuracy: 0.1)
+
+        let coalesceExp = expectation(description: "trailing flush seek dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { coalesceExp.fulfill() }
+        wait(for: [coalesceExp], timeout: 1.0)
+
+        let seekCommands = backend.recordedCommands.compactMap { cmd, src -> (TimeInterval, MusicSourceApp)? in
+            if case let .seek(seconds) = cmd { return (seconds, src) }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(seekCommands.count, 2)
+        XCTAssertLessThanOrEqual(seekCommands.count, 3)
+        XCTAssertEqual(seekCommands.last?.0 ?? -1, 55, accuracy: 0.1)
+        XCTAssertEqual(seekCommands.last?.1, .youtube)
+
+        manager.seekBy(deltaSeconds: 80)
+        XCTAssertEqual(manager.liveElapsed, 100, accuracy: 0.1)
+        let upperExp = expectation(description: "upper clamped seek dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { upperExp.fulfill() }
+        wait(for: [upperExp], timeout: 1.0)
+        if case let .seek(upperSeconds)? = backend.recordedCommands.last?.0 {
+            XCTAssertEqual(upperSeconds, 100, accuracy: 0.1)
+        } else {
+            XCTFail("Expected upper-clamped seek command")
+        }
+
+        manager.seekBy(deltaSeconds: -150)
+        XCTAssertEqual(manager.liveElapsed, 0, accuracy: 0.1)
+        let lowerExp = expectation(description: "lower clamped seek dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { lowerExp.fulfill() }
+        wait(for: [lowerExp], timeout: 1.0)
+        if case let .seek(lowerSeconds)? = backend.recordedCommands.last?.0 {
+            XCTAssertEqual(lowerSeconds, 0, accuracy: 0.1)
+        } else {
+            XCTFail("Expected lower-clamped seek command")
+        }
+
+        let coldBackend = MockMusicPlayerBackend()
+        coldBackend.nextPollResult = MusicPollResult(track: TrackSnapshot(
+            title: "Cold Track",
+            artist: "Artist",
+            duration: 120,
+            elapsed: 20,
+            playbackState: .paused,
+            sourceApp: .spotify
+        ))
+        let coldManager = MusicPlayerManager(
+            backend: coldBackend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.seekby.cold",
+            startPolling: false
+        )
+        defer { coldManager.shutdown() }
+        XCTAssertFalse(coldManager.track.hasTrack)
+
+        coldManager.seekBy(deltaSeconds: 5)
+        coldManager.seekBy(deltaSeconds: 5)
+        let coldExp = expectation(description: "cold seek polls and dispatches")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { coldExp.fulfill() }
+        wait(for: [coldExp], timeout: 1.0)
+
+        if case let .seek(coldTarget)? = coldBackend.recordedCommands.last?.0 {
+            XCTAssertEqual(coldTarget, 30, accuracy: 0.1)
+            XCTAssertEqual(coldBackend.recordedCommands.last?.1, .spotify)
+        } else {
+            XCTFail("Expected cold-path seek command after polling")
+        }
+    }
+
+    func testMusicPlayerSeekByFractionScalesWithDurationAndFallsBack() {
+        let suiteName = "com.coolmac.tests.music.seekfraction.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.seekfraction.settings",
+            startPolling: false
+        )
+        defer { manager.shutdown() }
+
+        manager.applyPollResult(MusicPollResult(track: TrackSnapshot(
+            title: "Song",
+            artist: "Artist",
+            duration: 200,
+            elapsed: 40,
+            playbackState: .paused,
+            sourceApp: .appleMusic
+        )))
+
+        manager.seekBy(fraction: 0.006, fallbackSeconds: 2.0)
+        manager.seekBy(fraction: 0.006, fallbackSeconds: 2.0)
+        manager.seekBy(fraction: 0.006, fallbackSeconds: 2.0)
+        XCTAssertEqual(manager.liveElapsed, 43.6, accuracy: 0.05)
+        XCTAssertEqual(manager.track.elapsed, 43.6, accuracy: 0.05)
+
+        let warmExp = expectation(description: "coalesced proportional seek dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { warmExp.fulfill() }
+        wait(for: [warmExp], timeout: 1.0)
+
+        let seekCommands = backend.recordedCommands.compactMap { cmd, src -> (TimeInterval, MusicSourceApp)? in
+            if case let .seek(seconds) = cmd { return (seconds, src) }
+            return nil
+        }
+        XCTAssertEqual(seekCommands.count, 2)
+        XCTAssertEqual(seekCommands.first?.0 ?? -1, 41.2, accuracy: 0.05)
+        XCTAssertEqual(seekCommands.last?.0 ?? -1, 43.6, accuracy: 0.05)
+        XCTAssertEqual(seekCommands.last?.1, .appleMusic)
+
+        manager.seekBy(fraction: 0.9, fallbackSeconds: 2.0)
+        XCTAssertEqual(manager.liveElapsed, 200, accuracy: 0.05)
+        manager.seekBy(fraction: -1.5, fallbackSeconds: -2.0)
+        XCTAssertEqual(manager.liveElapsed, 0, accuracy: 0.05)
+
+        manager.applyPollResult(MusicPollResult(track: TrackSnapshot(
+            title: "Live Stream",
+            artist: "Channel",
+            duration: 0,
+            elapsed: 10,
+            playbackState: .paused,
+            sourceApp: .youtube
+        )))
+        manager.seekBy(fraction: 0.006, fallbackSeconds: 2.0)
+        XCTAssertEqual(manager.liveElapsed, 12.0, accuracy: 0.05)
+
+        let coldBackend = MockMusicPlayerBackend()
+        coldBackend.nextPollResult = MusicPollResult(track: TrackSnapshot(
+            title: "Long Video",
+            artist: "Creator",
+            duration: 1000,
+            elapsed: 100,
+            playbackState: .paused,
+            sourceApp: .youtube
+        ))
+        let coldManager = MusicPlayerManager(
+            backend: coldBackend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.seekfraction.cold",
+            startPolling: false
+        )
+        defer { coldManager.shutdown() }
+
+        coldManager.seekBy(fraction: 0.006, fallbackSeconds: 2.0)
+        coldManager.seekBy(fraction: 0.006, fallbackSeconds: 2.0)
+        let coldExp = expectation(description: "cold proportional seek dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) { coldExp.fulfill() }
+        wait(for: [coldExp], timeout: 1.0)
+
+        if case let .seek(coldTarget)? = coldBackend.recordedCommands.last?.0 {
+            XCTAssertEqual(coldTarget, 112.0, accuracy: 0.05)
+            XCTAssertEqual(coldBackend.recordedCommands.last?.1, .youtube)
+        } else {
+            XCTFail("Expected cold-path proportional seek command")
+        }
+
+        let coldUnknownBackend = MockMusicPlayerBackend()
+        coldUnknownBackend.nextPollResult = MusicPollResult(track: TrackSnapshot(
+            title: "Unknown Duration",
+            artist: "Creator",
+            duration: 0,
+            elapsed: 10,
+            playbackState: .paused,
+            sourceApp: .spotify
+        ))
+        let coldUnknownManager = MusicPlayerManager(
+            backend: coldUnknownBackend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.seekfraction.cold.unknown",
+            startPolling: false
+        )
+        defer { coldUnknownManager.shutdown() }
+
+        coldUnknownManager.seekBy(fraction: 0.006, fallbackSeconds: 2.0)
+        coldUnknownManager.seekBy(fraction: 0.006, fallbackSeconds: 2.0)
+        let coldUnknownExp = expectation(description: "cold fallback seek dispatched")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) { coldUnknownExp.fulfill() }
+        wait(for: [coldUnknownExp], timeout: 1.0)
+
+        if case let .seek(coldFallbackTarget)? = coldUnknownBackend.recordedCommands.last?.0 {
+            XCTAssertEqual(coldFallbackTarget, 14.0, accuracy: 0.05)
+            XCTAssertEqual(coldUnknownBackend.recordedCommands.last?.1, .spotify)
+        } else {
+            XCTFail("Expected cold-path fallback seek command")
+        }
+    }
+
+    @MainActor
+    func testMusicPlayerSeekByContinuousDragStreamsLiveThrottledUpdates() {
+        let suiteName = "com.coolmac.tests.music.seekdrag.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let backend = MockMusicPlayerBackend()
+        let manager = MusicPlayerManager(
+            backend: backend,
+            lyricsFetcher: MockLyricsFetcher(state: .idle),
+            userDefaults: defaults,
+            storageKey: "test.music.seekdrag.settings",
+            startPolling: false
+        )
+        defer { manager.shutdown() }
+
+        manager.applyPollResult(MusicPollResult(track: TrackSnapshot(
+            title: "Long Video",
+            artist: "Channel",
+            duration: 300,
+            elapsed: 30,
+            playbackState: .playing,
+            sourceApp: .youtube
+        )))
+
+        let dragDone = expectation(description: "continuous drag finished")
+        let stepCount = 9
+        for i in 0..<stepCount {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(i * 15)) {
+                manager.seekBy(fraction: 0.01, fallbackSeconds: 1.8)
+                if i == stepCount - 1 {
+                    dragDone.fulfill()
+                }
+            }
+        }
+        wait(for: [dragDone], timeout: 1.0)
+
+        let midDragSeeks = backend.recordedCommands.compactMap { cmd, _ -> TimeInterval? in
+            if case let .seek(seconds) = cmd { return seconds }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(midDragSeeks.count, 2, "Expected live throttled seeks during continuous 120ms drag")
+
+        let flushDone = expectation(description: "trailing flush completed")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { flushDone.fulfill() }
+        wait(for: [flushDone], timeout: 1.0)
+
+        let allSeeks = backend.recordedCommands.compactMap { cmd, _ -> TimeInterval? in
+            if case let .seek(seconds) = cmd { return seconds }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(allSeeks.count, 3)
+        XCTAssertEqual(allSeeks.last ?? -1, 57.0, accuracy: 0.1)
+    }
 }

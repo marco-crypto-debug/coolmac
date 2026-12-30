@@ -11,7 +11,7 @@
   <meta property="og:title" content="CoolMac — Precision Hardware Control, Built for Mac">
   <meta property="og:description" content="Nine native macOS modules in one zero-daemon Swift 6 console: AppleSMC fan curves, power telemetry, XDR/DDC displays, Cinema Sound BRIR, Trackpad Edges, Liquid Glass Music Player, Keep Awake, Live Sensors, and Menu Bar Trio.">
   <meta property="og:type" content="website">
-  <link rel="stylesheet" href="./styles.css?v=20261230b">
+  <link rel="stylesheet" href="./styles.css?v=20261230c">
 </head>
 <body id="top">
   <a class="skip-link" href="#main" data-i18n="nav.skip">跳至主要內容</a>
@@ -81,7 +81,7 @@
     <div class="sub-nav-frosted__inner">
       <div class="sub-nav-frosted__title">
         <span>CoolMac</span>
-        <span class="sub-nav-frosted__ver num-tabular" data-version-label>v1.6.6</span>
+        <span class="sub-nav-frosted__ver num-tabular" data-version-label>v1.6.7</span>
       </div>
       <div class="sub-nav-frosted__right">
         <div class="sub-nav-frosted__links">
@@ -109,7 +109,7 @@
             <a class="btn-primary" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="hero.ctaDownload">免費下載 CoolMac</a>
             <a class="btn-secondary-pill" href="#thermal" data-i18n="hero.ctaExplore">瀏覽全部功能</a>
           </div>
-          <p class="meta-caption num-tabular" data-i18n="hero.meta">支援 Apple Silicon (M1–M4) 與 Intel · macOS 14 Sonoma 或以上 · 最新版本 <span data-version-label>v1.6.6</span></p>
+          <p class="meta-caption num-tabular" data-i18n="hero.meta">支援 Apple Silicon (M1–M4) 與 Intel · macOS 14 Sonoma 或以上 · 最新版本 <span data-version-label>v1.6.7</span></p>
         </div>
 
         <div class="product-pedestal">
@@ -483,137 +483,274 @@
     <section class="tile tile--light" id="music" aria-labelledby="musicTitle">
       <div class="tile__inner">
         <div class="tile__header">
-          <p class="tile__eyebrow" data-i18n="music.eyebrow">Liquid Glass 音樂播放器</p>
-          <h2 class="display-lg" id="musicTitle" data-i18n="music.title">桌面懸浮與鎖定畫面，液態玻璃同步歌詞。</h2>
-          <p class="lead" data-i18n="music.desc">原生 macOS 26+ NSGlassEffectView 液態玻璃折射（macOS 14–15 自動優雅降級），支援 Apple Music、Spotify、YouTube Music、YouTube、Cider 與瀏覽器 MediaRemote，零 Spotify OAuth 登入。</p>
+          <p class="tile__eyebrow" data-i18n="music.eyebrow">Liquid Glass Music Player</p>
+          <h2 class="display-lg" id="musicTitle" data-i18n="music.title">Floating desktop &amp; Lock Screen playback, crafted in Liquid Glass.</h2>
+          <p class="lead" data-i18n="music.desc">Native macOS 26+ NSGlassEffectView refraction (with automatic NSVisualEffectView fallback on macOS 14–15), SkyLight Lock Screen overlays, LRCLib synced lyrics, and 7 zero-OAuth media sources.</p>
         </div>
 
-        <div class="chip-row" id="musicSurfaceTabs" role="tablist" aria-label="音樂播放器介面模式切換">
-          <button type="button" class="option-chip is-selected" role="tab" aria-selected="true" data-surface="floatingCompact" data-i18n="music.tabCompact">懸浮精簡橫條</button>
-          <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="floatingCard" data-i18n="music.tabCard">懸浮大封面卡片</button>
-          <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="lockArtwork" data-i18n="music.tabLockArt">鎖定畫面全封面</button>
-          <button type="button" class="option-chip" role="tab" aria-selected="false" data-surface="lockLyrics" data-i18n="music.tabLockLyrics">鎖定畫面歌詞與佇列</button>
-        </div>
+        <div class="music-blueprint" id="musicBlueprint" data-surface="floating" data-mode="compact">
+          <div class="chip-row music-blueprint__tabs" role="tablist" aria-label="Music player surfaces" data-music-surface-tabs>
+            <button type="button" class="option-chip is-selected" role="tab" aria-selected="true" data-music-surface="floating" data-i18n="music.surfaceFloating">Floating Desktop (NSPanel)</button>
+            <button type="button" class="option-chip" role="tab" aria-selected="false" data-music-surface="lockScreen" data-i18n="music.surfaceLock">Lock Screen (SkyLight)</button>
+          </div>
 
-        <div class="product-pedestal">
-          <div class="ai-glow-frame ai-glow-frame--full">
-            <div class="music-surface-stage" id="musicSurfaceStage" data-surface="floatingCompact" data-glass="liquid" data-playing="true">
-              <div class="music-surface-stage__head">
-                <div>
-                  <div class="music-surface-stage__title" id="musicStageTitle">Floating Player · Compact Bar</div>
-                  <div class="music-surface-stage__sub" id="musicStageMeta">Liquid Glass · Clear Glass · Frosted Matte · Midnight Ink</div>
+          <div class="music-blueprint__modes" role="radiogroup" aria-label="Surface display mode" data-music-mode-group></div>
+
+          <div class="music-blueprint__stage" data-music-stage>
+            <div class="music-scene music-scene--floating" aria-hidden="true">
+              <div class="music-fp-callouts">
+                <div class="music-toast-mock">
+                  <span class="music-toast-mock__art"></span>
+                  <span class="music-toast-mock__lines">
+                    <span class="music-skel music-skel--sm"></span>
+                    <span class="music-skel music-skel--xs"></span>
+                  </span>
+                  <span class="music-toast-mock__tag num-tabular" data-i18n="music.toastTag">288×64pt · 3.5s</span>
                 </div>
-                <div class="music-surface-stage__badges">
-                  <span class="music-silent-pill" data-i18n="music.silentBadge">純視覺示範 · 無聲</span>
-                  <span class="popover-mock__badge" style="color: var(--color-primary-on-dark);" id="musicStageTag">30Hz Waveform</span>
-                </div>
+                <span class="music-bp-badge" data-i18n="music.badgeAutoHide">Full-Screen Auto-Hide</span>
               </div>
 
-              <!-- Real 3x native macOS screenshot slot (auto-shown when screenshot path is set in app.js) -->
-              <div class="music-surface-stage__shot" id="musicStageShotWrap">
-                <img id="musicStageShot" src="" alt="CoolMac Liquid Glass Music Player native macOS preview" hidden>
-                <div class="music-stage-canvas" id="musicStagePlaceholder" aria-label="CoolMac Music Player visual layout preview">
-                  <div class="music-stage-wallpaper" aria-hidden="true"></div>
-                  <div class="music-glass-mock" id="musicGlassMock">
-                    <div class="music-glass-mock__art" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              <div class="music-fp-workspace">
+                <div class="music-snap-guide">
+                  <span class="music-snap-guide__line"></span>
+                  <span class="music-snap-guide__label" data-i18n="music.snapLabel">Magnetic Edge Snap</span>
+                </div>
+
+                <div class="music-fp-card">
+                  <div class="music-fp-header">
+                    <div class="music-art-frame music-art-frame--sm">
+                      <svg viewBox="0 0 32 32" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="16" cy="16" r="10" opacity="0.55"/><circle cx="16" cy="16" r="4"/></svg>
                     </div>
-                    <div class="music-glass-mock__info">
-                      <div class="music-glass-mock__source" data-i18n="music.demoSource">MediaRemote · 系統播放來源</div>
-                      <div class="music-glass-mock__track" id="musicMockTrackLabel" data-i18n="music.demoTrackSlot">現正播放 · 曲目預留位</div>
-                      <div class="music-glass-mock__sub" id="musicMockSurfaceHint" data-i18n="music.demoModeHintCompact">桌面懸浮精簡橫條 · 即時同步進度與歌詞</div>
+                    <div class="music-fp-skel-stack">
+                      <span class="music-skel music-skel--lg"></span>
+                      <span class="music-skel music-skel--md"></span>
                     </div>
-                    <div class="music-waveform" id="musicWaveform" aria-hidden="true">
+                    <div class="music-wave-bars">
                       <span></span><span></span><span></span><span></span><span></span>
                     </div>
                   </div>
-                  <div class="music-slot-caption" data-i18n="music.slotCaption">3× 原生實機截圖預留位 · 選定示範曲目後即可直接替換</div>
+
+                  <div class="music-fp-body music-fp-body--expanded">
+                    <div class="music-art-frame music-art-frame--lg">
+                      <svg viewBox="0 0 64 64" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="32" cy="32" r="22" opacity="0.4"/><circle cx="32" cy="32" r="13" opacity="0.65"/><circle cx="32" cy="32" r="4.5"/></svg>
+                    </div>
+                    <div class="music-fp-rail"><span></span></div>
+                    <div class="music-fp-glyphs">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                      <span class="music-fp-play-dot"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+                    </div>
+                    <div class="music-fp-dock">
+                      <span>Lyrics</span><span>Queue</span><span>Output</span><span>Search</span>
+                    </div>
+                  </div>
+
+                  <div class="music-fp-body music-fp-body--lyrics">
+                    <div class="music-lyrics-stack">
+                      <span class="music-lyric-bar music-lyric-bar--far"></span>
+                      <span class="music-lyric-bar music-lyric-bar--near"></span>
+                      <span class="music-lyric-bar music-lyric-bar--active"></span>
+                      <span class="music-lyric-bar music-lyric-bar--near"></span>
+                      <span class="music-lyric-bar music-lyric-bar--far"></span>
+                    </div>
+                    <div class="music-chip-specs num-tabular">
+                      <span>0.75×–1.50×</span>
+                      <span>±0.25s</span>
+                      <span>繁/简</span>
+                    </div>
+                  </div>
+
+                  <div class="music-fp-body music-fp-body--queue">
+                    <div class="music-drawer-tabs">
+                      <span class="is-on">Playing Next</span>
+                      <span>History</span>
+                    </div>
+                    <div class="music-queue-rows">
+                      <div class="music-queue-row"><span class="music-queue-dot is-on"></span><span class="music-skel music-skel--lg"></span></div>
+                      <div class="music-queue-row"><span class="music-queue-dot"></span><span class="music-skel music-skel--md"></span></div>
+                      <div class="music-queue-row"><span class="music-queue-dot"></span><span class="music-skel music-skel--sm"></span></div>
+                    </div>
+                    <div class="music-search-bar">Search Anywhere · Apple Music · Spotify · YT Music</div>
+                  </div>
+
+                  <div class="music-fp-body music-fp-body--output">
+                    <div class="music-output-rows">
+                      <div class="music-output-row is-on"><span>MacBook Pro Speakers</span><span class="music-output-check"></span></div>
+                      <div class="music-output-row"><span>AirPods Pro</span><span></span></div>
+                      <div class="music-output-row"><span>External USB-C DAC</span><span></span></div>
+                    </div>
+                    <div class="music-search-bar">CoreAudio · Multi-Source Switcher</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="music-scene music-scene--lock" aria-hidden="true">
+              <div class="music-lock-clock">
+                <span class="music-lock-pill">09:41</span>
+                <span class="music-lock-sub">SkyLight Private Space · All Displays</span>
+              </div>
+
+              <div class="music-lock-body">
+                <div class="music-lock-bar">
+                  <div class="music-art-frame music-art-frame--sm">
+                    <svg viewBox="0 0 32 32" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="16" cy="16" r="10" opacity="0.55"/><circle cx="16" cy="16" r="4"/></svg>
+                  </div>
+                  <div class="music-fp-skel-stack">
+                    <span class="music-skel music-skel--lg"></span>
+                    <span class="music-skel music-skel--sm"></span>
+                  </div>
+                  <span class="music-lock-dim num-tabular">344 pt</span>
+                </div>
+
+                <div class="music-lock-art-view">
+                  <div class="music-art-frame music-art-frame--xl">
+                    <svg viewBox="0 0 64 64" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="32" cy="32" r="23" opacity="0.38"/><circle cx="32" cy="32" r="14" opacity="0.65"/><circle cx="32" cy="32" r="4.5"/></svg>
+                  </div>
+                  <svg class="music-liquid-wave" viewBox="0 0 320 28" fill="none" preserveAspectRatio="none">
+                    <path d="M0 16 C 48 4, 88 26, 140 14 C 192 2, 240 26, 320 12" stroke="#2997ff" stroke-width="2" stroke-linecap="round" opacity="0.78"/>
+                    <path d="M0 20 C 56 10, 104 28, 162 16 C 220 4, 264 24, 320 16" stroke="rgba(255,255,255,0.35)" stroke-width="1.4" stroke-linecap="round"/>
+                  </svg>
+                </div>
+
+                <div class="music-lock-split">
+                  <div class="music-lock-split__left">
+                    <div class="music-art-frame music-art-frame--md">
+                      <svg viewBox="0 0 64 64" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="32" cy="32" r="22" opacity="0.4"/><circle cx="32" cy="32" r="13" opacity="0.65"/><circle cx="32" cy="32" r="4.5"/></svg>
+                    </div>
+                    <span class="music-skel music-skel--md"></span>
+                  </div>
+                  <div class="music-lock-split__right music-lock-split__lyrics">
+                    <span class="music-lyric-bar music-lyric-bar--far"></span>
+                    <span class="music-lyric-bar music-lyric-bar--near"></span>
+                    <span class="music-lyric-bar music-lyric-bar--active"></span>
+                    <span class="music-lyric-bar music-lyric-bar--near"></span>
+                    <span class="music-lyric-bar music-lyric-bar--far"></span>
+                  </div>
+                  <div class="music-lock-split__right music-lock-split__queue">
+                    <div class="music-drawer-tabs"><span class="is-on">Playing Next</span><span>History</span></div>
+                    <div class="music-queue-row"><span class="music-queue-dot is-on"></span><span class="music-skel music-skel--lg"></span></div>
+                    <div class="music-queue-row"><span class="music-queue-dot"></span><span class="music-skel music-skel--md"></span></div>
+                    <div class="music-queue-row"><span class="music-queue-dot"></span><span class="music-skel music-skel--sm"></span></div>
+                  </div>
                 </div>
               </div>
 
-              <div class="music-surface-stage__lyric" id="musicStageLyric" data-i18n="music.lyricPreview">「點擊任意一句同步歌詞即刻跳轉進度，支援繁簡自動轉換、0.75×–1.50× 字體縮放與待播清單管理。」</div>
-
-              <!-- Silent interactive demo controls -->
-              <div class="music-demo-controls">
-                <div class="music-demo-row">
-                  <div class="music-glass-pills" id="musicGlassTabs" role="radiogroup" aria-label="Glass material preview">
-                    <button type="button" class="music-pill is-selected" data-glass="liquid" aria-checked="true">Liquid Glass</button>
-                    <button type="button" class="music-pill" data-glass="clear" aria-checked="false">Clear Glass</button>
-                    <button type="button" class="music-pill" data-glass="frosted" aria-checked="false">Frosted Matte</button>
-                    <button type="button" class="music-pill" data-glass="midnight" aria-checked="false">Midnight Ink</button>
-                  </div>
-                  <div class="music-demo-tools">
-                    <button type="button" class="music-tool-btn" id="musicScriptToggle" aria-pressed="false" data-i18n="music.scriptToggle">繁體 → 简体</button>
-                    <button type="button" class="music-tool-btn num-tabular" id="musicScaleToggle">1.00×</button>
-                  </div>
+              <div class="music-lock-footer">
+                <div class="music-lock-safe">
+                  <span class="music-lock-avatar"></span>
+                  <span data-i18n="music.lockSafeZone">Login Avatar &amp; Touch ID Safe Clearance Zone</span>
                 </div>
+                <div class="music-lock-capsule">Lyrics · Queue</div>
+              </div>
 
-                <p class="music-glass-note" id="musicGlassNote" data-i18n="music.glassLiquidNote">macOS 26+ 原生 NSGlassEffectView 液態玻璃折射（macOS 14–15 自動降級為原生毛玻璃）。</p>
+              <div class="music-lock-shortcuts num-tabular" data-i18n="music.lockPreviewHint">Dashboard Preview: Esc · Space · ← · →</div>
+            </div>
+          </div>
 
-                <div class="music-transport">
-                  <div class="music-transport__btns">
-                    <button type="button" class="music-icon-btn" id="musicDemoPrev" aria-label="Previous cue">
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
-                    </button>
-                    <button type="button" class="music-icon-btn music-icon-btn--primary" id="musicDemoPlay" aria-label="Toggle visual playback animation" aria-pressed="true">
-                      <svg class="icon-pause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
-                      <svg class="icon-play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" hidden><path d="M8 5v14l11-7z"/></svg>
-                    </button>
-                    <button type="button" class="music-icon-btn" id="musicDemoNext" aria-label="Next cue">
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
-                    </button>
-                  </div>
-                  <div class="music-transport__scrub">
-                    <input type="range" class="music-scrub-slider" id="musicDemoScrub" min="0" max="225" value="74" aria-label="Demo playback progress">
-                    <div class="music-transport__times num-tabular">
-                      <span id="musicDemoElapsed">01:14</span>
-                      <span id="musicDemoDuration">03:45</span>
-                    </div>
-                  </div>
+          <div class="music-blueprint__meta">
+            <div class="music-blueprint__meta-head">
+              <strong data-music-readout-title>Floating Player · Compact Bar</strong>
+              <span class="num-tabular music-blueprint__dims" data-music-readout-dims>296 × 138 pt · NSPanel</span>
+            </div>
+            <p data-music-readout-desc></p>
+          </div>
+        </div>
+
+        <div class="music-material-lab" id="musicMaterialLab" data-contrast="standard" data-backdrop="dusk">
+          <div class="music-lab-toolbar">
+            <div class="music-lab-toolbar__intro">
+              <h3 class="music-lab-toolbar__title" data-i18n="music.labTitle">Optical Material &amp; Text Contrast Lab</h3>
+              <p class="music-lab-toolbar__sub" data-i18n="music.labSub">Compare all 4 glass styles and 3 contrast treatments live over macOS wallpaper tones.</p>
+            </div>
+            <div class="music-lab-controls">
+              <div class="music-seg-wrap">
+                <span class="music-seg-label" data-i18n="music.contrastLabel">Text Contrast</span>
+                <div class="music-seg-group" role="radiogroup" aria-label="Text contrast mode" data-music-contrast-group>
+                  <button type="button" class="music-seg is-selected" role="radio" aria-checked="true" data-music-contrast="standard" data-i18n="music.contrastStandard">Standard</button>
+                  <button type="button" class="music-seg" role="radio" aria-checked="false" data-music-contrast="crispHalo" data-i18n="music.contrastHalo">Crisp Halo</button>
+                  <button type="button" class="music-seg" role="radio" aria-checked="false" data-music-contrast="adaptiveScrim" data-i18n="music.contrastScrim">Adaptive Scrim</button>
                 </div>
-
-                <div class="music-lyric-timeline" id="musicLyricList" role="list" aria-label="Clickable synced lyrics timeline demo">
-                  <button type="button" class="music-cue" data-time="42" role="listitem">
-                    <span class="music-cue__time num-tabular">00:42</span>
-                    <span class="music-cue__text" data-cue-index="0">時間軸節點 01 · 點擊即時跳轉至 00:42</span>
-                  </button>
-                  <button type="button" class="music-cue is-active" data-time="74" role="listitem">
-                    <span class="music-cue__time num-tabular">01:14</span>
-                    <span class="music-cue__text" data-cue-index="1">時間軸節點 02 · 同步高亮當前播放位置</span>
-                  </button>
-                  <button type="button" class="music-cue" data-time="112" role="listitem">
-                    <span class="music-cue__time num-tabular">01:52</span>
-                    <span class="music-cue__text" data-cue-index="2">時間軸節點 03 · 支援繁簡自動轉換與字體縮放</span>
-                  </button>
-                  <button type="button" class="music-cue" data-time="158" role="listitem">
-                    <span class="music-cue__time num-tabular">02:38</span>
-                    <span class="music-cue__text" data-cue-index="3">時間軸節點 04 · 鎖定畫面同樣支援點擊跳轉</span>
-                  </button>
+              </div>
+              <div class="music-seg-wrap">
+                <span class="music-seg-label" data-i18n="music.backdropLabel">Wallpaper</span>
+                <div class="music-seg-group" role="radiogroup" aria-label="Wallpaper backdrop" data-music-backdrop-group>
+                  <button type="button" class="music-seg is-selected" role="radio" aria-checked="true" data-music-backdrop="dusk" data-i18n="music.bgDusk">Sequoia Dusk</button>
+                  <button type="button" class="music-seg" role="radio" aria-checked="false" data-music-backdrop="daylight" data-i18n="music.bgDaylight">Sonoma Daylight</button>
+                  <button type="button" class="music-seg" role="radio" aria-checked="false" data-music-backdrop="obsidian" data-i18n="music.bgObsidian">Obsidian Night</button>
                 </div>
               </div>
             </div>
           </div>
+
+          <div class="music-lab-stage">
+            <div class="music-material-grid">
+              <article class="music-mat-card music-mat-card--liquid">
+                <div class="music-mat-card__copy">
+                  <span class="music-mat-card__eyebrow">NSGlassEffectView · AlwaysActive</span>
+                  <h4 class="music-mat-card__name">Liquid Glass</h4>
+                  <p class="music-mat-card__desc" data-i18n="music.matLiquidDesc">Layered macOS 26+ liquid refraction with 3-layer specular rim and 3×3 MeshGradient SoundGlow; automatic NSVisualEffectView fallback on macOS 14–15.</p>
+                </div>
+              </article>
+              <article class="music-mat-card music-mat-card--clear">
+                <div class="music-mat-card__copy">
+                  <span class="music-mat-card__eyebrow">Low-Opacity Rim · 10px Blur</span>
+                  <h4 class="music-mat-card__name">Clear Glass</h4>
+                  <p class="music-mat-card__desc" data-i18n="music.matClearDesc">Ultra-thin glass silhouette with crisp specular border that lets desktop wallpaper light pass cleanly through.</p>
+                </div>
+              </article>
+              <article class="music-mat-card music-mat-card--frosted">
+                <div class="music-mat-card__copy">
+                  <span class="music-mat-card__eyebrow">High Diffusion · Satin Fill</span>
+                  <h4 class="music-mat-card__name">Frosted Matte</h4>
+                  <p class="music-mat-card__desc" data-i18n="music.matFrostedDesc">Heavy 34px matte diffusion tuned for steady typography legibility over bright or high-contrast wallpapers.</p>
+                </div>
+              </article>
+              <article class="music-mat-card music-mat-card--midnight">
+                <div class="music-mat-card__copy">
+                  <span class="music-mat-card__eyebrow">High-Contrast Shell · Low Glare</span>
+                  <h4 class="music-mat-card__name">Midnight Ink</h4>
+                  <p class="music-mat-card__desc" data-i18n="music.matMidnightDesc">Deep opaque-tinted dark shell with subtle hairline rim designed for glare-free low-light focus sessions.</p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <div class="music-sources-strip" aria-label="Supported zero-OAuth media sources">
+          <div class="music-sources-strip__head">
+            <span class="music-sources-strip__badge" data-i18n="music.sourcesBadge">7 Media Sources · Native MediaRemote &amp; AppleScript · Zero Spotify OAuth</span>
+          </div>
+          <ul class="music-sources-strip__list" role="list">
+            <li>Apple Music</li>
+            <li>Spotify</li>
+            <li>YouTube Music</li>
+            <li>YouTube</li>
+            <li>Cider</li>
+            <li>Web Browsers (Safari · Chrome · Arc · Brave · Firefox · Edge)</li>
+            <li>Now Playing</li>
+          </ul>
         </div>
 
         <div class="product-pedestal">
           <figure class="shot-frame shot-frame--dark" style="margin:0;">
             <img src="./assets/screenshots/dashboard_music_dark.png?v=3x" alt="CoolMac Liquid Glass Music Player Settings Dashboard" width="2880" height="2280" loading="lazy" decoding="async">
-            <figcaption class="shot-caption">Liquid Glass Music Player — Floating &amp; Lock Screen Surfaces, 4 Glass Styles &amp; LRCLib Synced Lyrics</figcaption>
+            <figcaption class="shot-caption" data-i18n="music.shotCaption">Liquid Glass Music Player — Floating &amp; Lock Screen Surfaces, 4 Glass Styles &amp; LRCLib Synced Lyrics</figcaption>
           </figure>
         </div>
 
         <div class="spec-strip">
           <div class="spec-strip__item">
-            <h3 data-i18n="music.f1Title">四種玻璃材質與三種文字對比</h3>
-            <p data-i18n="music.f1Desc">自由切換液態玻璃、極致透明玻璃、霧面磨砂與午夜深黑，並提供標準、雙層光暈（Crisp Halo）及原廠自適應對比，喺任何桌布都清晰銳利。</p>
+            <h3 data-i18n="music.f1Title">Synced Lyrics Engine (LRCLib)</h3>
+            <p data-i18n="music.f1Desc">Time-synced LRC parsing with click-any-line seek, distance blur and opacity fade, 0.75×–1.50× font scaling, ±0.25s sync offset calibration, and automatic Traditional/Simplified Chinese conversion (skipping Japanese Kana and Korean Hangul).</p>
           </div>
           <div class="spec-strip__item">
-            <h3 data-i18n="music.f2Title">七大播放來源、內建搜尋與輸出切換</h3>
-            <p data-i18n="music.f2Desc">原生整合 Apple Music、Spotify、YouTube Music、YouTube、Cider 與網頁播放器，免 OAuth 登入即可即時搜尋歌曲、檢視 Playing Next 佇列並一鍵切換音訊輸出裝置。</p>
+            <h3 data-i18n="music.f2Title">In-Card Drawers &amp; Search Anywhere</h3>
+            <p data-i18n="music.f2Desc">Playing Next and Recently Played queue tabs with click-to-play, reorder/remove, and Shuffle/Repeat/Autoplay; in-card CoreAudio Output Switcher; Multi-Source Switcher; and debounced zero-OAuth Search Anywhere across Apple Music, Spotify, and YouTube Music.</p>
           </div>
           <div class="spec-strip__item">
-            <h3 data-i18n="music.f3Title">即時同步歌詞與繁簡自動轉換</h3>
-            <p data-i18n="music.f3Desc">由 LRCLib 自動擷取時間軸歌詞，點擊即跳轉播放位置，內建繁簡中文轉換器與 30Hz 順滑波形光暈，鎖定畫面同樣可展開全封面或分欄歌詞。</p>
+            <h3 data-i18n="music.f3Title">Desktop, Lock Screen &amp; Menu Bar Surfaces</h3>
+            <p data-i18n="music.f3Desc">AlwaysActiveGlassEffectView that never dims when unfocused, SoundGlowLayerView 3×3 MeshGradient, 3-layer GlassSpecularRimView, 30Hz smooth waveform, magnetic edge snap, full-screen auto-hide, 288×64pt Song Change Toast (3.5s), Menu Bar mini card, and 332pt Popover player.</p>
           </div>
         </div>
       </div>
@@ -848,7 +985,7 @@
             <a class="btn-store-hero" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="dl.ctaMain">下載 CoolMac DMG</a>
             <a class="btn-secondary-pill" href="https://github.com/marco-crypto-debug/coolmac" target="_blank" rel="noopener" data-i18n="dl.ctaGithub">查看 GitHub 原始碼</a>
           </div>
-          <p class="meta-caption num-tabular" id="releaseNotesLine">CoolMac <span data-version-label>v1.6.6</span> · Universal (arm64 + x86_64)</p>
+          <p class="meta-caption num-tabular" id="releaseNotesLine">CoolMac <span data-version-label>v1.6.7</span> · Universal (arm64 + x86_64)</p>
           <div class="sha-pill num-tabular">SHA-256: <span data-sha-label>4ced414e48b39ae385f4bf752ab33a381373fc0be3b9bb9fe2e72ad8eee14dc3</span></div>
         </div>
       </div>
@@ -866,7 +1003,7 @@
         </div>
 
         <div class="release-toolbar">
-          <span class="release-count-pill num-tabular" id="releaseCountLabel">16 Releases · v1.3.2 – v1.6.6</span>
+          <span class="release-count-pill num-tabular" id="releaseCountLabel">17 Releases · v1.3.2 – v1.6.7</span>
           <input type="search" class="release-search" id="releaseSearchInput" placeholder="Filter version (e.g. 1.6, 1.5, 1.3.4)..." aria-label="Filter historical versions">
         </div>
 
@@ -935,13 +1072,13 @@
   <aside class="floating-sticky-bar" id="floatingStickyBar" aria-label="快速下載列">
     <div class="floating-sticky-bar__inner">
       <div class="floating-sticky-bar__info">
-        <span>CoolMac <span class="num-tabular" data-version-label>v1.6.6</span></span>
+        <span>CoolMac <span class="num-tabular" data-version-label>v1.6.7</span></span>
         <span class="floating-sticky-bar__sub" data-i18n="sticky.sub">100% 免費 · macOS 14+ 通用版</span>
       </div>
       <a class="btn-primary btn-primary--compact" href="./CoolMac.dmg" download="CoolMac.dmg" data-i18n="cta.downloadFree">免費下載 DMG</a>
     </div>
   </aside>
 
-  <script src="./app.js?v=20261230b" defer></script>
+  <script src="./app.js?v=20261230c" defer></script>
 </body>
 </html>

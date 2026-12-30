@@ -80,7 +80,7 @@ final class TrackpadGestureTests: XCTestCase {
 
     func testBottomEdgeMediaSwipeFiresOncePerTouch() {
         var engine = TrackpadGestureEngine()
-        let settings = enabledSettings()
+        let settings = enabledSettings { $0.bottomEdgeMode = .trackSkip }
 
         _ = engine.process(frame(0.0, touches: [touch(x: 0.40, y: 0.03)]), settings: settings)
         XCTAssertEqual(engine.process(frame(0.04, touches: [touch(x: 0.44, y: 0.03)]), settings: settings), [])
@@ -90,6 +90,171 @@ final class TrackpadGestureTests: XCTestCase {
 
         _ = engine.process(frame(0.30, touches: [touch(x: 0.60, y: 0.03)]), settings: settings)
         XCTAssertEqual(engine.process(frame(0.35, touches: [touch(x: 0.44, y: 0.03)]), settings: settings), [.previousTrack])
+    }
+
+    func testBottomEdgeMediaScrubSlide() {
+        var engine = TrackpadGestureEngine()
+        let settings = enabledSettings()
+        XCTAssertEqual(settings.bottomEdgeMode, .mediaScrub)
+
+        _ = engine.process(frame(0.0, touches: [touch(x: 0.30, y: 0.03)]), settings: settings)
+        let initialSlide = engine.process(frame(0.05, touches: [touch(x: 0.32, y: 0.03)]), settings: settings)
+        XCTAssertEqual(initialSlide.count, 1)
+        if case let .mediaScrub(fractionDelta, fallbackSeconds, fine, haptic) = initialSlide.first {
+            XCTAssertEqual(fractionDelta, 0.02 / TrackpadGestureEngine.scrubFullSpan, accuracy: 0.0001)
+            XCTAssertEqual(fallbackSeconds, fractionDelta * TrackpadGestureEngine.scrubFallbackDuration, accuracy: 0.0001)
+            XCTAssertFalse(fine)
+            XCTAssertTrue(haptic)
+        } else {
+            XCTFail("Expected mediaScrub, got \(initialSlide)")
+        }
+        XCTAssertFalse(initialSlide.contains(.nextTrack))
+        XCTAssertFalse(initialSlide.contains(.previousTrack))
+        XCTAssertTrue(engine.isPointerHeld)
+
+        let subNotchForward = engine.process(frame(0.08, touches: [touch(x: 0.328, y: 0.03)]), settings: settings)
+        XCTAssertEqual(subNotchForward.count, 1)
+        if case let .mediaScrub(fractionDelta, _, fine, haptic) = subNotchForward.first {
+            XCTAssertGreaterThan(fractionDelta, 0)
+            XCTAssertFalse(fine)
+            XCTAssertFalse(haptic)
+        } else {
+            XCTFail("Expected continuous sub-notch mediaScrub, got \(subNotchForward)")
+        }
+
+        let detentCross = engine.process(frame(0.11, touches: [touch(x: 0.38, y: 0.03)]), settings: settings)
+        XCTAssertEqual(detentCross.count, 1)
+        if case let .mediaScrub(fractionDelta, _, _, haptic) = detentCross.first {
+            XCTAssertGreaterThan(fractionDelta, 0)
+            XCTAssertTrue(haptic)
+        } else {
+            XCTFail("Expected haptic detent mediaScrub, got \(detentCross)")
+        }
+
+        let backward = engine.process(frame(0.14, touches: [touch(x: 0.372, y: 0.03)]), settings: settings)
+        XCTAssertEqual(backward.count, 1)
+        if case let .mediaScrub(fractionDelta, fallbackSeconds, fine, haptic) = backward.first {
+            XCTAssertLessThan(fractionDelta, 0)
+            XCTAssertLessThan(fallbackSeconds, 0)
+            XCTAssertFalse(fine)
+            XCTAssertFalse(haptic)
+        } else {
+            XCTFail("Expected backward mediaScrub, got \(backward)")
+        }
+        _ = engine.process(frame(0.18, touches: []), settings: settings)
+
+        let fineMods = TrackpadModifierState(option: true, shift: true)
+        _ = engine.process(frame(0.20, touches: [touch(x: 0.40, y: 0.03)], modifiers: fineMods), settings: settings)
+        let fineModSteps = engine.process(frame(0.25, touches: [touch(x: 0.42, y: 0.03)], modifiers: fineMods), settings: settings)
+        XCTAssertEqual(fineModSteps.count, 1)
+        if case let .mediaScrub(fractionDelta, _, fine, _) = fineModSteps.first {
+            XCTAssertGreaterThan(fractionDelta, 0)
+            XCTAssertTrue(fine)
+            if case let .mediaScrub(stdFraction, _, _, _) = initialSlide.first {
+                XCTAssertLessThan(fractionDelta, stdFraction)
+            }
+        } else {
+            XCTFail("Expected fine mediaScrub, got \(fineModSteps)")
+        }
+        _ = engine.process(frame(0.30, touches: []), settings: settings)
+
+        let preciseSettings = enabledSettings { $0.preciseSliding = true }
+        _ = engine.process(frame(0.40, touches: [touch(x: 0.50, y: 0.03)]), settings: preciseSettings)
+        let preciseSteps = engine.process(frame(0.45, touches: [touch(x: 0.48, y: 0.03)]), settings: preciseSettings)
+        XCTAssertEqual(preciseSteps.count, 1)
+        if case let .mediaScrub(fractionDelta, _, fine, _) = preciseSteps.first {
+            XCTAssertLessThan(fractionDelta, 0)
+            XCTAssertTrue(fine)
+        } else {
+            XCTFail("Expected precise mediaScrub, got \(preciseSteps)")
+        }
+
+        let fullForward = TrackpadGestureEngine.scrubDelta(dx: Float(TrackpadGestureEngine.scrubFullSpan))
+        XCTAssertEqual(fullForward.fraction, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(fullForward.fallbackSeconds, TrackpadGestureEngine.scrubFallbackDuration, accuracy: 0.001)
+        let fullBackward = TrackpadGestureEngine.scrubDelta(dx: -Float(TrackpadGestureEngine.scrubFullSpan))
+        XCTAssertEqual(fullBackward.fraction, -1.0, accuracy: 0.0001)
+        let fineFull = TrackpadGestureEngine.scrubDelta(dx: Float(TrackpadGestureEngine.scrubFullSpan), fine: true)
+        XCTAssertEqual(fineFull.fraction, TrackpadGestureEngine.scrubFineScale, accuracy: 0.0001)
+
+        final class SeekRecorder: @unchecked Sendable {
+            private let lock = NSLock()
+            private var values: [(Double, TimeInterval)] = []
+            func record(fraction: Double, fallbackSeconds: TimeInterval) {
+                lock.lock()
+                values.append((fraction, fallbackSeconds))
+                lock.unlock()
+            }
+            var snapshot: [(Double, TimeInterval)] {
+                lock.lock()
+                defer { lock.unlock() }
+                return values
+            }
+        }
+        let recorder = SeekRecorder()
+        let executor = TrackpadActionExecutor(mediaSeekHandler: { fraction, fallbackSeconds in
+            recorder.record(fraction: fraction, fallbackSeconds: fallbackSeconds)
+        })
+        executor.execute(.mediaScrub(fractionDelta: 0.012, fallbackSeconds: 2.16, fine: false, haptic: false), hapticStrength: .off)
+        executor.execute(.mediaScrub(fractionDelta: -0.004, fallbackSeconds: -0.72, fine: true, haptic: true), hapticStrength: .off)
+        let recorded = recorder.snapshot
+        XCTAssertEqual(recorded.count, 2)
+        XCTAssertEqual(recorded[0].0, 0.012, accuracy: 0.00001)
+        XCTAssertEqual(recorded[0].1, 2.16, accuracy: 0.001)
+        XCTAssertEqual(recorded[1].0, -0.004, accuracy: 0.00001)
+        XCTAssertEqual(recorded[1].1, -0.72, accuracy: 0.001)
+    }
+
+    func testBottomEdgeMediaScrubLinearFullWidthMappingAndHaptics() {
+        let settings = enabledSettings()
+
+        func sweep(from startX: Float, to endX: Float, steps: Int, stepDuration: TimeInterval) -> (fraction: Double, hapticTimes: [TimeInterval]) {
+            var engine = TrackpadGestureEngine()
+            _ = engine.process(frame(0.0, touches: [touch(x: startX, y: 0.03)]), settings: settings)
+            var total = 0.0
+            var times: [TimeInterval] = []
+            for i in 1...steps {
+                let progress = Float(i) / Float(steps)
+                let x = startX + (endX - startX) * progress
+                let t = Double(i) * stepDuration
+                let actions = engine.process(frame(t, touches: [touch(x: x, y: 0.03)]), settings: settings)
+                for action in actions {
+                    if case let .mediaScrub(fractionDelta, _, _, haptic) = action {
+                        total += fractionDelta
+                        if haptic { times.append(t) }
+                    }
+                }
+            }
+            return (total, times)
+        }
+
+        let slowForward = sweep(from: 0.08, to: 0.92, steps: 42, stepDuration: 0.06)
+        let fastForward = sweep(from: 0.08, to: 0.92, steps: 42, stepDuration: 0.008)
+        let fullBackward = sweep(from: 0.92, to: 0.08, steps: 42, stepDuration: 0.04)
+
+        XCTAssertEqual(slowForward.fraction, 1.0, accuracy: 0.001)
+        XCTAssertEqual(fastForward.fraction, 1.0, accuracy: 0.001)
+        XCTAssertEqual(fullBackward.fraction, -1.0, accuracy: 0.001)
+
+        XCTAssertGreaterThanOrEqual(slowForward.hapticTimes.count, 40)
+        XCTAssertGreaterThanOrEqual(fastForward.hapticTimes.count, 10)
+        for idx in 1..<fastForward.hapticTimes.count {
+            XCTAssertGreaterThanOrEqual(
+                fastForward.hapticTimes[idx] - fastForward.hapticTimes[idx - 1],
+                TrackpadGestureEngine.scrubHapticMinInterval - 0.0001
+            )
+        }
+
+        var reverseEngine = TrackpadGestureEngine()
+        _ = reverseEngine.process(frame(0.00, touches: [touch(x: 0.40, y: 0.03)]), settings: settings)
+        _ = reverseEngine.process(frame(0.05, touches: [touch(x: 0.415, y: 0.03)]), settings: settings)
+        let reverseStep = reverseEngine.process(frame(0.10, touches: [touch(x: 0.395, y: 0.03)]), settings: settings)
+        if case let .mediaScrub(fractionDelta, _, _, haptic) = reverseStep.first {
+            XCTAssertLessThan(fractionDelta, 0)
+            XCTAssertTrue(haptic)
+        } else {
+            XCTFail("Expected reverse mediaScrub haptic, got \(reverseStep)")
+        }
     }
 
     func testBottomDoubleTapPlayPause() {
@@ -239,6 +404,7 @@ final class TrackpadGestureTests: XCTestCase {
             brightnessEdgeEnabled: false,
             keyboardLightEdgeEnabled: true,
             mediaStripEnabled: false,
+            bottomEdgeMode: .trackSkip,
             bottomDoubleTapPlayPause: true,
             swapSides: true,
             preciseSliding: true,
@@ -260,5 +426,18 @@ final class TrackpadGestureTests: XCTestCase {
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(TrackpadGestureSettings.self, from: data)
         XCTAssertEqual(decoded, original)
+
+        let legacyJSON = #"{"isEnabled":true,"volumeEdgeEnabled":true,"brightnessEdgeEnabled":false,"keyboardLightEdgeEnabled":true,"mediaStripEnabled":true,"bottomDoubleTapPlayPause":true,"swapSides":true,"preciseSliding":false,"pointerHold":true,"activeArea":"bottomHalf","requireModifier":"fn","hapticStrength":"light","edgeWidth":0.08,"sensitivity":1.25,"topLeftAction":"missionControl","topRightAction":"mute","bottomLeftAction":"lockScreen","bottomRightAction":"none"}"#
+        let legacyDecoded = try JSONDecoder().decode(TrackpadGestureSettings.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(legacyDecoded.bottomEdgeMode, .mediaScrub)
+        XCTAssertTrue(legacyDecoded.isEnabled)
+        XCTAssertFalse(legacyDecoded.brightnessEdgeEnabled)
+        XCTAssertTrue(legacyDecoded.bottomDoubleTapPlayPause)
+        XCTAssertTrue(legacyDecoded.swapSides)
+        XCTAssertEqual(legacyDecoded.activeArea, .bottomHalf)
+        XCTAssertEqual(legacyDecoded.requireModifier, .fn)
+        XCTAssertEqual(legacyDecoded.hapticStrength, .light)
+        XCTAssertEqual(legacyDecoded.edgeWidth, 0.08, accuracy: 0.0001)
+        XCTAssertEqual(legacyDecoded.sensitivity, 1.25, accuracy: 0.0001)
     }
 }

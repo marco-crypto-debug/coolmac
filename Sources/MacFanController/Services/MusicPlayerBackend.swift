@@ -267,6 +267,12 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             }
             browserResult = pollBrowserMedia(running: running)
             mediaRemoteResult = pollMediaRemote()
+            let resolvedBrowserAndMR = Self.resolveBrowserAndMediaRemote(
+                browserResult: browserResult,
+                mediaRemoteResult: mediaRemoteResult
+            )
+            browserResult = resolvedBrowserAndMR.browser
+            mediaRemoteResult = resolvedBrowserAndMR.mediaRemote
         }
 
         var sources: [MusicSourceStatus] = []
@@ -356,24 +362,12 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
             sources.append(MusicSourceStatus(sourceApp: fallback))
         }
 
-        let primary: MusicPollResult
-        if let sr = spotifyResult, sr.track.playbackState == .playing {
-            primary = sr
-        } else if let am = appleMusicResult, am.track.playbackState == .playing {
-            primary = am
-        } else if let mr = mediaRemoteResult, mr.track.playbackState == .playing {
-            primary = mr
-        } else if let br = browserResult, br.track.hasTrack {
-            primary = br
-        } else if let sr = spotifyResult, sr.track.hasTrack {
-            primary = sr
-        } else if let am = appleMusicResult, am.track.hasTrack {
-            primary = am
-        } else if let mr = mediaRemoteResult, mr.track.hasTrack {
-            primary = mr
-        } else {
-            primary = MusicPollResult(track: .empty)
-        }
+        let primary = Self.selectPrimaryResult(
+            spotify: spotifyResult,
+            appleMusic: appleMusicResult,
+            mediaRemote: mediaRemoteResult,
+            browser: browserResult
+        )
 
         var resolvedTrack = primary.track
         if let mr = mediaRemoteResult,
@@ -1611,10 +1605,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
                 let title = desc.atIndex(1)?.stringValue ?? ""
                 let url = (desc.atIndex(2)?.stringValue ?? "").lowercased()
                 if !title.isEmpty && (url.contains("music.youtube.com") || url.contains("youtube.com/watch")) {
-                    let cleanTitle = title
-                        .replacingOccurrences(of: " - YouTube Music", with: "")
-                        .replacingOccurrences(of: " - YouTube", with: "")
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    let cleanTitle = Self.cleanBrowserYouTubeTitle(title)
                     let source: MusicSourceApp = url.contains("music.youtube.com") ? .youtubeMusic : .youtube
                     let track = TrackSnapshot(
                         title: cleanTitle,
@@ -1622,7 +1613,7 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
                         album: browser.appName,
                         duration: 0,
                         elapsed: 0,
-                        playbackState: .playing,
+                        playbackState: .paused,
                         sourceApp: source,
                         capturedAt: Date()
                     )
@@ -1714,15 +1705,145 @@ public final class MacOSMusicPlayerBackend: MusicPlayerBackend, @unchecked Senda
         return MusicPollResult(track: track, artworkData: artworkData)
     }
 
-    private static func sourceApp(forBundleID bundleID: String) -> MusicSourceApp {
-        let lower = bundleID.lowercased()
-        if lower == "com.apple.music" { return .appleMusic }
-        if lower == "com.spotify.client" { return .spotify }
-        if lower.contains("cider") { return .cider }
-        if lower.contains("safari") || lower.contains("chrome") || lower.contains("arc") || lower.contains("brave") || lower.contains("firefox") || lower.contains("edge") {
-            return .browser
+    public static func cleanBrowserYouTubeTitle(_ rawTitle: String) -> String {
+        var cleaned = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        cleaned = cleaned.replacingOccurrences(
+            of: #"^\(\d+\)\s*"#,
+            with: "",
+            options: .regularExpression
+        )
+        if cleaned.hasSuffix(" - YouTube Music") {
+            cleaned = String(cleaned.dropLast(" - YouTube Music".count))
+        } else if cleaned.hasSuffix(" - YouTube") {
+            cleaned = String(cleaned.dropLast(" - YouTube".count))
         }
-        return .other
+        return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public static func sourceApp(forBundleID bundleID: String) -> MusicSourceApp {
+        MusicSourceApp.from(bundleIdentifier: bundleID)
+    }
+
+    public static func resolveBrowserAndMediaRemote(
+        browserResult: MusicPollResult?,
+        mediaRemoteResult: MusicPollResult?
+    ) -> (browser: MusicPollResult?, mediaRemote: MusicPollResult?) {
+        let normalizedBrowser: MusicPollResult? = browserResult.map { br in
+            guard br.track.duration == 0,
+                  br.track.sourceApp == .youtube || br.track.sourceApp == .youtubeMusic else {
+                return br
+            }
+            let cleanedTitle = cleanBrowserYouTubeTitle(br.track.title)
+            if cleanedTitle == br.track.title && br.track.playbackState == .paused {
+                return br
+            }
+            let track = TrackSnapshot(
+                title: cleanedTitle,
+                artist: br.track.artist,
+                album: br.track.album,
+                duration: br.track.duration,
+                elapsed: br.track.elapsed,
+                playbackState: .paused,
+                sourceApp: br.track.sourceApp,
+                artworkURL: br.track.artworkURL,
+                isLiked: br.track.isLiked,
+                shuffleEnabled: br.track.shuffleEnabled,
+                repeatMode: br.track.repeatMode,
+                volume: br.track.volume,
+                capturedAt: br.track.capturedAt
+            )
+            return MusicPollResult(
+                track: track,
+                artworkData: br.artworkData,
+                queue: br.queue,
+                history: br.history,
+                availableSources: br.availableSources
+            )
+        }
+
+        guard let br = normalizedBrowser,
+              br.track.hasTrack,
+              br.track.sourceApp == .youtube || br.track.sourceApp == .youtubeMusic,
+              let mr = mediaRemoteResult,
+              mr.track.hasTrack else {
+            return (normalizedBrowser, mediaRemoteResult)
+        }
+
+        let mrSource = mr.track.sourceApp
+        let mrEligible = mrSource == .browser || mrSource == .other || mrSource == .youtube || mrSource == .youtubeMusic
+        guard mrEligible else {
+            return (normalizedBrowser, mediaRemoteResult)
+        }
+
+        let mrIsBrowser = mrSource == .browser || mrSource == .youtube || mrSource == .youtubeMusic
+        let normalizedBRTitle = cleanBrowserYouTubeTitle(br.track.title).lowercased()
+        let normalizedMRTitle = cleanBrowserYouTubeTitle(mr.track.title).lowercased()
+        let titlesMatch = !normalizedBRTitle.isEmpty && !normalizedMRTitle.isEmpty && (
+            normalizedBRTitle == normalizedMRTitle ||
+            normalizedBRTitle.contains(normalizedMRTitle) ||
+            normalizedMRTitle.contains(normalizedBRTitle)
+        )
+
+        guard mrIsBrowser || titlesMatch else {
+            return (normalizedBrowser, mediaRemoteResult)
+        }
+
+        let upgradedTrack = TrackSnapshot(
+            title: mr.track.title,
+            artist: mr.track.artist,
+            album: mr.track.album,
+            duration: mr.track.duration,
+            elapsed: mr.track.elapsed,
+            playbackState: mr.track.playbackState,
+            sourceApp: br.track.sourceApp,
+            artworkURL: mr.track.artworkURL,
+            isLiked: mr.track.isLiked,
+            shuffleEnabled: mr.track.shuffleEnabled,
+            repeatMode: mr.track.repeatMode,
+            volume: mr.track.volume,
+            capturedAt: mr.track.capturedAt
+        )
+        let upgradedMR = MusicPollResult(
+            track: upgradedTrack,
+            artworkData: mr.artworkData,
+            queue: mr.queue,
+            history: mr.history,
+            availableSources: mr.availableSources
+        )
+        return (nil, upgradedMR)
+    }
+
+    public static func selectPrimaryResult(
+        spotify: MusicPollResult?,
+        appleMusic: MusicPollResult?,
+        mediaRemote: MusicPollResult?,
+        browser: MusicPollResult?
+    ) -> MusicPollResult {
+        if let sr = spotify, sr.track.playbackState == .playing {
+            return sr
+        }
+        if let am = appleMusic, am.track.playbackState == .playing {
+            return am
+        }
+        if let mr = mediaRemote, mr.track.playbackState == .playing {
+            return mr
+        }
+        if let br = browser, br.track.playbackState == .playing, br.track.duration > 0 {
+            return br
+        }
+        if let sr = spotify, sr.track.hasTrack {
+            return sr
+        }
+        if let am = appleMusic, am.track.hasTrack {
+            return am
+        }
+        if let mr = mediaRemote, mr.track.hasTrack {
+            return mr
+        }
+        if let br = browser, br.track.hasTrack {
+            return br
+        }
+        return MusicPollResult(track: .empty)
     }
 
     private func fetchMediaRemotePlaybackQueueCached(

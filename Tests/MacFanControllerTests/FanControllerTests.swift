@@ -898,6 +898,258 @@ final class FanControllerTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testRenderMusicPlayerShowcaseScreenshots() throws {
+        let renderDir = ProcessInfo.processInfo.environment["COOLMAC_RENDER_DIR"]
+        let scale: CGFloat = renderDir != nil ? 3.0 : 2.0
+
+        final class ShowcaseMusicBackend: MusicPlayerBackend, @unchecked Sendable {
+            let result: MusicPollResult
+            init(result: MusicPollResult) { self.result = result }
+            func pollNowPlaying() -> MusicPollResult { result }
+            func startObservingChanges(_ onChange: @escaping @Sendable () -> Void) {}
+            func stopObservingChanges() {}
+            func sendCommand(_ command: MusicControlCommand, activeSource: MusicSourceApp) {}
+            func searchTracks(query: String, preferredProvider: MusicSearchProvider) -> [MusicSearchResult] { [] }
+            func playSearchResult(_ result: MusicSearchResult) {}
+        }
+
+        struct ShowcaseLyricsFetcher: MusicLyricsFetching {
+            let state: LyricsState
+            func fetchLyrics(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsState { state }
+        }
+
+        // Procedurally generate 100% original retro-sunset artwork (zero copyrighted assets)
+        func makeOriginalArtworkPNG() -> Data {
+            let px = 600
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: px,
+                pixelsHigh: px,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )!
+            NSGraphicsContext.saveGraphicsState()
+            if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+                NSGraphicsContext.current = ctx
+                let cg = ctx.cgContext
+                let colors = [
+                    NSColor(calibratedRed: 0.08, green: 0.06, blue: 0.18, alpha: 1).cgColor,
+                    NSColor(calibratedRed: 0.36, green: 0.13, blue: 0.34, alpha: 1).cgColor,
+                    NSColor(calibratedRed: 0.85, green: 0.36, blue: 0.24, alpha: 1).cgColor,
+                    NSColor(calibratedRed: 0.98, green: 0.72, blue: 0.32, alpha: 1).cgColor
+                ] as CFArray
+                if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 0.42, 0.76, 1.0]) {
+                    cg.drawLinearGradient(grad, start: CGPoint(x: 0, y: CGFloat(px)), end: CGPoint(x: CGFloat(px), y: 0), options: [])
+                }
+                // Retro glowing sun disc
+                let sunRect = CGRect(x: 155, y: 185, width: 290, height: 290)
+                cg.setFillColor(NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.48, alpha: 0.92).cgColor)
+                cg.fillEllipse(in: sunRect)
+                // Subtle horizon stripes
+                cg.setFillColor(NSColor(calibratedRed: 0.10, green: 0.07, blue: 0.20, alpha: 0.85).cgColor)
+                cg.fill(CGRect(x: 0, y: 0, width: px, height: 215))
+                for i in 0..<6 {
+                    let y = CGFloat(192 - i * 26)
+                    let h = CGFloat(3 + i * 2)
+                    cg.setFillColor(NSColor(calibratedRed: 0.96, green: 0.45, blue: 0.30, alpha: 0.48 - Double(i) * 0.06).cgColor)
+                    cg.fill(CGRect(x: 0, y: y, width: CGFloat(px), height: h))
+                }
+                // Original "1994" emblem
+                let titleAttr: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 82, weight: .bold),
+                    .foregroundColor: NSColor.white.withAlphaComponent(0.95),
+                    .kern: 6.0
+                ]
+                let subAttr: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 22, weight: .semibold),
+                    .foregroundColor: NSColor.white.withAlphaComponent(0.76),
+                    .kern: 4.0
+                ]
+                let tStr = NSAttributedString(string: "1994", attributes: titleAttr)
+                let tSize = tStr.size()
+                tStr.draw(at: NSPoint(x: (CGFloat(px) - tSize.width) / 2, y: 92))
+                let sStr = NSAttributedString(string: "HOTEL CALIFORNIA", attributes: subAttr)
+                let sSize = sStr.size()
+                sStr.draw(at: NSPoint(x: (CGFloat(px) - sSize.width) / 2, y: 58))
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            return rep.representation(using: .png, properties: [:]) ?? Data()
+        }
+
+        let artworkData = makeOriginalArtworkPNG()
+        let demoTrack = TrackSnapshot(
+            title: "Hotel California (1994)",
+            artist: "Live Acoustic · Demo Session",
+            album: "Midnight Highway 1994",
+            duration: 268,
+            elapsed: 96,
+            playbackState: .playing,
+            sourceApp: .appleMusic,
+            isLiked: true,
+            shuffleEnabled: false,
+            repeatMode: .all,
+            volume: 0.72
+        )
+        let demoQueue: [MusicQueueItem] = [
+            MusicQueueItem(title: "海岸線的午夜電台", artist: "Live Acoustic · Demo", album: "Midnight Highway 1994", duration: 244, sourceApp: .appleMusic),
+            MusicQueueItem(title: "霓虹公路 1994", artist: "Live Acoustic · Demo", album: "Midnight Highway 1994", duration: 218, sourceApp: .appleMusic),
+            MusicQueueItem(title: "落日餘暉 (Acoustic Demo)", artist: "Live Acoustic · Demo", album: "Midnight Highway 1994", duration: 196, sourceApp: .appleMusic)
+        ]
+        let demoLyrics: [LyricLine] = [
+            LyricLine(time: 72, text: "晚風吹過無盡公路，星光落在舊磁帶上"),
+            LyricLine(time: 84, text: "遠處燈火閃爍如夢，記憶回到一九九四的夏夜"),
+            LyricLine(time: 95, text: "木吉他弦聲在玻璃光影裡緩緩流動"),
+            LyricLine(time: 108, text: "沿著海岸線一直前行，直到天邊亮起微光"),
+            LyricLine(time: 120, text: "每一段旋律都記住今晚的溫度與自由")
+        ]
+
+        let pollResult = MusicPollResult(
+            track: demoTrack,
+            artworkData: artworkData,
+            queue: demoQueue,
+            history: [],
+            availableSources: [
+                MusicSourceStatus(sourceApp: .appleMusic, title: demoTrack.title, artist: demoTrack.artist, isPlaying: true),
+                MusicSourceStatus(sourceApp: .spotify, title: "Midnight Synth", artist: "Demo Artist", isPlaying: false)
+            ]
+        )
+
+        let suiteName = "com.coolmac.music.showcase.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let manager = MusicPlayerManager(
+            backend: ShowcaseMusicBackend(result: pollResult),
+            lyricsFetcher: ShowcaseLyricsFetcher(state: .synced(demoLyrics)),
+            userDefaults: defaults,
+            startPolling: false
+        )
+        var s = manager.settings
+        s.isEnabled = true
+        s.visualStyle = .liquidGlass
+        s.glassTextContrast = .crispHalo
+        s.syncedLyricsEnabled = true
+        manager.settings = s
+        manager.pollNow()
+
+        // Allow async poll + lyrics fetch to settle on MainActor
+        let exp = expectation(description: "showcase music settled")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 2.0)
+        manager.visuals.liveElapsed = 96.5
+        manager.visuals.soundGlowStrength = 0.72
+        manager.visuals.waveformBands = [0.22, 0.45, 0.68, 0.84, 0.62, 0.91, 0.76, 0.54, 0.88, 0.72, 0.95, 0.66, 0.58, 0.79, 0.46, 0.28]
+
+        func capture<V: View>(_ view: V, size: NSSize, filename: String) throws {
+            let styled = view
+                .environment(\.colorScheme, .dark)
+                .environment(\.displayScale, scale)
+                .frame(width: size.width, height: size.height)
+            let hosting = NSHostingView(rootView: styled)
+            hosting.appearance = NSAppearance(named: .darkAqua)
+            hosting.frame = NSRect(origin: .zero, size: size)
+            hosting.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+            hosting.layoutSubtreeIfNeeded()
+
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: max(1, Int((size.width * scale).rounded())),
+                pixelsHigh: max(1, Int((size.height * scale).rounded())),
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+            XCTAssertNotNil(rep)
+            if let rep {
+                rep.size = size
+                hosting.cacheDisplay(in: hosting.bounds, to: rep)
+                if let renderDir, let png = rep.representation(using: .png, properties: [:]) {
+                    let dirURL = URL(fileURLWithPath: renderDir, isDirectory: true)
+                    try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+                    try png.write(to: dirURL.appendingPathComponent(filename))
+                }
+            }
+        }
+
+        let desktopBackdrop = LinearGradient(
+            colors: [
+                Color(red: 0.07, green: 0.08, blue: 0.14),
+                Color(red: 0.16, green: 0.10, blue: 0.22),
+                Color(red: 0.09, green: 0.12, blue: 0.18)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+
+        if renderDir != nil {
+            // 1. Floating Player — Compact Bar
+            var sCompact = manager.settings
+            sCompact.floatingLayout = .compact
+            manager.settings = sCompact
+            manager.isLyricsDrawerOpen = false
+            try capture(
+                ZStack {
+                    desktopBackdrop
+                    FloatingMusicPlayerView(manager: manager)
+                        .frame(
+                            width: MusicPlayerWindowCoordinator.floatingWidth,
+                            height: MusicPlayerWindowCoordinator.floatingCompactHeight
+                        )
+                },
+                size: NSSize(width: 440, height: 220),
+                filename: "music_floating_compact_dark.png"
+            )
+
+            // 2. Floating Player — Album Card
+            var sCard = manager.settings
+            sCard.floatingLayout = .expanded
+            manager.settings = sCard
+            manager.isLyricsDrawerOpen = false
+            try capture(
+                ZStack {
+                    desktopBackdrop
+                    FloatingMusicPlayerView(manager: manager)
+                        .frame(
+                            width: MusicPlayerWindowCoordinator.floatingWidth,
+                            height: MusicPlayerWindowCoordinator.floatingExpandedHeight
+                        )
+                },
+                size: NSSize(width: 440, height: 550),
+                filename: "music_floating_card_dark.png"
+            )
+
+            // 3. Lock Screen — Full Artwork
+            manager.isLyricsDrawerOpen = false
+            manager.lockScreenDisplayMode = .fullArtwork
+            try capture(
+                LockScreenMusicPlayerView(manager: manager, isPreview: true),
+                size: NSSize(width: 960, height: 600),
+                filename: "music_lockscreen_artwork_dark.png"
+            )
+
+            // 4. Lock Screen — Split Synced Lyrics
+            manager.lockScreenDisplayMode = .lyrics
+            try capture(
+                LockScreenMusicPlayerView(manager: manager, isPreview: true),
+                size: NSSize(width: 960, height: 600),
+                filename: "music_lockscreen_lyrics_dark.png"
+            )
+        }
+    }
+
     func testAutoUpdateSemanticVersionAndSHA256Verification() throws {
         let v122 = SemanticVersion("1.2.2")
         let v123 = SemanticVersion("v1.2.3")

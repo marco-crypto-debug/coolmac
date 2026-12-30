@@ -148,12 +148,27 @@ public enum TrackpadHapticStrength: String, Codable, CaseIterable, Identifiable,
     }
 }
 
+public enum TrackpadBottomEdgeMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case mediaScrub
+    case trackSkip
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .mediaScrub: return L("Scrub Playback", "拖動播放進度")
+        case .trackSkip: return L("Skip Tracks", "切換曲目")
+        }
+    }
+}
+
 public struct TrackpadGestureSettings: Codable, Equatable, Sendable {
     public var isEnabled: Bool
     public var volumeEdgeEnabled: Bool
     public var brightnessEdgeEnabled: Bool
     public var keyboardLightEdgeEnabled: Bool
     public var mediaStripEnabled: Bool
+    public var bottomEdgeMode: TrackpadBottomEdgeMode
     public var bottomDoubleTapPlayPause: Bool
     public var swapSides: Bool
     public var preciseSliding: Bool
@@ -174,6 +189,7 @@ public struct TrackpadGestureSettings: Codable, Equatable, Sendable {
         brightnessEdgeEnabled: Bool = true,
         keyboardLightEdgeEnabled: Bool = true,
         mediaStripEnabled: Bool = true,
+        bottomEdgeMode: TrackpadBottomEdgeMode = .mediaScrub,
         bottomDoubleTapPlayPause: Bool = false,
         swapSides: Bool = false,
         preciseSliding: Bool = false,
@@ -193,6 +209,7 @@ public struct TrackpadGestureSettings: Codable, Equatable, Sendable {
         self.brightnessEdgeEnabled = brightnessEdgeEnabled
         self.keyboardLightEdgeEnabled = keyboardLightEdgeEnabled
         self.mediaStripEnabled = mediaStripEnabled
+        self.bottomEdgeMode = bottomEdgeMode
         self.bottomDoubleTapPlayPause = bottomDoubleTapPlayPause
         self.swapSides = swapSides
         self.preciseSliding = preciseSliding
@@ -206,6 +223,31 @@ public struct TrackpadGestureSettings: Codable, Equatable, Sendable {
         self.topRightAction = topRightAction
         self.bottomLeftAction = bottomLeftAction
         self.bottomRightAction = bottomRightAction
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            isEnabled: try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false,
+            volumeEdgeEnabled: try c.decodeIfPresent(Bool.self, forKey: .volumeEdgeEnabled) ?? true,
+            brightnessEdgeEnabled: try c.decodeIfPresent(Bool.self, forKey: .brightnessEdgeEnabled) ?? true,
+            keyboardLightEdgeEnabled: try c.decodeIfPresent(Bool.self, forKey: .keyboardLightEdgeEnabled) ?? true,
+            mediaStripEnabled: try c.decodeIfPresent(Bool.self, forKey: .mediaStripEnabled) ?? true,
+            bottomEdgeMode: try c.decodeIfPresent(TrackpadBottomEdgeMode.self, forKey: .bottomEdgeMode) ?? .mediaScrub,
+            bottomDoubleTapPlayPause: try c.decodeIfPresent(Bool.self, forKey: .bottomDoubleTapPlayPause) ?? false,
+            swapSides: try c.decodeIfPresent(Bool.self, forKey: .swapSides) ?? false,
+            preciseSliding: try c.decodeIfPresent(Bool.self, forKey: .preciseSliding) ?? false,
+            pointerHold: try c.decodeIfPresent(Bool.self, forKey: .pointerHold) ?? true,
+            activeArea: try c.decodeIfPresent(TrackpadActiveArea.self, forKey: .activeArea) ?? .full,
+            requireModifier: try c.decodeIfPresent(TrackpadRequiredModifier.self, forKey: .requireModifier) ?? .none,
+            hapticStrength: try c.decodeIfPresent(TrackpadHapticStrength.self, forKey: .hapticStrength) ?? .medium,
+            edgeWidth: try c.decodeIfPresent(Double.self, forKey: .edgeWidth) ?? 0.05,
+            sensitivity: try c.decodeIfPresent(Double.self, forKey: .sensitivity) ?? 1.0,
+            topLeftAction: try c.decodeIfPresent(TrackpadCornerAction.self, forKey: .topLeftAction) ?? .missionControl,
+            topRightAction: try c.decodeIfPresent(TrackpadCornerAction.self, forKey: .topRightAction) ?? .mute,
+            bottomLeftAction: try c.decodeIfPresent(TrackpadCornerAction.self, forKey: .bottomLeftAction) ?? .lockScreen,
+            bottomRightAction: try c.decodeIfPresent(TrackpadCornerAction.self, forKey: .bottomRightAction) ?? .none
+        )
     }
 
     public func action(for corner: TrackpadCorner) -> TrackpadCornerAction {
@@ -283,6 +325,7 @@ public enum TrackpadGestureAction: Sendable, Equatable {
     case volumeStep(delta: Int, fine: Bool)
     case brightnessStep(delta: Int, fine: Bool)
     case keyboardLightStep(delta: Int, fine: Bool)
+    case mediaScrub(fractionDelta: Double, fallbackSeconds: TimeInterval, fine: Bool, haptic: Bool)
     case nextTrack
     case previousTrack
     case playPause
@@ -296,6 +339,8 @@ public enum TrackpadGestureAction: Sendable, Equatable {
             return (delta > 0 ? L("Brightness Up", "調高亮度") : L("Brightness Down", "調低亮度")) + (fine ? L(" (Fine)", "（微調）") : "")
         case let .keyboardLightStep(delta, fine):
             return (delta > 0 ? L("Keyboard Light Up", "調高鍵盤背光") : L("Keyboard Light Down", "調低鍵盤背光")) + (fine ? L(" (Fine)", "（微調）") : "")
+        case let .mediaScrub(fractionDelta, _, fine, _):
+            return (fractionDelta >= 0 ? L("Seek Forward", "快轉") : L("Seek Backward", "倒退")) + (fine ? L(" (Fine)", "（微調）") : "")
         case .nextTrack: return L("Next Track", "下一首曲目")
         case .previousTrack: return L("Previous Track", "上一首曲目")
         case .playPause: return L("Play / Pause", "播放／暫停")
@@ -306,7 +351,7 @@ public enum TrackpadGestureAction: Sendable, Equatable {
 
     public var associatedEdge: TrackpadEdge? {
         switch self {
-        case .volumeStep, .brightnessStep, .keyboardLightStep, .nextTrack, .previousTrack, .playPause:
+        case .volumeStep, .brightnessStep, .keyboardLightStep, .mediaScrub, .nextTrack, .previousTrack, .playPause:
             return nil
         case .cornerAction:
             return nil
@@ -331,12 +376,41 @@ public struct TrackpadGestureEngine: Sendable {
     public static let standardStepDistance: Float = 0.055
     public static let fineStepDistance: Float = 0.032
     public static let mediaSwipeThreshold: Float = 0.14
+    public static let scrubFullSpan: Double = 0.84
+    public static let scrubFineScale: Double = 0.25
+    public static let scrubFallbackDuration: TimeInterval = 180.0
+    public static let scrubHapticFractionStep: Double = 0.02
+    public static let scrubFineHapticFractionStep: Double = 0.005
+    public static let scrubHapticMinInterval: TimeInterval = 0.022
+
+    public static func scrubDelta(
+        dx: Float,
+        fine: Bool = false,
+        sensitivity: Double = 1.0
+    ) -> (fraction: Double, fallbackSeconds: TimeInterval) {
+        let sens = min(max(sensitivity, 0.5), 2.0)
+        let scale = (1.0 / scrubFullSpan) * sens * (fine ? scrubFineScale : 1.0)
+        let fraction = Double(dx) * scale
+        return (fraction, fraction * scrubFallbackDuration)
+    }
+
+    public static func scrubHapticDetentDelta(
+        fractionDelta: Double,
+        fine: Bool = false
+    ) -> Float {
+        guard fractionDelta != 0 else { return 0 }
+        let fractionStep = fine ? scrubFineHapticFractionStep : scrubHapticFractionStep
+        return Float(fractionDelta / fractionStep)
+    }
 
     public private(set) var phase: TrackpadGesturePhase = .idle
 
     private var candidateMaxTravel: Float = 0
     private var lastCornerTap: (corner: TrackpadCorner, timestamp: TimeInterval)? = nil
     private var lastBottomTapTime: TimeInterval? = nil
+    private var lastSlideTimestamp: TimeInterval? = nil
+    private var lastScrubHapticTimestamp: TimeInterval? = nil
+    private var smoothedSlideSpeed: Float = 0
 
     public init() {}
 
@@ -350,6 +424,9 @@ public struct TrackpadGestureEngine: Sendable {
         candidateMaxTravel = 0
         lastCornerTap = nil
         lastBottomTapTime = nil
+        lastSlideTimestamp = nil
+        lastScrubHapticTimestamp = nil
+        smoothedSlideSpeed = 0
     }
 
     public mutating func process(
@@ -383,7 +460,7 @@ public struct TrackpadGestureEngine: Sendable {
             beginTouch(touch, timestamp: frame.timestamp, settings: settings)
             return []
 
-        case let .cornerCandidate(corner, fingerID, startX, startY, _):
+        case let .cornerCandidate(corner, fingerID, startX, startY, startTime):
             guard touch.identifier == fingerID else {
                 phase = .suppressed
                 candidateMaxTravel = 0
@@ -408,14 +485,17 @@ public struct TrackpadGestureEngine: Sendable {
                 )
                 candidateMaxTravel = 0
                 lastCornerTap = nil
-                return processEdgeSlide(touch: touch, modifiers: frame.modifiers, settings: settings)
+                lastSlideTimestamp = startTime
+                lastScrubHapticTimestamp = nil
+                smoothedSlideSpeed = 0
+                return processEdgeSlide(touch: touch, timestamp: frame.timestamp, modifiers: frame.modifiers, settings: settings)
             }
 
             phase = .suppressed
             candidateMaxTravel = 0
             return []
 
-        case let .edgeCandidate(edge, fingerID, startX, startY, _):
+        case let .edgeCandidate(edge, fingerID, startX, startY, startTime):
             guard touch.identifier == fingerID else {
                 phase = .suppressed
                 candidateMaxTravel = 0
@@ -461,10 +541,13 @@ public struct TrackpadGestureEngine: Sendable {
             )
             candidateMaxTravel = 0
             lastBottomTapTime = nil
-            return processEdgeSlide(touch: touch, modifiers: frame.modifiers, settings: settings)
+            lastSlideTimestamp = startTime
+            lastScrubHapticTimestamp = nil
+            smoothedSlideSpeed = 0
+            return processEdgeSlide(touch: touch, timestamp: frame.timestamp, modifiers: frame.modifiers, settings: settings)
 
         case .edgeSliding:
-            return processEdgeSlide(touch: touch, modifiers: frame.modifiers, settings: settings)
+            return processEdgeSlide(touch: touch, timestamp: frame.timestamp, modifiers: frame.modifiers, settings: settings)
         }
     }
 
@@ -475,6 +558,9 @@ public struct TrackpadGestureEngine: Sendable {
         defer {
             phase = .idle
             candidateMaxTravel = 0
+            lastSlideTimestamp = nil
+            lastScrubHapticTimestamp = nil
+            smoothedSlideSpeed = 0
         }
 
         switch phase {
@@ -553,6 +639,7 @@ public struct TrackpadGestureEngine: Sendable {
 
     private mutating func processEdgeSlide(
         touch: TrackpadTouchPoint,
+        timestamp: TimeInterval,
         modifiers: TrackpadModifierState,
         settings: TrackpadGestureSettings
     ) -> [TrackpadGestureAction] {
@@ -568,6 +655,19 @@ public struct TrackpadGestureEngine: Sendable {
 
         let dx = touch.x - lastX
         let dy = touch.y - lastY
+        let dt = lastSlideTimestamp.map { timestamp - $0 } ?? 0
+        lastSlideTimestamp = timestamp
+        if dt > 0.001, dt < 0.5 {
+            let axisDelta = (edge == .left || edge == .right) ? abs(dy) : abs(dx)
+            let instantSpeed = axisDelta / Float(dt)
+            if smoothedSlideSpeed == 0 {
+                smoothedSlideSpeed = instantSpeed
+            } else {
+                smoothedSlideSpeed = smoothedSlideSpeed * 0.55 + instantSpeed * 0.45
+            }
+        } else if dt >= 0.5 {
+            smoothedSlideSpeed = 0
+        }
         let fine = settings.preciseSliding || (modifiers.shift && modifiers.option)
         let sens = Float(min(max(settings.sensitivity, 0.5), 2.0))
         let stepDistance = (fine ? Self.fineStepDistance : Self.standardStepDistance) / sens
@@ -611,21 +711,66 @@ public struct TrackpadGestureEngine: Sendable {
             )
 
         case .bottom:
-            let acc = accumulator + dx
-            let threshold = Self.mediaSwipeThreshold / sens
-            var didSwipe = swipedMedia
-            if !didSwipe && abs(acc) >= threshold {
-                actions.append(acc > 0 ? .nextTrack : .previousTrack)
-                didSwipe = true
+            switch settings.bottomEdgeMode {
+            case .mediaScrub:
+                var hapticAcc = accumulator
+                if abs(dx) > 0.0002 {
+                    let delta = Self.scrubDelta(
+                        dx: dx,
+                        fine: fine,
+                        sensitivity: settings.sensitivity
+                    )
+                    let detentDelta = Self.scrubHapticDetentDelta(
+                        fractionDelta: delta.fraction,
+                        fine: fine
+                    )
+                    if (hapticAcc > 0 && detentDelta < 0) || (hapticAcc < 0 && detentDelta > 0) {
+                        hapticAcc = 0
+                    }
+                    hapticAcc += detentDelta
+                    var shouldHaptic = false
+                    if abs(hapticAcc) >= 1.0 {
+                        let elapsed = lastScrubHapticTimestamp.map { timestamp - $0 } ?? .infinity
+                        if elapsed >= Self.scrubHapticMinInterval {
+                            shouldHaptic = true
+                            lastScrubHapticTimestamp = timestamp
+                            hapticAcc = hapticAcc.truncatingRemainder(dividingBy: 1.0)
+                        } else {
+                            hapticAcc = hapticAcc > 0 ? 1.0 : -1.0
+                        }
+                    }
+                    actions.append(.mediaScrub(
+                        fractionDelta: delta.fraction,
+                        fallbackSeconds: delta.fallbackSeconds,
+                        fine: fine,
+                        haptic: shouldHaptic
+                    ))
+                }
+                phase = .edgeSliding(
+                    edge: edge,
+                    fingerID: fingerID,
+                    lastX: touch.x,
+                    lastY: touch.y,
+                    accumulator: hapticAcc,
+                    swipedMedia: swipedMedia
+                )
+            case .trackSkip:
+                let acc = accumulator + dx
+                let threshold = Self.mediaSwipeThreshold / sens
+                var didSwipe = swipedMedia
+                if !didSwipe && abs(acc) >= threshold {
+                    actions.append(acc > 0 ? .nextTrack : .previousTrack)
+                    didSwipe = true
+                }
+                phase = .edgeSliding(
+                    edge: edge,
+                    fingerID: fingerID,
+                    lastX: touch.x,
+                    lastY: touch.y,
+                    accumulator: acc,
+                    swipedMedia: didSwipe
+                )
             }
-            phase = .edgeSliding(
-                edge: edge,
-                fingerID: fingerID,
-                lastX: touch.x,
-                lastY: touch.y,
-                accumulator: acc,
-                swipedMedia: didSwipe
-            )
         }
 
         return actions

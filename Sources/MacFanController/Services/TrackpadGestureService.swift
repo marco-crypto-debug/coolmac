@@ -621,8 +621,17 @@ public final class TrackpadActionExecutor: @unchecked Sendable {
     private typealias CoreDockSendNotificationFn = @convention(c) (CFString, UnsafeMutableRawPointer?) -> Void
 
     private let hapticActuator = TrackpadHapticActuator()
+    private let mediaSeekHandler: @Sendable (Double, TimeInterval) -> Void
 
-    public init() {}
+    public init(
+        mediaSeekHandler: @escaping @Sendable (Double, TimeInterval) -> Void = { fraction, fallbackSeconds in
+            Task { @MainActor in
+                MusicPlayerManager.shared.seekBy(fraction: fraction, fallbackSeconds: fallbackSeconds)
+            }
+        }
+    ) {
+        self.mediaSeekHandler = mediaSeekHandler
+    }
 
     public func prepareHaptics() {
         hapticActuator.prepare()
@@ -633,7 +642,16 @@ public final class TrackpadActionExecutor: @unchecked Sendable {
     }
 
     public func execute(_ action: TrackpadGestureAction, hapticStrength: TrackpadHapticStrength) {
-        triggerHaptic(hapticStrength)
+        switch action {
+        case let .mediaScrub(fractionDelta, fallbackSeconds, _, haptic):
+            if haptic {
+                triggerHaptic(hapticStrength)
+            }
+            mediaSeekHandler(fractionDelta, fallbackSeconds)
+            return
+        default:
+            triggerHaptic(hapticStrength)
+        }
 
         switch action {
         case let .volumeStep(delta, fine):
@@ -651,6 +669,8 @@ public final class TrackpadActionExecutor: @unchecked Sendable {
             for _ in 0..<max(1, abs(delta)) {
                 postSystemDefinedKey(key, fine: fine)
             }
+        case .mediaScrub:
+            break
         case .nextTrack:
             postSystemDefinedKey(17, fine: false)
         case .previousTrack:
@@ -1065,7 +1085,7 @@ public final class TrackpadGestureManager {
             return settings.swapSides ? .right : .left
         case .keyboardLightStep:
             return .top
-        case .nextTrack, .previousTrack, .playPause:
+        case .mediaScrub, .nextTrack, .previousTrack, .playPause:
             return .bottom
         case .cornerAction:
             return nil

@@ -75,7 +75,7 @@ public enum MusicSourceApp: String, Codable, CaseIterable, Identifiable, Sendabl
         if lowerTitle.contains("youtube") {
             return .youtube
         }
-        if lowerID.contains("safari") || lowerID.contains("chrome") || lowerID.contains("arc") || lowerID.contains("brave") || lowerID.contains("firefox") || lowerID.contains("edge") {
+        if lowerID.contains("safari") || lowerID.contains("chrome") || lowerID.contains("arc") || lowerID.contains("brave") || lowerID.contains("firefox") || lowerID.contains("edge") || lowerID.contains("zen") || lowerID.contains("vivaldi") || lowerID.contains("opera") {
             return .browser
         }
         return .other
@@ -597,6 +597,105 @@ public struct MusicPlayerSettings: Codable, Equatable, Sendable {
             hapticFeedbackEnabled: (try? c.decode(Bool.self, forKey: .hapticFeedbackEnabled)) ?? defaults.hapticFeedbackEnabled,
             snapToScreenEdges: (try? c.decode(Bool.self, forKey: .snapToScreenEdges)) ?? defaults.snapToScreenEdges
         )
+    }
+}
+
+public enum LyricsScriptTarget: Equatable, Sendable {
+    case original
+    case traditionalChinese
+    case simplifiedChinese
+}
+
+public enum LyricsScriptConverter {
+    public static func detectTrackScript(title: String, artist: String, album: String = "") -> LyricsScriptTarget {
+        let combined = "\(title) \(artist) \(album)"
+        if containsJapaneseKana(combined) || containsKoreanHangul(combined) || !containsHan(combined) {
+            return .original
+        }
+        for field in [title, artist, album] {
+            let (tradCount, simpCount) = scriptDiffCounts(in: field)
+            if tradCount > 0 && tradCount >= simpCount {
+                return .traditionalChinese
+            }
+            if simpCount > tradCount {
+                return .simplifiedChinese
+            }
+        }
+        return .original
+    }
+
+    public static func convertText(_ text: String, target: LyricsScriptTarget) -> String {
+        guard target != .original, !text.isEmpty else { return text }
+        if containsJapaneseKana(text) || containsKoreanHangul(text) || !containsHan(text) {
+            return text
+        }
+        let transform: StringTransform
+        switch target {
+        case .traditionalChinese:
+            transform = StringTransform("Simplified-Traditional")
+        case .simplifiedChinese:
+            transform = StringTransform("Traditional-Simplified")
+        case .original:
+            return text
+        }
+        return text.applyingTransform(transform, reverse: false) ?? text
+    }
+
+    public static func apply(
+        _ state: LyricsState,
+        title: String,
+        artist: String,
+        album: String = ""
+    ) -> LyricsState {
+        let target = detectTrackScript(title: title, artist: artist, album: album)
+        guard target != .original else { return state }
+        switch state {
+        case .synced(let lines):
+            return .synced(lines.map { LyricLine(time: $0.time, text: convertText($0.text, target: target)) })
+        case .plain(let text):
+            return .plain(convertText(text, target: target))
+        case .idle, .loading, .unavailable:
+            return state
+        }
+    }
+
+    private static func scriptDiffCounts(in text: String) -> (traditional: Int, simplified: Int) {
+        guard !text.isEmpty else { return (0, 0) }
+        let origScalars = Array(text.unicodeScalars.filter { isHanScalar($0.value) })
+        guard !origScalars.isEmpty else { return (0, 0) }
+        let simpText = text.applyingTransform(StringTransform("Traditional-Simplified"), reverse: false) ?? text
+        let tradText = text.applyingTransform(StringTransform("Simplified-Traditional"), reverse: false) ?? text
+        let simpScalars = Array(simpText.unicodeScalars.filter { isHanScalar($0.value) })
+        let tradScalars = Array(tradText.unicodeScalars.filter { isHanScalar($0.value) })
+        var tradCount = 0
+        var simpCount = 0
+        for idx in origScalars.indices {
+            let orig = origScalars[idx]
+            let simp = idx < simpScalars.count ? simpScalars[idx] : orig
+            let trad = idx < tradScalars.count ? tradScalars[idx] : orig
+            if simp != orig && trad == orig {
+                tradCount += 1
+            } else if trad != orig && simp == orig {
+                simpCount += 1
+            }
+        }
+        return (tradCount, simpCount)
+    }
+
+    private static func isHanScalar(_ value: UInt32) -> Bool {
+        (0x4E00...0x9FFF).contains(value) || (0x3400...0x4DBF).contains(value) || (0x20000...0x2A6DF).contains(value)
+    }
+
+    private static func containsHan(_ text: String) -> Bool {
+        text.unicodeScalars.contains { isHanScalar($0.value) }
+    }
+
+    private static func containsJapaneseKana(_ text: String) -> Bool {
+        text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }
+    }
+
+    private static func containsKoreanHangul(_ text: String) -> Bool {
+        text.unicodeScalars.contains { (0xAC00...0xD7AF).contains($0.value) || (0x1100...0x11FF).contains($0.value) }
     }
 }
 

@@ -162,6 +162,31 @@ public protocol MusicLyricsFetching: Sendable {
 public struct LRCLibLyricsFetcher: MusicLyricsFetching {
     public init() {}
 
+    public struct CandidateMetadata: Sendable, Equatable {
+        public let trackName: String
+        public let artistName: String
+        public let albumName: String
+        public let duration: Double?
+        public let isSynced: Bool
+        public let providerBonus: Double
+
+        public init(
+            trackName: String,
+            artistName: String,
+            albumName: String = "",
+            duration: Double? = nil,
+            isSynced: Bool = true,
+            providerBonus: Double = 0
+        ) {
+            self.trackName = trackName
+            self.artistName = artistName
+            self.albumName = albumName
+            self.duration = duration
+            self.isSynced = isSynced
+            self.providerBonus = providerBonus
+        }
+    }
+
     private struct LRCLibResponse: Decodable {
         let id: Int?
         let trackName: String?
@@ -170,6 +195,23 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         let duration: Double?
         let syncedLyrics: String?
         let plainLyrics: String?
+    }
+
+    private struct KugouSearchResponse: Decodable {
+        let candidates: [KugouCandidate]?
+    }
+
+    private struct KugouCandidate: Decodable {
+        let id: String?
+        let accesskey: String?
+        let song: String?
+        let singer: String?
+        let duration: Double?
+        let score: Int?
+    }
+
+    private struct KugouDownloadResponse: Decodable {
+        let content: String?
     }
 
     public func fetchLyrics(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsState {
@@ -184,6 +226,67 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         let cleanAlbum = Self.isPlaceholderArtist(album) ? "" : album.trimmingCharacters(in: .whitespacesAndNewlines)
         var plainFallback: LyricsState?
 
+        func accept(_ candidate: LyricsState?) -> LyricsState? {
+            guard let candidate else { return nil }
+            if case .synced = candidate { return candidate }
+            if plainFallback == nil, case .plain = candidate { plainFallback = candidate }
+            return nil
+        }
+
+        // Chinese-titled tracks (Cantopop / Mandopop) frequently have mis-tagged or
+        // cross-language (e.g. Mandarin under Cantonese album) entries on LRCLIB.
+        // Query Kugou first for Chinese titles and fall back to LRCLIB.
+        let preferKugouFirst = Self.isLikelyChineseTrack(title: rawTitle, artist: rawArtist)
+        if preferKugouFirst {
+            if let synced = accept(await fetchFromKugou(
+                rawTitle: rawTitle,
+                rawArtist: rawArtist,
+                cleanTitle: cleanTitle,
+                cleanArtist: cleanArtist,
+                cleanAlbum: cleanAlbum,
+                duration: duration
+            )) {
+                return LyricsScriptConverter.apply(synced, title: rawTitle, artist: rawArtist, album: cleanAlbum)
+            }
+        }
+
+        if let synced = accept(await fetchFromLRCLib(
+            rawTitle: rawTitle,
+            rawArtist: rawArtist,
+            cleanTitle: cleanTitle,
+            cleanArtist: cleanArtist,
+            cleanAlbum: cleanAlbum,
+            duration: duration,
+            plainFallback: &plainFallback
+        )) {
+            return LyricsScriptConverter.apply(synced, title: rawTitle, artist: rawArtist, album: cleanAlbum)
+        }
+
+        if !preferKugouFirst {
+            if let synced = accept(await fetchFromKugou(
+                rawTitle: rawTitle,
+                rawArtist: rawArtist,
+                cleanTitle: cleanTitle,
+                cleanArtist: cleanArtist,
+                cleanAlbum: cleanAlbum,
+                duration: duration
+            )) {
+                return LyricsScriptConverter.apply(synced, title: rawTitle, artist: rawArtist, album: cleanAlbum)
+            }
+        }
+
+        return LyricsScriptConverter.apply(plainFallback ?? .unavailable, title: rawTitle, artist: rawArtist, album: cleanAlbum)
+    }
+
+    private func fetchFromLRCLib(
+        rawTitle: String,
+        rawArtist: String,
+        cleanTitle: String,
+        cleanArtist: String,
+        cleanAlbum: String,
+        duration: TimeInterval,
+        plainFallback: inout LyricsState?
+    ) async -> LyricsState? {
         func accept(_ candidate: LyricsState?) -> LyricsState? {
             guard let candidate else { return nil }
             if case .synced = candidate { return candidate }
@@ -208,7 +311,7 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
             if let synced = accept(await fetchSearch(items: [
                 URLQueryItem(name: "track_name", value: cleanTitle),
                 URLQueryItem(name: "artist_name", value: cleanArtist)
-            ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
+            ], targetDuration: duration, expectedTitle: rawTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
                 return synced
             }
         }
@@ -217,11 +320,11 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         let broadQuery = cleanArtist.isEmpty ? cleanTitle : "\(cleanTitle) \(cleanArtist)"
         if let synced = accept(await fetchSearch(items: [
             URLQueryItem(name: "q", value: broadQuery)
-        ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
+        ], targetDuration: duration, expectedTitle: rawTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
             return synced
         }
 
-        // 4. Traditional-to-Simplified CJK fallback (LRCLIB indexes most Cantopop/Mandopop under Simplified Chinese)
+        // 4. Traditional-to-Simplified CJK fallback
         let simpTitle = Self.toSimplifiedChinese(cleanTitle)
         let simpArtist = Self.toSimplifiedChinese(cleanArtist)
         let simpAlbum = Self.toSimplifiedChinese(cleanAlbum)
@@ -230,14 +333,14 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
                 if let synced = accept(await fetchSearch(items: [
                     URLQueryItem(name: "track_name", value: simpTitle),
                     URLQueryItem(name: "artist_name", value: simpArtist)
-                ], targetDuration: duration, expectedTitle: simpTitle, expectedArtist: simpArtist, expectedAlbum: simpAlbum)) {
+                ], targetDuration: duration, expectedTitle: rawTitle, expectedArtist: cleanArtist, expectedAlbum: simpAlbum)) {
                     return synced
                 }
             }
             let simpBroad = simpArtist.isEmpty ? simpTitle : "\(simpTitle) \(simpArtist)"
             if let synced = accept(await fetchSearch(items: [
                 URLQueryItem(name: "q", value: simpBroad)
-            ], targetDuration: duration, expectedTitle: simpTitle, expectedArtist: simpArtist, expectedAlbum: simpAlbum)) {
+            ], targetDuration: duration, expectedTitle: rawTitle, expectedArtist: cleanArtist, expectedAlbum: simpAlbum)) {
                 return synced
             }
         }
@@ -246,12 +349,172 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         if !cleanArtist.isEmpty && broadQuery != cleanTitle {
             if let synced = accept(await fetchSearch(items: [
                 URLQueryItem(name: "q", value: cleanTitle)
-            ], targetDuration: duration, expectedTitle: cleanTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
+            ], targetDuration: duration, expectedTitle: rawTitle, expectedArtist: cleanArtist, expectedAlbum: cleanAlbum)) {
                 return synced
             }
         }
 
-        return plainFallback ?? .unavailable
+        return nil
+    }
+
+    private func fetchFromKugou(
+        rawTitle: String,
+        rawArtist: String,
+        cleanTitle: String,
+        cleanArtist: String,
+        cleanAlbum: String,
+        duration: TimeInterval
+    ) async -> LyricsState? {
+        let simpTitle = Self.toSimplifiedChinese(cleanTitle)
+        let simpArtist = Self.toSimplifiedChinese(cleanArtist)
+        let scriptTarget = LyricsScriptConverter.detectTrackScript(title: rawTitle, artist: rawArtist, album: cleanAlbum)
+
+        var keywords: [String] = []
+        func appendKeyword(_ value: String) {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !keywords.contains(trimmed) else { return }
+            keywords.append(trimmed)
+        }
+
+        if !cleanArtist.isEmpty {
+            appendKeyword("\(cleanArtist) - \(cleanTitle)")
+            if simpTitle != cleanTitle || simpArtist != cleanArtist {
+                appendKeyword("\(simpArtist) - \(simpTitle)")
+            }
+            let cjkOnlyArtist = Self.extractHanOnly(from: simpArtist)
+            if !cjkOnlyArtist.isEmpty && cjkOnlyArtist != simpArtist {
+                appendKeyword("\(cjkOnlyArtist) - \(simpTitle)")
+            }
+        } else {
+            appendKeyword(cleanTitle)
+            if simpTitle != cleanTitle {
+                appendKeyword(simpTitle)
+            }
+        }
+
+        var bestScored: [(candidate: KugouCandidate, score: Double)] = []
+        var seenKeys = Set<String>()
+
+        for keyword in keywords {
+            let candidates = await searchKugou(keyword: keyword, duration: duration)
+            for item in candidates {
+                guard let id = item.id, !id.isEmpty,
+                      let accesskey = item.accesskey, !accesskey.isEmpty else { continue }
+                let dedupeKey = "\(id):\(accesskey)"
+                guard seenKeys.insert(dedupeKey).inserted else { continue }
+
+                let itemSong = item.song ?? ""
+                let itemSinger = item.singer ?? ""
+                let durationSeconds = item.duration.map { $0 / 1000.0 }
+                var bonus = Double(item.score ?? 0) * 0.25
+                switch scriptTarget {
+                case .traditionalChinese:
+                    let isTrad = Self.toSimplifiedChinese(itemSong) != itemSong || Self.toSimplifiedChinese(itemSinger) != itemSinger
+                    if isTrad { bonus += 12.0 }
+                case .simplifiedChinese:
+                    let isSimp = Self.toSimplifiedChinese(itemSong) == itemSong && Self.toSimplifiedChinese(itemSinger) == itemSinger
+                    if isSimp { bonus += 12.0 }
+                case .original:
+                    break
+                }
+                let meta = CandidateMetadata(
+                    trackName: itemSong,
+                    artistName: itemSinger,
+                    albumName: "",
+                    duration: durationSeconds,
+                    isSynced: true,
+                    providerBonus: bonus
+                )
+                if let score = Self.scoreCandidate(
+                    meta,
+                    targetDuration: duration,
+                    expectedTitle: rawTitle,
+                    expectedArtist: cleanArtist,
+                    expectedAlbum: cleanAlbum
+                ) {
+                    bestScored.append((item, score))
+                }
+            }
+            // Stop early if we already found a high-confidence studio match (exact title/artist + close duration)
+            if let top = bestScored.max(by: { $0.score < $1.score }), top.score >= 220.0 {
+                break
+            }
+        }
+
+        let ordered = bestScored.sorted { $0.score > $1.score }
+        for entry in ordered.prefix(3) {
+            guard let id = entry.candidate.id, let accesskey = entry.candidate.accesskey else { continue }
+            if let lrc = await downloadKugouLRC(id: id, accesskey: accesskey) {
+                let lines = LRCParser.parse(lrc)
+                if !lines.isEmpty {
+                    return .synced(lines)
+                }
+            }
+        }
+        return nil
+    }
+
+    private func searchKugou(keyword: String, duration: TimeInterval) async -> [KugouCandidate] {
+        var components = URLComponents(string: "https://krcs.kugou.com/search")
+        var items = [
+            URLQueryItem(name: "ver", value: "1"),
+            URLQueryItem(name: "man", value: "yes"),
+            URLQueryItem(name: "client", value: "mobi"),
+            URLQueryItem(name: "keyword", value: keyword)
+        ]
+        if duration > 1 {
+            items.append(URLQueryItem(name: "duration", value: String(Int((duration * 1000.0).rounded()))))
+        }
+        components?.queryItems = items
+        guard let url = components?.url else { return [] }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 5
+        request.setValue("CoolMac/1.6 (https://coolmac.pages.dev)", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                return []
+            }
+            let decoded = try JSONDecoder().decode(KugouSearchResponse.self, from: data)
+            return decoded.candidates ?? []
+        } catch {
+            return []
+        }
+    }
+
+    private func downloadKugouLRC(id: String, accesskey: String) async -> String? {
+        var components = URLComponents(string: "https://lyrics.kugou.com/download")
+        components?.queryItems = [
+            URLQueryItem(name: "ver", value: "1"),
+            URLQueryItem(name: "client", value: "pc"),
+            URLQueryItem(name: "id", value: id),
+            URLQueryItem(name: "accesskey", value: accesskey),
+            URLQueryItem(name: "fmt", value: "lrc"),
+            URLQueryItem(name: "charset", value: "utf8")
+        ]
+        guard let url = components?.url else { return nil }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 5
+        request.setValue("CoolMac/1.6 (https://coolmac.pages.dev)", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                return nil
+            }
+            let decoded = try JSONDecoder().decode(KugouDownloadResponse.self, from: data)
+            guard let encoded = decoded.content, !encoded.isEmpty,
+                  let rawData = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),
+                  let text = String(data: rawData, encoding: .utf8) else {
+                return nil
+            }
+            return text
+        } catch {
+            return nil
+        }
     }
 
     private func fetchExact(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsState? {
@@ -271,7 +534,7 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
 
         var request = URLRequest(url: url)
         request.timeoutInterval = 6
-        request.setValue("CoolMac/1.5 (https://coolmac.pages.dev)", forHTTPHeaderField: "User-Agent")
+        request.setValue("CoolMac/1.6 (https://coolmac.pages.dev)", forHTTPHeaderField: "User-Agent")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -279,10 +542,26 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
                 return nil
             }
             let decoded = try JSONDecoder().decode(LRCLibResponse.self, from: data)
-            if duration > 1, let dur = decoded.duration, dur > 1, abs(dur - duration) > 4.0 {
+            guard let state = Self.extractLyricsState(from: decoded) else { return nil }
+            let isSynced: Bool
+            if case .synced = state { isSynced = true } else { isSynced = false }
+            let meta = CandidateMetadata(
+                trackName: decoded.trackName ?? title,
+                artistName: decoded.artistName ?? artist,
+                albumName: decoded.albumName ?? "",
+                duration: decoded.duration,
+                isSynced: isSynced
+            )
+            guard Self.scoreCandidate(
+                meta,
+                targetDuration: duration,
+                expectedTitle: title,
+                expectedArtist: artist,
+                expectedAlbum: album
+            ) != nil else {
                 return nil
             }
-            return Self.extractLyricsState(from: decoded)
+            return state
         } catch {
             return nil
         }
@@ -301,7 +580,7 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
 
         var request = URLRequest(url: url)
         request.timeoutInterval = 6
-        request.setValue("CoolMac/1.5 (https://coolmac.pages.dev)", forHTTPHeaderField: "User-Agent")
+        request.setValue("CoolMac/1.6 (https://coolmac.pages.dev)", forHTTPHeaderField: "User-Agent")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -329,58 +608,230 @@ public struct LRCLibLyricsFetcher: MusicLyricsFetching {
         expectedAlbum: String = ""
     ) -> LyricsState? {
         guard !candidates.isEmpty else { return nil }
-        let normTitle = toSimplifiedChinese(expectedTitle.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
-        let normArtist = toSimplifiedChinese(expectedArtist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
-        let normAlbum = toSimplifiedChinese(expectedAlbum.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
         let scored: [(LyricsState, Double)] = candidates.compactMap { item in
             guard let state = extractLyricsState(from: item) else { return nil }
-            let itemTitle = toSimplifiedChinese((item.trackName ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
-            let itemArtist = toSimplifiedChinese((item.artistName ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
-            let itemAlbum = toSimplifiedChinese((item.albumName ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
-            var score = 0.0
-            if case .synced = state { score += 100.0 }
-            if !normTitle.isEmpty {
-                if itemTitle == normTitle {
-                    score += 55.0
-                } else if itemTitle.contains(normTitle) || normTitle.contains(itemTitle) {
-                    score += 18.0
-                } else {
-                    score -= 35.0
-                }
-            }
-            if !normArtist.isEmpty {
-                if itemArtist == normArtist {
-                    score += 35.0
-                } else if itemArtist.contains(normArtist) || normArtist.contains(itemArtist) {
-                    score += 15.0
-                } else {
-                    score -= 25.0
-                }
-            }
-            if !normAlbum.isEmpty && !itemAlbum.isEmpty {
-                if itemAlbum == normAlbum {
-                    score += 26.0
-                } else if itemAlbum.contains(normAlbum) || normAlbum.contains(itemAlbum) {
-                    score += 12.0
-                }
-            }
-            if targetDuration > 1, let dur = item.duration, dur > 1 {
-                let diff = abs(dur - targetDuration)
-                if diff <= 1.0 {
-                    score += 65.0
-                } else if diff <= 2.5 {
-                    score += 45.0
-                } else if diff <= 5.0 {
-                    score += 15.0
-                } else if diff <= 12.0 {
-                    score -= 25.0 + (diff - 5.0) * 4.0
-                } else {
-                    score -= 95.0
-                }
+            let isSynced: Bool
+            if case .synced = state { isSynced = true } else { isSynced = false }
+            let meta = CandidateMetadata(
+                trackName: item.trackName ?? "",
+                artistName: item.artistName ?? "",
+                albumName: item.albumName ?? "",
+                duration: item.duration,
+                isSynced: isSynced
+            )
+            guard let score = scoreCandidate(
+                meta,
+                targetDuration: targetDuration,
+                expectedTitle: expectedTitle,
+                expectedArtist: expectedArtist,
+                expectedAlbum: expectedAlbum
+            ) else {
+                return nil
             }
             return (state, score)
         }
         return scored.max(by: { $0.1 < $1.1 })?.0
+    }
+
+    /// Scores a candidate lyrics entry against the expected track metadata.
+    /// Returns `nil` when the candidate fails mandatory title, artist, duration, or version guards.
+    public static func scoreCandidate(
+        _ candidate: CandidateMetadata,
+        targetDuration: TimeInterval,
+        expectedTitle: String,
+        expectedArtist: String,
+        expectedAlbum: String = ""
+    ) -> Double? {
+        let rawExpectedTitle = toSimplifiedChinese(expectedTitle.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+        let rawCandidateTitle = toSimplifiedChinese(candidate.trackName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+        let rawCandidateAlbum = toSimplifiedChinese(candidate.albumName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+
+        // Reject instrumental / karaoke / DJ edits unless explicitly requested
+        let forbiddenWhenNotRequested = ["伴奏", "纯音乐", "instrumental", "karaoke", "off vocal"]
+        let expectedWantsInstrumental = forbiddenWhenNotRequested.contains { rawExpectedTitle.contains($0) }
+        if !expectedWantsInstrumental && forbiddenWhenNotRequested.contains(where: { rawCandidateTitle.contains($0) }) {
+            return nil
+        }
+
+        let normTitle = normalizeComparisonKey(expectedTitle)
+        let itemTitle = normalizeComparisonKey(candidate.trackName)
+        let normArtist = normalizeComparisonKey(expectedArtist)
+        let itemArtist = normalizeComparisonKey(candidate.artistName)
+        let normAlbum = normalizeComparisonKey(expectedAlbum)
+        let itemAlbum = normalizeComparisonKey(candidate.albumName)
+
+        var score = candidate.providerBonus
+        if candidate.isSynced { score += 100.0 }
+
+        // 1. Mandatory title match
+        let exactTitleMatch: Bool
+        if !normTitle.isEmpty {
+            guard !itemTitle.isEmpty else { return nil }
+            if itemTitle == normTitle {
+                exactTitleMatch = true
+                score += 60.0
+            } else if (itemTitle.count >= 2 && normTitle.contains(itemTitle)) || (normTitle.count >= 2 && itemTitle.contains(normTitle)) {
+                exactTitleMatch = false
+                score += 22.0
+            } else {
+                return nil
+            }
+        } else {
+            exactTitleMatch = false
+        }
+
+        // 2. Duration guard (reject >10s mismatch so live/remix/wrong-song timings never attach)
+        let durationDiff: Double?
+        if targetDuration > 1, let dur = candidate.duration, dur > 1 {
+            let diff = abs(dur - targetDuration)
+            durationDiff = diff
+            if diff <= 1.5 {
+                score += 65.0
+            } else if diff <= 3.5 {
+                score += 45.0
+            } else if diff <= 6.0 {
+                score += 15.0
+            } else if diff <= 10.0 {
+                score -= 15.0
+            } else {
+                return nil
+            }
+        } else {
+            durationDiff = nil
+        }
+
+        // 3. Album match bonus
+        let albumMatches: Bool
+        if !normAlbum.isEmpty && !itemAlbum.isEmpty {
+            if itemAlbum == normAlbum {
+                albumMatches = true
+                score += 26.0
+            } else if itemAlbum.contains(normAlbum) || normAlbum.contains(itemAlbum) {
+                albumMatches = true
+                score += 12.0
+            } else {
+                albumMatches = false
+            }
+        } else {
+            albumMatches = false
+        }
+
+        // 4. Mandatory artist match (with tight cross-script alias exception, e.g. 許廷鏗 <-> Alfred Hui)
+        if !normArtist.isEmpty {
+            if itemArtist == normArtist {
+                score += 40.0
+            } else if artistMatches(expected: expectedArtist, candidate: candidate.artistName) {
+                score += 24.0
+            } else {
+                let crossScriptAlias = containsHanCharacters(expectedArtist) != containsHanCharacters(candidate.artistName)
+                let closeDuration = (durationDiff ?? 99.0) <= 3.0
+                if exactTitleMatch && closeDuration && (albumMatches || crossScriptAlias) {
+                    score -= 10.0
+                } else {
+                    return nil
+                }
+            }
+        }
+
+        // 5. Version / language mismatch penalties
+        let liveMarkers = ["live", "现场", "演唱会"]
+        let expectedIsLive = liveMarkers.contains { rawExpectedTitle.contains($0) }
+        let candidateIsLive = liveMarkers.contains { rawCandidateTitle.contains($0) || rawCandidateAlbum.contains($0) }
+        if expectedIsLive != candidateIsLive {
+            score -= 45.0
+        }
+
+        let mandarinMarkers = ["国语", "mandarin", "普通话"]
+        let cantoneseMarkers = ["粤语", "cantonese"]
+        let expectedIsMandarin = mandarinMarkers.contains { rawExpectedTitle.contains($0) }
+        let candidateIsMandarin = mandarinMarkers.contains { rawCandidateTitle.contains($0) || rawCandidateAlbum.contains($0) }
+        let candidateIsCantonese = cantoneseMarkers.contains { rawCandidateTitle.contains($0) || rawCandidateAlbum.contains($0) }
+        if expectedIsMandarin && candidateIsCantonese {
+            score -= 60.0
+        } else if !expectedIsMandarin && candidateIsMandarin {
+            score -= 60.0
+        }
+
+        return score >= 45.0 ? score : nil
+    }
+
+    public static func isLikelyChineseTrack(title: String, artist: String) -> Bool {
+        let combined = "\(title) \(artist)"
+        guard containsHanCharacters(title) else { return false }
+        if containsJapaneseKana(combined) || containsKoreanHangul(combined) {
+            return false
+        }
+        return true
+    }
+
+    public static func containsHanCharacters(_ text: String) -> Bool {
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            if (0x4E00...0x9FFF).contains(v) || (0x3400...0x4DBF).contains(v) || (0x20000...0x2A6DF).contains(v) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func containsJapaneseKana(_ text: String) -> Bool {
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            if (0x3040...0x309F).contains(v) || (0x30A0...0x30FF).contains(v) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func containsKoreanHangul(_ text: String) -> Bool {
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            if (0xAC00...0xD7AF).contains(v) || (0x1100...0x11FF).contains(v) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func extractHanOnly(from text: String) -> String {
+        String(text.unicodeScalars.filter { scalar in
+            let v = scalar.value
+            return (0x4E00...0x9FFF).contains(v) || (0x3400...0x4DBF).contains(v)
+        })
+    }
+
+    private static func normalizeComparisonKey(_ raw: String) -> String {
+        let cleaned = toSimplifiedChinese(normalizeQueryString(raw).lowercased())
+        let filtered = cleaned.unicodeScalars.filter { scalar in
+            CharacterSet.alphanumerics.contains(scalar) || (0x4E00...0x9FFF).contains(scalar.value) || (0x3400...0x4DBF).contains(scalar.value)
+        }
+        return String(String.UnicodeScalarView(filtered))
+    }
+
+    private static func artistMatches(expected: String, candidate: String) -> Bool {
+        let expKey = normalizeComparisonKey(expected)
+        let candKey = normalizeComparisonKey(candidate)
+        guard !expKey.isEmpty, !candKey.isEmpty else { return false }
+        if expKey == candKey || expKey.contains(candKey) || candKey.contains(expKey) {
+            return true
+        }
+        let separators = CharacterSet(charactersIn: ",/&、×|;·")
+        let expTokens = expected.components(separatedBy: separators).map { normalizeComparisonKey($0) }.filter { $0.count >= 2 }
+        let candTokens = candidate.components(separatedBy: separators).map { normalizeComparisonKey($0) }.filter { $0.count >= 2 }
+        for e in expTokens {
+            for c in candTokens {
+                if e == c || e.contains(c) || c.contains(e) {
+                    return true
+                }
+            }
+        }
+        let expHan = extractHanOnly(from: toSimplifiedChinese(expected))
+        let candHan = extractHanOnly(from: toSimplifiedChinese(candidate))
+        if expHan.count >= 2 && candHan.count >= 2 && (expHan == candHan || expHan.contains(candHan) || candHan.contains(expHan)) {
+            return true
+        }
+        return false
     }
 
     public static func toSimplifiedChinese(_ text: String) -> String {
@@ -642,6 +1093,12 @@ public final class MusicPlayerManager: @unchecked Sendable {
     private var lyricsTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var queueTask: Task<Void, Never>?
+    private var seekColdWorkItem: DispatchWorkItem?
+    private var seekThrottleWorkItem: DispatchWorkItem?
+    private var lastSeekDispatchTime: TimeInterval = 0
+    private var pendingThrottleSeek: (target: TimeInterval, source: MusicSourceApp)? = nil
+    private var pendingColdSeekFraction: Double = 0
+    private var pendingColdSeekFallbackSeconds: TimeInterval = 0
     private var lastHoverHapticAt: TimeInterval = 0
     private var lastStepHapticAt: TimeInterval = 0
     private var screenObservers: [NSObjectProtocol] = []
@@ -853,6 +1310,14 @@ public final class MusicPlayerManager: @unchecked Sendable {
     }
 
     public func seek(to seconds: TimeInterval) {
+        seekColdWorkItem?.cancel()
+        seekColdWorkItem = nil
+        seekThrottleWorkItem?.cancel()
+        seekThrottleWorkItem = nil
+        pendingThrottleSeek = nil
+        lastSeekDispatchTime = 0
+        pendingColdSeekFraction = 0
+        pendingColdSeekFallbackSeconds = 0
         let clamped = track.duration > 0 ? min(max(seconds, 0), track.duration) : max(0, seconds)
         beginCommandGeneration()
         var optimistic = track
@@ -865,6 +1330,113 @@ public final class MusicPlayerManager: @unchecked Sendable {
         pollQueue.async { [weak self] in
             self?.backend.sendCommand(.seek(clamped), activeSource: source)
         }
+    }
+
+    public func seekBy(deltaSeconds: TimeInterval) {
+        seekBy(fraction: 0, fallbackSeconds: deltaSeconds)
+    }
+
+    public func seekBy(fraction: Double, fallbackSeconds: TimeInterval) {
+        guard fraction.isFinite, fallbackSeconds.isFinite, (fraction != 0 || fallbackSeconds != 0) else { return }
+
+        if track.hasTrack {
+            seekColdWorkItem?.cancel()
+            seekColdWorkItem = nil
+            pendingColdSeekFraction = 0
+            pendingColdSeekFallbackSeconds = 0
+            let deltaSeconds = (track.duration > 0 && fraction != 0)
+                ? track.duration * fraction
+                : fallbackSeconds
+            guard deltaSeconds.isFinite, deltaSeconds != 0 else { return }
+            let base: TimeInterval
+            if visuals.liveElapsed == 0 && track.elapsed > 0 {
+                base = max(0, track.estimatedElapsed())
+            } else {
+                base = max(0, visuals.liveElapsed)
+            }
+            let target = track.duration > 0
+                ? min(max(base + deltaSeconds, 0), track.duration)
+                : max(0, base + deltaSeconds)
+            beginCommandGeneration()
+            var optimistic = track
+            optimistic.elapsed = target
+            optimistic.capturedAt = Date()
+            track = optimistic
+            visuals.liveElapsed = target
+            refreshActiveLyricIndex()
+            let source = resolvedActiveSource()
+            let now = Date.timeIntervalSinceReferenceDate
+            let interval: TimeInterval = 0.05
+            if now - lastSeekDispatchTime >= interval {
+                seekThrottleWorkItem?.cancel()
+                seekThrottleWorkItem = nil
+                pendingThrottleSeek = nil
+                lastSeekDispatchTime = now
+                pollQueue.async { [weak self] in
+                    self?.backend.sendCommand(.seek(target), activeSource: source)
+                }
+            } else {
+                pendingThrottleSeek = (target, source)
+                if seekThrottleWorkItem == nil {
+                    let remaining = max(0.005, interval - (now - lastSeekDispatchTime))
+                    let workItem = DispatchWorkItem { [weak self] in
+                        guard let self else { return }
+                        self.seekThrottleWorkItem = nil
+                        guard let pending = self.pendingThrottleSeek else { return }
+                        self.pendingThrottleSeek = nil
+                        self.lastSeekDispatchTime = Date.timeIntervalSinceReferenceDate
+                        self.pollQueue.async { [weak self] in
+                            self?.backend.sendCommand(.seek(pending.target), activeSource: pending.source)
+                        }
+                    }
+                    seekThrottleWorkItem = workItem
+                    DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: workItem)
+                }
+            }
+            return
+        }
+
+        pendingColdSeekFraction += fraction
+        pendingColdSeekFallbackSeconds += fallbackSeconds
+        seekColdWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let accFraction = self.pendingColdSeekFraction
+            let accFallback = self.pendingColdSeekFallbackSeconds
+            self.pendingColdSeekFraction = 0
+            self.pendingColdSeekFallbackSeconds = 0
+            self.seekColdWorkItem = nil
+            guard accFraction != 0 || accFallback != 0 else { return }
+            self.pollQueue.async { [weak self] in
+                guard let self else { return }
+                let polled = self.backend.pollNowPlaying()
+                guard polled.track.hasTrack else { return }
+                let delta = (polled.track.duration > 0 && accFraction != 0)
+                    ? polled.track.duration * accFraction
+                    : accFallback
+                guard delta.isFinite, delta != 0 else { return }
+                let base = max(0, polled.track.estimatedElapsed())
+                let target = polled.track.duration > 0
+                    ? min(max(base + delta, 0), polled.track.duration)
+                    : max(0, base + delta)
+                self.backend.sendCommand(.seek(target), activeSource: polled.track.sourceApp)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    var updatedTrack = polled.track
+                    updatedTrack.elapsed = target
+                    updatedTrack.capturedAt = Date()
+                    self.applyPollResult(MusicPollResult(
+                        track: updatedTrack,
+                        artworkData: polled.artworkData,
+                        queue: polled.queue,
+                        history: polled.history,
+                        availableSources: polled.availableSources
+                    ))
+                }
+            }
+        }
+        seekColdWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04, execute: workItem)
     }
 
     public func setVolume(_ volume: Double) {
@@ -1635,6 +2207,14 @@ public final class MusicPlayerManager: @unchecked Sendable {
         artworkTask = nil
         queueTask?.cancel()
         queueTask = nil
+        seekColdWorkItem?.cancel()
+        seekColdWorkItem = nil
+        seekThrottleWorkItem?.cancel()
+        seekThrottleWorkItem = nil
+        pendingThrottleSeek = nil
+        lastSeekDispatchTime = 0
+        pendingColdSeekFraction = 0
+        pendingColdSeekFallbackSeconds = 0
         for obs in screenObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(obs)
         }

@@ -277,14 +277,23 @@ public struct TrackpadDashboardView: View {
 
                 // Bottom row: Bottom-Left Corner, Bottom Media Strip, Bottom-Right Corner
                 HStack(spacing: 8) {
+                    let isScrub = settings.bottomEdgeMode == .mediaScrub
+                    let bottomTitle: String = isScrub
+                        ? (settings.bottomDoubleTapPlayPause ? L("Scrub Playback · Double-Tap Play", "拖動進度 · 雙擊播放") : L("Scrub Playback", "拖動播放進度"))
+                        : (settings.bottomDoubleTapPlayPause ? L("Media · Double-Tap Play", "媒體 · 雙擊播放") : L("Media Strip", "媒體控制條"))
+                    let bottomSymbol = isScrub ? "goforward.5" : "playpause.fill"
+                    let bottomAction: TrackpadGestureAction = isScrub
+                        ? .mediaScrub(fractionDelta: 0.02, fallbackSeconds: 3.6, fine: settings.preciseSliding, haptic: true)
+                        : .nextTrack
+
                     cornerZoneButton(.bottomLeft, alignment: .bottomLeading)
                     edgeZoneButton(
                         edge: .bottom,
-                        title: settings.bottomDoubleTapPlayPause ? L("Media · Double-Tap Play", "媒體 · 雙擊播放") : L("Media Strip", "媒體控制條"),
-                        symbol: "playpause.fill",
+                        title: bottomTitle,
+                        symbol: bottomSymbol,
                         tint: .pink,
                         enabled: settings.mediaStripEnabled || settings.bottomDoubleTapPlayPause,
-                        action: .nextTrack
+                        action: bottomAction
                     )
                     cornerZoneButton(.bottomRight, alignment: .bottomTrailing)
                 }
@@ -449,9 +458,30 @@ public struct TrackpadDashboardView: View {
                     symbol: "forward.end.fill",
                     tint: .pink,
                     title: L("Media Strip (Bottom Edge)", "媒體控制條（底部邊緣）"),
-                    subtitle: L("Swipe right for next track or left for previous track along the bottom edge", "沿底部邊緣右滑下一首、左滑上一首"),
+                    subtitle: trackpadManager.settings.bottomEdgeMode == .mediaScrub
+                        ? L("Slide right or left along the bottom edge to scrub video and music playback time", "沿底部邊緣左右滑動以拖動影片與音樂播放進度")
+                        : L("Swipe right for next track or left for previous track along the bottom edge", "沿底部邊緣右滑下一首、左滑上一首"),
                     isOn: $trackpadManager.settings.mediaStripEnabled
                 )
+                TrioSettingsDivider()
+
+                TrioSettingsRow(
+                    title: L("Bottom Edge Action", "底部邊緣拖動功能"),
+                    subtitle: L("Choose whether sliding along the bottom edge scrubs video/music playback time or skips tracks", "選擇沿底部邊緣拖動時調整影片／音樂播放時間點，或切換上一首／下一首"),
+                    leading: { TrioSettingsIcon(symbol: "goforward.5", tint: .pink) },
+                    trailing: {
+                        Picker("", selection: $trackpadManager.settings.bottomEdgeMode) {
+                            ForEach(TrackpadBottomEdgeMode.allCases) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: TrioMetrics.menuPickerWidth)
+                    }
+                )
+                .disabled(!trackpadManager.settings.mediaStripEnabled)
+                .opacity(trackpadManager.settings.mediaStripEnabled ? 1.0 : 0.55)
                 TrioSettingsDivider()
 
                 TrioSettingsToggleRow(
@@ -775,6 +805,29 @@ public struct PopoverTrackpadPage: View {
                     title: L("Media Strip (Bottom)", "媒體控制條（底部）"),
                     isOn: $trackpadManager.settings.mediaStripEnabled
                 )
+                Divider().opacity(0.35).padding(.leading, 34)
+                HStack(spacing: 8) {
+                    Image(systemName: "goforward.5")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.pink)
+                        .frame(width: 18)
+                    Text(L("Bottom Drag", "底部拖動"))
+                        .font(.system(size: 11.5, weight: .medium))
+                    Spacer()
+                    Picker("", selection: $trackpadManager.settings.bottomEdgeMode) {
+                        ForEach(TrackpadBottomEdgeMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .frame(width: 126)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .disabled(!trackpadManager.settings.mediaStripEnabled)
+                .opacity(trackpadManager.settings.mediaStripEnabled ? 1.0 : 0.55)
             }
             .padding(.vertical, 2)
             .background(

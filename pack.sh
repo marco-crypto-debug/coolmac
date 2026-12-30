@@ -111,7 +111,7 @@ echo "CoolMac DMG: $(pwd)/CoolMac.dmg (${SHA256_DMG})"
 if [ -d "web" ] && [ "${SKIP_WEB_SYNC:-0}" != "1" ]; then
   echo "=== 4. Deploying to Website (coolmac.pages.dev) ==="
   if command -v bunx >/dev/null 2>&1; then
-    bunx wrangler pages deploy web --project-name=coolmac --branch=main --commit-dirty=true
+    bunx --bun wrangler pages deploy web --project-name=coolmac --branch=main --commit-dirty=true
   elif command -v npx >/dev/null 2>&1; then
     npx -y wrangler pages deploy web --project-name=coolmac --branch=main --commit-dirty=true
   else

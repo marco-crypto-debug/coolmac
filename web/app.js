@@ -8,8 +8,7 @@
   const STORAGE_LANG_KEY = "coolmac_lang_v3";
   let currentLang = "en";
   let currentPreset = "balanced";
-  let currentSurface = "floatingCompact";
-  let currentVersion = "v1.6.6";
+  let currentVersion = "v1.6.7";
 
   const I18N = {
     "zh-Hant": {
@@ -127,29 +126,64 @@
       "trackpad.g3Title": "頂部邊緣 / 自訂動作",
       "trackpad.g3Desc": "媒體播放控制、靜音、切換視窗或自訂系統捷徑，內建防誤觸安全區",
       "music.eyebrow": "Liquid Glass 音樂播放器",
-      "music.title": "桌面懸浮與鎖定畫面，液態玻璃同步歌詞。",
-      "music.desc": "原生 macOS 26+ NSGlassEffectView 液態玻璃折射（macOS 14–15 自動優雅降級），支援 Apple Music、Spotify、YouTube Music、YouTube、Cider 與瀏覽器 MediaRemote，零 Spotify OAuth 登入。",
-      "music.tabCompact": "懸浮精簡橫條",
-      "music.tabCard": "懸浮大封面卡片",
-      "music.tabLockArt": "鎖定畫面全封面",
-      "music.tabLockLyrics": "鎖定畫面歌詞與佇列",
-      "music.silentBadge": "純視覺示範 · 無聲",
-      "music.demoSource": "MediaRemote · 系統播放來源",
-      "music.demoTrackSlot": "現正播放 · 曲目預留位",
-      "music.slotCaption": "3× 原生實機截圖預留位 · 選定示範曲目後即可直接替換",
-      "music.scriptToggle": "繁體 → 简体",
-      "music.scriptToggleActive": "已轉简体 → 還原繁體",
-      "music.glassLiquidNote": "macOS 26+ 原生 NSGlassEffectView 液態玻璃折射（macOS 14–15 自動降級為原生毛玻璃）。",
-      "music.glassClearNote": "極致高透明玻璃邊框與通透層次，完整透出桌面桌布光影。",
-      "music.glassFrostedNote": "柔和霧面磨砂質感，任何複雜亮暗桌布下文字都保持穩定易讀。",
-      "music.glassMidnightNote": "深邃午夜黑高對比模式，專注夜間工作與極暗環境唔刺眼。",
-      "music.lyricPreview": "「點擊任意一句同步歌詞即刻跳轉進度，支援繁簡自動轉換、0.75×–1.50× 字體縮放與待播清單管理。」",
-      "music.f1Title": "四種玻璃材質與三種文字對比",
-      "music.f1Desc": "自由切換液態玻璃、極致透明玻璃、霧面磨砂與午夜深黑，並提供標準、雙層光暈（Crisp Halo）及原廠自適應對比，喺任何桌布都清晰銳利。",
-      "music.f2Title": "七大播放來源、內建搜尋與輸出切換",
-      "music.f2Desc": "原生整合 Apple Music、Spotify、YouTube Music、YouTube、Cider 與網頁播放器，免 OAuth 登入即可即時搜尋歌曲、檢視 Playing Next 佇列並一鍵切換音訊輸出裝置。",
-      "music.f3Title": "即時同步歌詞與繁簡自動轉換",
-      "music.f3Desc": "由 LRCLib 自動擷取時間軸歌詞，點擊即跳轉播放位置，內建繁簡中文轉換器與 30Hz 順滑波形光暈，鎖定畫面同樣可展開全封面或分欄歌詞。",
+      "music.title": "桌面懸浮與鎖定畫面，原生液態玻璃打造。",
+      "music.desc": "原生 macOS 26+ NSGlassEffectView 液態玻璃折射（macOS 14–15 自動降級為 NSVisualEffectView），結合 SkyLight 鎖定畫面疊層、LRCLib 同步歌詞與 7 大免 OAuth 播放來源。",
+      "music.surfaceFloating": "桌面懸浮視窗 (NSPanel)",
+      "music.surfaceLock": "鎖定畫面疊層 (SkyLight)",
+      "music.toastTag": "288×64pt · 3.5s 切歌浮窗",
+      "music.badgeAutoHide": "全螢幕自動隱藏",
+      "music.snapLabel": "邊緣磁吸對齊",
+      "music.lockSafeZone": "登入頭像與 Touch ID 安全避讓區",
+      "music.lockPreviewHint": "Dashboard 預覽快捷鍵：Esc · Space · ← · →",
+      "music.mCompact": "精簡橫條 (138pt)",
+      "music.mCompactTitle": "桌面懸浮播放器 · 精簡橫條",
+      "music.mCompactDesc": "可拖曳 296×138pt 原生 NSPanel，支援螢幕邊緣磁吸對齊、30Hz 順滑波形、全螢幕自動隱藏與 288×64pt（3.5s）切歌浮窗。",
+      "music.mExpanded": "大封面卡片 (478pt)",
+      "music.mExpandedTitle": "桌面懸浮播放器 · 展開大封面卡片",
+      "music.mExpandedDesc": "以 matchedGeometryEffect 順滑展開至 296×478pt 大封面卡片，記憶停靠位置並整合歌詞、佇列、輸出與搜尋抽屜。",
+      "music.mLyrics": "同步歌詞",
+      "music.mLyricsTitle": "卡片內抽屜 · LRCLib 同步歌詞",
+      "music.mLyricsDesc": "點擊任意一句即刻跳轉進度，具備距離景深漸隱、0.75×–1.50× 字體縮放、±0.25s 偏移校正與自動繁簡轉換（自動略過日韓文）。",
+      "music.mQueue": "佇列與紀錄",
+      "music.mQueueTitle": "卡片內抽屜 · Playing Next 與播放紀錄",
+      "music.mQueueDesc": "切換 Playing Next 與最近播放清單，支援點擊播放、拖曳排序、隨機／循環／自動播放，以及免 OAuth 跨來源即時搜尋。",
+      "music.mOutput": "音訊輸出",
+      "music.mOutputTitle": "卡片內抽屜 · CoreAudio 輸出與多來源切換",
+      "music.mOutputDesc": "直接於卡片內切換內建揚聲器、耳機或外接 DAC，並透過多來源切換器獨立控制每個播放中的 App。",
+      "music.mLockBar": "精簡通知列 (344pt)",
+      "music.mLockBarTitle": "鎖定畫面 · 精簡通知播放列",
+      "music.mLockBarDesc": "透過 SkyLight 私有空間覆蓋所有顯示器，344pt 液態玻璃橫條安全避開登入頭像與 Touch ID，右下附歌詞／佇列玻璃膠囊。",
+      "music.mLockArt": "全封面模式",
+      "music.mLockArtTitle": "鎖定畫面 · 全封面與環境光暈",
+      "music.mLockArtDesc": "一鍵展開柔焦環境背景、大尺寸專輯封面、頂部時鐘膠囊與底部音訊響應液態波紋，可於 Dashboard 預覽模式即時操作。",
+      "music.mLockLyrics": "無邊界分欄歌詞",
+      "music.mLockLyricsTitle": "鎖定畫面 · 無邊界分欄同步歌詞",
+      "music.mLockLyricsDesc": "無需解鎖 Mac 即可在鎖定畫面檢視距離漸隱同步歌詞並點擊跳轉進度，維持登入頭像安全間距。",
+      "music.mLockQueue": "無邊界分欄佇列",
+      "music.mLockQueueTitle": "鎖定畫面 · 無邊界分欄佇列與紀錄",
+      "music.mLockQueueDesc": "在鎖定畫面右側直接展開 Playing Next 與最近播放清單，快速瀏覽與切換下一首曲目。",
+      "music.labTitle": "光學材質與文字對比實驗室",
+      "music.labSub": "同場對比 4 種玻璃材質與 3 種文字對比處理，於不同 macOS 桌布光影下即時檢視通透度與可讀性。",
+      "music.contrastLabel": "文字對比",
+      "music.contrastStandard": "標準 Standard",
+      "music.contrastHalo": "Crisp Halo 雙層光暈",
+      "music.contrastScrim": "Adaptive Scrim 自適應遮罩",
+      "music.backdropLabel": "桌布光影",
+      "music.bgDusk": "Sequoia 暮色",
+      "music.bgDaylight": "Sonoma 日光",
+      "music.bgObsidian": "Obsidian 深夜",
+      "music.matLiquidDesc": "macOS 26+ 原生 NSGlassEffectView 液態玻璃折射，配合三層高光邊框與 3×3 MeshGradient 聲波光暈；macOS 14–15 自動降級為原生毛玻璃。",
+      "music.matClearDesc": "極低不透明度與銳利高光邊框（10px 模糊），完整透出桌面桌布光影層次。",
+      "music.matFrostedDesc": "高擴散 34px 霧面磨砂與柔緞底層，在明亮或高反差桌布上維持穩定清晰的文字可讀性。",
+      "music.matMidnightDesc": "深邃低反光午夜深黑外殼配細緻髮絲邊框，專為夜間專注工作與低光環境調校。",
+      "music.sourcesBadge": "7 大播放來源 · 原生 MediaRemote 與 AppleScript · 零 Spotify OAuth",
+      "music.shotCaption": "Liquid Glass 音樂播放器 — 桌面懸浮與鎖定畫面、4 種玻璃材質與 LRCLib 同步歌詞",
+      "music.f1Title": "LRCLib 同步歌詞引擎",
+      "music.f1Desc": "原生解析時間軸 LRC 歌詞，支援點擊任意一句跳轉進度、距離景深漸隱、0.75×–1.50× 字體縮放、±0.25s 偏移校正，以及自動繁簡中文轉換（自動略過日文假名與韓文諺文）。",
+      "music.f2Title": "卡片內抽屜與 Search Anywhere",
+      "music.f2Desc": "內建 Playing Next 與最近播放雙分頁佇列（點擊播放、排序移除、隨機／循環／自動播放）、CoreAudio 輸出裝置切換、多來源切換器，以及免 OAuth 跨 Apple Music、Spotify、YouTube Music 即時搜尋。",
+      "music.f3Title": "桌面、鎖定畫面與選單列原生介面",
+      "music.f3Desc": "採用失焦不變暗的 AlwaysActiveGlassEffectView、3×3 MeshGradient SoundGlow、三層 GlassSpecularRimView、30Hz 順滑波形、邊緣磁吸、全螢幕自動隱藏、288×64pt（3.5s）切歌浮窗、選單列迷你卡與 332pt 彈窗播放器。",
       "music.link": "Liquid Glass 音樂",
       "awake.eyebrow": "Keep Awake 保持醒覺",
       "awake.title": "需要長開嗰陣，Mac 唔會中途瞓著。",
@@ -346,29 +380,64 @@
       "trackpad.g3Title": "Top Edge / Custom Actions",
       "trackpad.g3Desc": "Media transport, mute, window switching, or custom shortcuts with palm-rejection safety zones",
       "music.eyebrow": "Liquid Glass Music Player",
-      "music.title": "Floating desktop & Lock Screen playback with synced lyrics.",
-      "music.desc": "Native macOS 26+ NSGlassEffectView refraction (with graceful VisualEffectView fallback on macOS 14–15) across Apple Music, Spotify, YouTube Music, YouTube, Cider, and browser MediaRemote — zero Spotify OAuth.",
-      "music.tabCompact": "Floating Compact Bar",
-      "music.tabCard": "Floating Album Card",
-      "music.tabLockArt": "Lock Screen Full Artwork",
-      "music.tabLockLyrics": "Lock Screen Lyrics & Queue",
-      "music.silentBadge": "Silent Visual Demo",
-      "music.demoSource": "MediaRemote · Active Source",
-      "music.demoTrackSlot": "Now Playing · Track Slot",
-      "music.slotCaption": "3× Native Screenshot Slot · Swap in real capture once a track is chosen",
-      "music.scriptToggle": "Trad → Simp",
-      "music.scriptToggleActive": "Simplified · Reset",
-      "music.glassLiquidNote": "Native macOS 26+ NSGlassEffectView liquid refraction (automatic frosted fallback on macOS 14–15).",
-      "music.glassClearNote": "Ultra-transparent glass silhouette that lets desktop wallpaper light shine cleanly through.",
-      "music.glassFrostedNote": "Soft frosted matte surface for steady legibility over bright or busy wallpapers.",
-      "music.glassMidnightNote": "Deep obsidian high-contrast shell tuned for low-light focus sessions.",
-      "music.lyricPreview": "“Click any synced lyric line to seek instantly, auto-convert Traditional/Simplified Chinese, scale 0.75×–1.50×, and manage your Playing Next queue.”",
-      "music.f1Title": "4 Glass Styles & 3 Text Contrast Modes",
-      "music.f1Desc": "Switch between Liquid Glass, Clear Glass, Frosted Matte, and Midnight Ink — paired with Standard, Crisp Halo, or Adaptive Scrim contrast on any wallpaper.",
-      "music.f2Title": "7 Media Sources, Search & Output Switcher",
-      "music.f2Desc": "Controls Apple Music, Spotify, YouTube Music, YouTube, Cider, and web players with zero OAuth, plus built-in track search, Playing Next queue, and audio output switching.",
-      "music.f3Title": "Synced Lyrics & Chinese Script Converter",
-      "music.f3Desc": "Fetches time-synced lyrics from LRCLib with click-to-seek, automatic Traditional/Simplified Chinese conversion, and a 30Hz smooth waveform glow on desktop and Lock Screen.",
+      "music.title": "Floating desktop & Lock Screen playback, crafted in Liquid Glass.",
+      "music.desc": "Native macOS 26+ NSGlassEffectView refraction (with automatic NSVisualEffectView fallback on macOS 14–15), SkyLight Lock Screen overlays, LRCLib synced lyrics, and 7 zero-OAuth media sources.",
+      "music.surfaceFloating": "Floating Desktop (NSPanel)",
+      "music.surfaceLock": "Lock Screen (SkyLight)",
+      "music.toastTag": "288×64pt · 3.5s",
+      "music.badgeAutoHide": "Full-Screen Auto-Hide",
+      "music.snapLabel": "Magnetic Edge Snap",
+      "music.lockSafeZone": "Login Avatar & Touch ID Safe Clearance Zone",
+      "music.lockPreviewHint": "Dashboard Preview: Esc · Space · ← · →",
+      "music.mCompact": "Compact (138pt)",
+      "music.mCompactTitle": "Floating Player · Compact Bar",
+      "music.mCompactDesc": "Draggable 296×138pt native NSPanel with magnetic screen-edge snapping, 30Hz smooth waveform, automatic hiding in full-screen apps, and an optional 288×64pt (3.5s) Song Change Toast.",
+      "music.mExpanded": "Expanded (478pt)",
+      "music.mExpandedTitle": "Floating Player · Expanded Album Card",
+      "music.mExpandedDesc": "Morphs smoothly via matchedGeometryEffect into a 296×478pt album card with persistent screen placement and direct access to Lyrics, Queue, Output, and Search drawers.",
+      "music.mLyrics": "Synced Lyrics",
+      "music.mLyricsTitle": "In-Card Drawer · LRCLib Synced Lyrics",
+      "music.mLyricsDesc": "Click any line to seek with distance blur and opacity fade, 0.75×–1.50× font scaling, ±0.25s sync calibration, and automatic Traditional/Simplified Chinese conversion (skipping Kana and Hangul).",
+      "music.mQueue": "Queue & History",
+      "music.mQueueTitle": "In-Card Drawer · Playing Next & History",
+      "music.mQueueDesc": "Switch between Playing Next and Recently Played with click-to-play, reorder and remove controls, Shuffle/Repeat/Autoplay, plus zero-OAuth Search Anywhere across providers.",
+      "music.mOutput": "Audio Output",
+      "music.mOutputTitle": "In-Card Drawer · CoreAudio Output & Multi-Source",
+      "music.mOutputDesc": "Pick MacBook speakers, headphones, or external DACs right inside the card and control active media apps individually through the Multi-Source Switcher.",
+      "music.mLockBar": "Collapsed Bar (344pt)",
+      "music.mLockBarTitle": "Lock Screen · Collapsed Notification Bar",
+      "music.mLockBarDesc": "Renders across all displays in a SkyLight private space safely positioned at 344pt above the macOS Login Avatar and Touch ID, paired with a bottom-right Lyrics & Queue glass capsule.",
+      "music.mLockArt": "Full Artwork",
+      "music.mLockArtTitle": "Lock Screen · Full Artwork & Ambient Glow",
+      "music.mLockArtDesc": "Expands with one click into a blurred ambient backdrop, large album artwork, compact clock pill, and audio-reactive liquid wave — testable via Dashboard Preview.",
+      "music.mLockLyrics": "Split Lyrics",
+      "music.mLockLyricsTitle": "Lock Screen · Borderless Split Lyrics",
+      "music.mLockLyricsDesc": "Browse distance-faded, click-to-seek synced lyrics directly on the Lock Screen without unlocking, safely clear of the login avatar zone.",
+      "music.mLockQueue": "Split Queue & History",
+      "music.mLockQueueTitle": "Lock Screen · Borderless Split Queue & History",
+      "music.mLockQueueDesc": "Open Playing Next and Recently Played in the right split column on the Lock Screen to inspect or jump to upcoming tracks immediately.",
+      "music.labTitle": "Optical Material & Text Contrast Lab",
+      "music.labSub": "Compare all 4 glass styles and 3 contrast treatments live over macOS wallpaper tones.",
+      "music.contrastLabel": "Text Contrast",
+      "music.contrastStandard": "Standard",
+      "music.contrastHalo": "Crisp Halo",
+      "music.contrastScrim": "Adaptive Scrim",
+      "music.backdropLabel": "Wallpaper",
+      "music.bgDusk": "Sequoia Dusk",
+      "music.bgDaylight": "Sonoma Daylight",
+      "music.bgObsidian": "Obsidian Night",
+      "music.matLiquidDesc": "Layered macOS 26+ liquid refraction with 3-layer specular rim and 3×3 MeshGradient SoundGlow; automatic NSVisualEffectView fallback on macOS 14–15.",
+      "music.matClearDesc": "Ultra-thin glass silhouette with crisp specular border (10px blur) that lets desktop wallpaper light pass cleanly through.",
+      "music.matFrostedDesc": "Heavy 34px matte diffusion tuned for steady typography legibility over bright or high-contrast wallpapers.",
+      "music.matMidnightDesc": "Deep opaque-tinted dark shell with subtle hairline rim designed for glare-free low-light focus sessions.",
+      "music.sourcesBadge": "7 Media Sources · Native MediaRemote & AppleScript · Zero Spotify OAuth",
+      "music.shotCaption": "Liquid Glass Music Player — Floating & Lock Screen Surfaces, 4 Glass Styles & LRCLib Synced Lyrics",
+      "music.f1Title": "Synced Lyrics Engine (LRCLib)",
+      "music.f1Desc": "Time-synced LRC parsing with click-any-line seek, distance blur and opacity fade, 0.75×–1.50× font scaling, ±0.25s sync offset calibration, and automatic Traditional/Simplified Chinese conversion (skipping Japanese Kana and Korean Hangul).",
+      "music.f2Title": "In-Card Drawers & Search Anywhere",
+      "music.f2Desc": "Playing Next and Recently Played queue tabs with click-to-play, reorder/remove, and Shuffle/Repeat/Autoplay; in-card CoreAudio Output Switcher; Multi-Source Switcher; and debounced zero-OAuth Search Anywhere across Apple Music, Spotify, and YouTube Music.",
+      "music.f3Title": "Desktop, Lock Screen & Menu Bar Surfaces",
+      "music.f3Desc": "Powered by AlwaysActiveGlassEffectView that never dims when unfocused, 3×3 MeshGradient SoundGlow, 3-layer GlassSpecularRimView, 30Hz smooth waveform, magnetic edge snap, full-screen auto-hide, 288×64pt (3.5s) Song Change Toast, Menu Bar mini card, and 332pt Popover player.",
       "music.link": "Liquid Glass Music",
       "awake.eyebrow": "Keep Awake",
       "awake.title": "Stay awake whenever your work can’t pause.",
@@ -475,91 +544,243 @@
     }
   };
 
-  const MUSIC_SURFACES = {
-    floatingCompact: {
-      title: "Floating Player · Compact Bar",
-      meta: "Liquid Glass · Clear Glass · Frosted Matte · Midnight Ink",
-      tag: "30Hz Waveform",
-      screenshot: null,
-      hintZh: "桌面懸浮精簡橫條 · 即時同步進度與歌詞",
-      hintEn: "Compact desktop floating bar · Live progress & synced lyrics",
-      lyricZh: "「點擊任意一句同步歌詞即刻跳轉進度，支援繁簡自動轉換、0.75×–1.50× 字體縮放與待播清單管理。」",
-      lyricEn: "“Click any synced lyric line to seek instantly, auto-convert Traditional/Simplified Chinese, scale 0.75×–1.50×, and manage your Playing Next queue.”"
-    },
-    floatingCard: {
-      title: "Floating Player · Album Card",
-      meta: "7 Sources · Built-In Track Search · Output Device Switcher · Crisp Halo",
-      tag: "Album Card",
-      screenshot: null,
-      hintZh: "展開大封面液態玻璃卡片 · 內建搜尋、佇列與輸出裝置切換",
-      hintEn: "Expanded Liquid Glass album card · Search, queue & output switcher",
-      lyricZh: "「展開大封面液態玻璃卡片，直接搜尋曲目、管理 Playing Next 佇列並一鍵切換耳機或揚聲器輸出。」",
-      lyricEn: "“Expand into a full Liquid Glass album card to search tracks, manage your Playing Next queue, and switch audio outputs in one click.”"
-    },
-    lockArtwork: {
-      title: "Lock Screen · Full Artwork",
-      meta: "Notification Bar → Click-to-Expand Full Artwork · Safe Above Login Avatar",
-      tag: "Lock Screen",
-      screenshot: null,
-      hintZh: "鎖定畫面通知列一鍵展開 · 全封面與原生播放控制",
-      hintEn: "Lock Screen notification bar expands to full artwork & transport",
-      lyricZh: "「鎖定畫面以通知播放列呈現，輕按即時展開全螢幕高解像度專輯封面與順滑播放控制。」",
-      lyricEn: "“Appears as a clean notification bar on the Lock Screen and expands with one click into full-bleed album artwork and transport controls.”"
-    },
-    lockLyrics: {
-      title: "Lock Screen · Split Lyrics & Queue",
-      meta: "LRCLib Synced Lyrics · Traditional/Simplified Converter · Playing Next",
-      tag: "Split View",
-      screenshot: null,
-      hintZh: "鎖定畫面無邊界分欄歌詞與待播清單 · 安全避開登入頭像",
-      hintEn: "Borderless Lock Screen split lyrics & Playing Next queue",
-      lyricZh: "「鎖定畫面無需解鎖即可瀏覽無邊界分欄同步歌詞與待播清單，安全避開 macOS 登入頭像與 Touch ID。」",
-      lyricEn: "“Browse borderless split synced lyrics and your Playing Next queue right on the Lock Screen — safely positioned above the login avatar.”"
+  const MUSIC_SHOWCASE_SPEC = Object.freeze({
+    surfaces: Object.freeze({
+      floating: Object.freeze({
+        defaultMode: "compact",
+        modes: Object.freeze({
+          compact: Object.freeze({
+            dims: "296 × 138 pt · NSPanel",
+            labelKey: "music.mCompact",
+            titleKey: "music.mCompactTitle",
+            descKey: "music.mCompactDesc"
+          }),
+          expanded: Object.freeze({
+            dims: "296 × 478 pt · NSPanel",
+            labelKey: "music.mExpanded",
+            titleKey: "music.mExpandedTitle",
+            descKey: "music.mExpandedDesc"
+          }),
+          lyrics: Object.freeze({
+            dims: "LRCLib · 0.75×–1.50× · ±0.25s",
+            labelKey: "music.mLyrics",
+            titleKey: "music.mLyricsTitle",
+            descKey: "music.mLyricsDesc"
+          }),
+          queue: Object.freeze({
+            dims: "Playing Next · History · Search",
+            labelKey: "music.mQueue",
+            titleKey: "music.mQueueTitle",
+            descKey: "music.mQueueDesc"
+          }),
+          output: Object.freeze({
+            dims: "CoreAudio · Multi-Source",
+            labelKey: "music.mOutput",
+            titleKey: "music.mOutputTitle",
+            descKey: "music.mOutputDesc"
+          })
+        })
+      }),
+      lockScreen: Object.freeze({
+        defaultMode: "collapsed",
+        modes: Object.freeze({
+          collapsed: Object.freeze({
+            dims: "344 pt · SkyLight Above Avatar",
+            labelKey: "music.mLockBar",
+            titleKey: "music.mLockBarTitle",
+            descKey: "music.mLockBarDesc"
+          }),
+          fullArtwork: Object.freeze({
+            dims: "Full Bleed · Clock Pill · Liquid Wave",
+            labelKey: "music.mLockArt",
+            titleKey: "music.mLockArtTitle",
+            descKey: "music.mLockArtDesc"
+          }),
+          splitLyrics: Object.freeze({
+            dims: "Borderless Split · Click-to-Seek",
+            labelKey: "music.mLockLyrics",
+            titleKey: "music.mLockLyricsTitle",
+            descKey: "music.mLockLyricsDesc"
+          }),
+          splitQueue: Object.freeze({
+            dims: "Borderless Split · Playing Next",
+            labelKey: "music.mLockQueue",
+            titleKey: "music.mLockQueueTitle",
+            descKey: "music.mLockQueueDesc"
+          })
+        })
+      })
+    }),
+    contrasts: Object.freeze(["standard", "crispHalo", "adaptiveScrim"]),
+    backdrops: Object.freeze(["dusk", "daylight", "obsidian"])
+  });
+
+  function createMusicShowcase(spec, getDict) {
+    const state = {
+      surface: "floating",
+      mode: spec.surfaces.floating.defaultMode,
+      contrast: "standard",
+      backdrop: "dusk"
+    };
+    let mounted = false;
+    let renderedSurface = null;
+
+    function setSurface(nextSurface) {
+      if (!Object.prototype.hasOwnProperty.call(spec.surfaces, nextSurface)) return false;
+      if (state.surface === nextSurface) return false;
+      state.surface = nextSurface;
+      state.mode = spec.surfaces[nextSurface].defaultMode;
+      return true;
     }
-  };
 
-  const MUSIC_GLASS_NOTE_KEYS = {
-    liquid: "music.glassLiquidNote",
-    clear: "music.glassClearNote",
-    frosted: "music.glassFrostedNote",
-    midnight: "music.glassMidnightNote"
-  };
-
-  const MUSIC_DEMO_DURATION = 225;
-  const MUSIC_DEMO_CUES = [
-    {
-      time: 42,
-      zhHant: "時間軸節點 01 · 點擊即時跳轉至 00:42",
-      zhHans: "时间轴节点 01 · 点击即时跳转至 00:42",
-      en: "Timeline Cue 01 · Click to jump straight to 00:42"
-    },
-    {
-      time: 74,
-      zhHant: "時間軸節點 02 · 同步高亮當前播放位置",
-      zhHans: "时间轴节点 02 · 同步高亮当前播放位置",
-      en: "Timeline Cue 02 · Highlights active playback position live"
-    },
-    {
-      time: 112,
-      zhHant: "時間軸節點 03 · 支援繁簡自動轉換與字體縮放",
-      zhHans: "时间轴节点 03 · 支持繁简自动转换与字体缩放",
-      en: "Timeline Cue 03 · Live Trad/Simp conversion & font scaling"
-    },
-    {
-      time: 158,
-      zhHant: "時間軸節點 04 · 鎖定畫面同樣支援點擊跳轉",
-      zhHans: "时间轴节点 04 · 锁定画面同样支持点击跳转",
-      en: "Timeline Cue 04 · Click-to-seek works on the Lock Screen too"
+    function setMode(nextMode) {
+      const modes = spec.surfaces[state.surface].modes;
+      if (!Object.prototype.hasOwnProperty.call(modes, nextMode)) return false;
+      if (state.mode === nextMode) return false;
+      state.mode = nextMode;
+      return true;
     }
-  ];
 
-  let musicDemoGlass = "liquid";
-  let musicDemoPlaying = true;
-  let musicDemoTime = 74;
-  let musicDemoSimplified = false;
-  const MUSIC_SCALE_STEPS = [0.75, 1.0, 1.25];
-  let musicDemoScaleIdx = 1;
-  let musicDemoTimer = null;
+    function setContrast(nextContrast) {
+      if (!spec.contrasts.includes(nextContrast) || state.contrast === nextContrast) return false;
+      state.contrast = nextContrast;
+      return true;
+    }
+
+    function setBackdrop(nextBackdrop) {
+      if (!spec.backdrops.includes(nextBackdrop) || state.backdrop === nextBackdrop) return false;
+      state.backdrop = nextBackdrop;
+      return true;
+    }
+
+    function handleArrowNav(e, containerSelector, itemSelector) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const group = e.target.closest(containerSelector);
+      if (!group) return;
+      const items = Array.from(group.querySelectorAll(itemSelector));
+      const idx = items.indexOf(e.target);
+      if (idx === -1 || items.length < 2) return;
+      e.preventDefault();
+      const delta = e.key === "ArrowRight" ? 1 : -1;
+      const next = items[(idx + delta + items.length) % items.length];
+      next.focus();
+      next.click();
+    }
+
+    function render(lang) {
+      const dict = getDict(lang);
+      const blueprint = document.getElementById("musicBlueprint");
+      const lab = document.getElementById("musicMaterialLab");
+
+      if (blueprint) {
+        const surfaceSpec = spec.surfaces[state.surface];
+        const modeSpec = surfaceSpec.modes[state.mode];
+        blueprint.setAttribute("data-surface", state.surface);
+        blueprint.setAttribute("data-mode", state.mode);
+
+        blueprint.querySelectorAll("[data-music-surface]").forEach((btn) => {
+          const sel = btn.getAttribute("data-music-surface") === state.surface;
+          btn.classList.toggle("is-selected", sel);
+          btn.setAttribute("aria-selected", sel ? "true" : "false");
+        });
+
+        const modeGroup = blueprint.querySelector("[data-music-mode-group]");
+        if (modeGroup) {
+          if (renderedSurface !== state.surface) {
+            modeGroup.textContent = "";
+            Object.keys(surfaceSpec.modes).forEach((modeId) => {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "music-mode-btn";
+              btn.setAttribute("role", "radio");
+              btn.setAttribute("data-music-mode", modeId);
+              modeGroup.appendChild(btn);
+            });
+            renderedSurface = state.surface;
+          }
+          modeGroup.querySelectorAll("[data-music-mode]").forEach((btn) => {
+            const modeId = btn.getAttribute("data-music-mode");
+            const m = surfaceSpec.modes[modeId];
+            const sel = modeId === state.mode;
+            btn.classList.toggle("is-selected", sel);
+            btn.setAttribute("aria-checked", sel ? "true" : "false");
+            if (m && dict[m.labelKey] !== undefined) {
+              btn.textContent = dict[m.labelKey];
+            }
+          });
+        }
+
+        const titleEl = blueprint.querySelector("[data-music-readout-title]");
+        const dimsEl = blueprint.querySelector("[data-music-readout-dims]");
+        const descEl = blueprint.querySelector("[data-music-readout-desc]");
+        if (titleEl && dict[modeSpec.titleKey] !== undefined) titleEl.textContent = dict[modeSpec.titleKey];
+        if (dimsEl) dimsEl.textContent = modeSpec.dims;
+        if (descEl && dict[modeSpec.descKey] !== undefined) descEl.textContent = dict[modeSpec.descKey];
+      }
+
+      if (lab) {
+        lab.setAttribute("data-contrast", state.contrast);
+        lab.setAttribute("data-backdrop", state.backdrop);
+        lab.querySelectorAll("[data-music-contrast]").forEach((btn) => {
+          const sel = btn.getAttribute("data-music-contrast") === state.contrast;
+          btn.classList.toggle("is-selected", sel);
+          btn.setAttribute("aria-checked", sel ? "true" : "false");
+        });
+        lab.querySelectorAll("[data-music-backdrop]").forEach((btn) => {
+          const sel = btn.getAttribute("data-music-backdrop") === state.backdrop;
+          btn.classList.toggle("is-selected", sel);
+          btn.setAttribute("aria-checked", sel ? "true" : "false");
+        });
+      }
+    }
+
+    function mount() {
+      if (mounted) return;
+      mounted = true;
+      const blueprint = document.getElementById("musicBlueprint");
+      const lab = document.getElementById("musicMaterialLab");
+
+      if (blueprint) {
+        blueprint.addEventListener("click", (e) => {
+          const surfaceBtn = e.target.closest("[data-music-surface]");
+          if (surfaceBtn && setSurface(surfaceBtn.getAttribute("data-music-surface"))) {
+            render(currentLang);
+            return;
+          }
+          const modeBtn = e.target.closest("[data-music-mode]");
+          if (modeBtn && setMode(modeBtn.getAttribute("data-music-mode"))) {
+            render(currentLang);
+          }
+        });
+        blueprint.addEventListener("keydown", (e) => {
+          handleArrowNav(e, "[data-music-surface-tabs]", "[data-music-surface]");
+          handleArrowNav(e, "[data-music-mode-group]", "[data-music-mode]");
+        });
+      }
+
+      if (lab) {
+        lab.addEventListener("click", (e) => {
+          const contrastBtn = e.target.closest("[data-music-contrast]");
+          if (contrastBtn && setContrast(contrastBtn.getAttribute("data-music-contrast"))) {
+            render(currentLang);
+            return;
+          }
+          const backdropBtn = e.target.closest("[data-music-backdrop]");
+          if (backdropBtn && setBackdrop(backdropBtn.getAttribute("data-music-backdrop"))) {
+            render(currentLang);
+          }
+        });
+        lab.addEventListener("keydown", (e) => {
+          handleArrowNav(e, "[data-music-contrast-group]", "[data-music-contrast]");
+          handleArrowNav(e, "[data-music-backdrop-group]", "[data-music-backdrop]");
+        });
+      }
+    }
+
+    return Object.freeze({ mount, render });
+  }
+
+  const musicShowcase = createMusicShowcase(MUSIC_SHOWCASE_SPEC, (lang) => I18N[lang] || I18N.en);
 
   function mapTempToX(temp) {
     const minT = 30;
@@ -634,123 +855,6 @@
     }
   }
 
-  function formatDemoTime(sec) {
-    const clamped = Math.max(0, Math.min(MUSIC_DEMO_DURATION, Math.floor(sec)));
-    const m = Math.floor(clamped / 60);
-    const s = clamped % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-
-  function getActiveCueIndex(sec) {
-    let idx = 0;
-    for (let i = 0; i < MUSIC_DEMO_CUES.length; i++) {
-      if (sec >= MUSIC_DEMO_CUES[i].time) idx = i;
-    }
-    return idx;
-  }
-
-  function syncMusicDemoTimeline() {
-    const scrub = document.getElementById("musicDemoScrub");
-    const elapsed = document.getElementById("musicDemoElapsed");
-    const cueButtons = document.querySelectorAll("#musicLyricList .music-cue");
-    const activeIdx = getActiveCueIndex(musicDemoTime);
-
-    if (scrub) scrub.value = String(musicDemoTime);
-    if (elapsed) elapsed.textContent = formatDemoTime(musicDemoTime);
-
-    cueButtons.forEach((btn, idx) => {
-      const isActive = idx === activeIdx;
-      btn.classList.toggle("is-active", isActive);
-      btn.setAttribute("aria-current", isActive ? "true" : "false");
-      const textEl = btn.querySelector("[data-cue-index]");
-      const cue = MUSIC_DEMO_CUES[idx];
-      if (textEl && cue) {
-        if (currentLang === "en" && !musicDemoSimplified) {
-          textEl.textContent = cue.en;
-        } else {
-          textEl.textContent = musicDemoSimplified ? cue.zhHans : cue.zhHant;
-        }
-      }
-    });
-  }
-
-  function setMusicDemoPlaying(playing) {
-    musicDemoPlaying = playing;
-    const stage = document.getElementById("musicSurfaceStage");
-    const playBtn = document.getElementById("musicDemoPlay");
-    if (stage) stage.setAttribute("data-playing", playing ? "true" : "false");
-    if (playBtn) {
-      playBtn.setAttribute("aria-pressed", playing ? "true" : "false");
-      const pauseIcon = playBtn.querySelector(".icon-pause");
-      const playIcon = playBtn.querySelector(".icon-play");
-      if (pauseIcon) pauseIcon.hidden = !playing;
-      if (playIcon) playIcon.hidden = playing;
-    }
-    if (musicDemoTimer) {
-      clearInterval(musicDemoTimer);
-      musicDemoTimer = null;
-    }
-    if (playing) {
-      musicDemoTimer = setInterval(() => {
-        musicDemoTime = musicDemoTime >= MUSIC_DEMO_DURATION ? 0 : musicDemoTime + 1;
-        syncMusicDemoTimeline();
-      }, 1000);
-    }
-  }
-
-  function updateMusicStage() {
-    const data = MUSIC_SURFACES[currentSurface] || MUSIC_SURFACES.floatingCompact;
-    const dict = I18N[currentLang] || I18N["zh-Hant"];
-    const stage = document.getElementById("musicSurfaceStage");
-    const title = document.getElementById("musicStageTitle");
-    const meta = document.getElementById("musicStageMeta");
-    const tag = document.getElementById("musicStageTag");
-    const lyric = document.getElementById("musicStageLyric");
-    const shotImg = document.getElementById("musicStageShot");
-    const placeholder = document.getElementById("musicStagePlaceholder");
-    const hint = document.getElementById("musicMockSurfaceHint");
-    const glassNote = document.getElementById("musicGlassNote");
-    const scriptBtn = document.getElementById("musicScriptToggle");
-    const scaleBtn = document.getElementById("musicScaleToggle");
-
-    if (stage) {
-      stage.setAttribute("data-surface", currentSurface);
-      stage.setAttribute("data-glass", musicDemoGlass);
-      stage.style.setProperty("--music-lyric-scale", String(MUSIC_SCALE_STEPS[musicDemoScaleIdx]));
-    }
-    if (title) title.textContent = data.title;
-    if (meta) meta.textContent = data.meta;
-    if (tag) tag.textContent = data.tag;
-    if (lyric) lyric.textContent = currentLang === "en" ? data.lyricEn : data.lyricZh;
-    if (hint) hint.textContent = currentLang === "en" ? data.hintEn : data.hintZh;
-
-    if (shotImg && placeholder) {
-      if (data.screenshot) {
-        shotImg.src = data.screenshot;
-        shotImg.alt = `CoolMac — ${data.title}`;
-        shotImg.hidden = false;
-        placeholder.hidden = true;
-      } else {
-        shotImg.removeAttribute("src");
-        shotImg.hidden = true;
-        placeholder.hidden = false;
-      }
-    }
-
-    if (glassNote) {
-      const noteKey = MUSIC_GLASS_NOTE_KEYS[musicDemoGlass] || MUSIC_GLASS_NOTE_KEYS.liquid;
-      glassNote.textContent = dict[noteKey] || "";
-    }
-    if (scriptBtn) {
-      scriptBtn.setAttribute("aria-pressed", musicDemoSimplified ? "true" : "false");
-      scriptBtn.textContent = dict[musicDemoSimplified ? "music.scriptToggleActive" : "music.scriptToggle"] || "";
-    }
-    if (scaleBtn) {
-      scaleBtn.textContent = `${MUSIC_SCALE_STEPS[musicDemoScaleIdx].toFixed(2)}×`;
-    }
-    syncMusicDemoTimeline();
-  }
-
   function updateHeroMeta() {
     const metaEl = document.querySelector("[data-i18n='hero.meta']");
     if (!metaEl) return;
@@ -776,7 +880,7 @@
 
     updateHeroMeta();
     updateSimulator();
-    updateMusicStage();
+    musicShowcase.render(currentLang);
     renderReleaseHistory();
 
     document.querySelectorAll("[data-lang]").forEach((btn) => {
@@ -885,105 +989,11 @@
       slider.addEventListener("input", updateSimulator);
     }
 
-    const surfaceTabs = document.getElementById("musicSurfaceTabs");
-    if (surfaceTabs) {
-      surfaceTabs.querySelectorAll("[data-surface]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          currentSurface = btn.getAttribute("data-surface") || "floatingCompact";
-          surfaceTabs.querySelectorAll("[data-surface]").forEach((b) => {
-            const sel = b === btn;
-            b.classList.toggle("is-selected", sel);
-            b.setAttribute("aria-selected", sel ? "true" : "false");
-          });
-          updateMusicStage();
-        });
-      });
-    }
-
-    const glassTabs = document.getElementById("musicGlassTabs");
-    if (glassTabs) {
-      glassTabs.querySelectorAll("[data-glass]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          musicDemoGlass = btn.getAttribute("data-glass") || "liquid";
-          glassTabs.querySelectorAll("[data-glass]").forEach((b) => {
-            const sel = b === btn;
-            b.classList.toggle("is-selected", sel);
-            b.setAttribute("aria-checked", sel ? "true" : "false");
-          });
-          updateMusicStage();
-        });
-      });
-    }
-
-    const playBtn = document.getElementById("musicDemoPlay");
-    if (playBtn) {
-      playBtn.addEventListener("click", () => {
-        setMusicDemoPlaying(!musicDemoPlaying);
-      });
-    }
-
-    const prevBtn = document.getElementById("musicDemoPrev");
-    if (prevBtn) {
-      prevBtn.addEventListener("click", () => {
-        const idx = getActiveCueIndex(musicDemoTime);
-        const targetIdx = idx > 0 ? idx - 1 : MUSIC_DEMO_CUES.length - 1;
-        musicDemoTime = MUSIC_DEMO_CUES[targetIdx].time;
-        syncMusicDemoTimeline();
-      });
-    }
-
-    const nextBtn = document.getElementById("musicDemoNext");
-    if (nextBtn) {
-      nextBtn.addEventListener("click", () => {
-        const idx = getActiveCueIndex(musicDemoTime);
-        const targetIdx = (idx + 1) % MUSIC_DEMO_CUES.length;
-        musicDemoTime = MUSIC_DEMO_CUES[targetIdx].time;
-        syncMusicDemoTimeline();
-      });
-    }
-
-    const scrub = document.getElementById("musicDemoScrub");
-    if (scrub) {
-      scrub.addEventListener("input", () => {
-        musicDemoTime = Number(scrub.value) || 0;
-        syncMusicDemoTimeline();
-      });
-    }
-
-    const lyricList = document.getElementById("musicLyricList");
-    if (lyricList) {
-      lyricList.querySelectorAll(".music-cue").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const t = Number(btn.getAttribute("data-time"));
-          if (!Number.isNaN(t)) {
-            musicDemoTime = t;
-            syncMusicDemoTimeline();
-          }
-        });
-      });
-    }
-
-    const scriptBtn = document.getElementById("musicScriptToggle");
-    if (scriptBtn) {
-      scriptBtn.addEventListener("click", () => {
-        musicDemoSimplified = !musicDemoSimplified;
-        updateMusicStage();
-      });
-    }
-
-    const scaleBtn = document.getElementById("musicScaleToggle");
-    if (scaleBtn) {
-      scaleBtn.addEventListener("click", () => {
-        musicDemoScaleIdx = (musicDemoScaleIdx + 1) % MUSIC_SCALE_STEPS.length;
-        updateMusicStage();
-      });
-    }
-
-    const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setMusicDemoPlaying(!prefersReduced);
+    musicShowcase.mount();
   }
 
   const HISTORICAL_RELEASES = [
+    { tag: "v1.6.7", name: "CoolMac v1.6.7 (Build 27)", date: "2026-12-30", sizeMB: "10.2 MB", dmg: "https://github.com/marco-crypto-debug/coolmac/releases/download/v1.6.7/CoolMac.dmg", url: "https://github.com/marco-crypto-debug/coolmac/releases/tag/v1.6.7", noteEn: "Production release (Build 27) — 1:1 full-width Trackpad bottom-edge playback scrubbing with configurable Skip Tracks mode, live 20Hz seek streaming, YouTube/browser MediaRemote fixes, and automatic Traditional/Simplified Chinese lyrics matching.", noteZh: "正式發行版（Build 27）— 觸控板底邊 1:1 全寬播放進度拖動（保留切換曲目選項）、20Hz 即時拖動回饋、YouTube 瀏覽器播放整合修正與中文字幕繁簡自動匹配。" },
     { tag: "v1.6.6", name: "CoolMac v1.6.6 (Build 26)", date: "2026-12-28", sizeMB: "9.6 MB", dmg: "https://github.com/marco-crypto-debug/coolmac/releases/download/v1.6.6/CoolMac.dmg", url: "https://github.com/marco-crypto-debug/coolmac/releases/tag/v1.6.6", noteEn: "Production release (Build 26) — Liquid Glass Music Player refinements, macOS 14+ universal binary.", noteZh: "正式發行版（Build 26）— Liquid Glass 音樂播放器優化，macOS 14+ 通用二進位檔。" },
     { tag: "v1.6.5", name: "CoolMac v1.6.5 (Build 25)", date: "2026-12-28", sizeMB: "9.6 MB", dmg: "https://github.com/marco-crypto-debug/coolmac/releases/download/v1.6.5/CoolMac.dmg", url: "https://github.com/marco-crypto-debug/coolmac/releases/tag/v1.6.5", noteEn: "Production release (Build 25) — Lock Screen & Dynamic Notch music surface polish.", noteZh: "正式發行版（Build 25）— 鎖定畫面與瀏海動態島音樂介面微調。" },
     { tag: "v1.6.4", name: "CoolMac v1.6.4 (Build 24)", date: "2026-12-27", sizeMB: "9.5 MB", dmg: "https://github.com/marco-crypto-debug/coolmac/releases/download/v1.6.4/CoolMac.dmg", url: "https://github.com/marco-crypto-debug/coolmac/releases/tag/v1.6.4", noteEn: "Production release (Build 24) — Synced lyrics & multi-surface stability improvements.", noteZh: "正式發行版（Build 24）— 同步歌詞與多介面穩定度改善。" },
