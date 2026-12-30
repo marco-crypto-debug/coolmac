@@ -11,7 +11,7 @@
   <meta property="og:title" content="CoolMac — Precision Hardware Control, Built for Mac">
   <meta property="og:description" content="Nine native macOS modules in one zero-daemon Swift 6 console: AppleSMC fan curves, power telemetry, XDR/DDC displays, Cinema Sound BRIR, Trackpad Edges, Liquid Glass Music Player, Keep Awake, Live Sensors, and Menu Bar Trio.">
   <meta property="og:type" content="website">
-  <link rel="stylesheet" href="./styles.css?v=20261230">
+  <link rel="stylesheet" href="./styles.css?v=20261230b">
 </head>
 <body id="top">
   <a class="skip-link" href="#main" data-i18n="nav.skip">跳至主要內容</a>
@@ -497,16 +497,100 @@
 
         <div class="product-pedestal">
           <div class="ai-glow-frame ai-glow-frame--full">
-            <div class="music-surface-stage">
+            <div class="music-surface-stage" id="musicSurfaceStage" data-surface="floatingCompact" data-glass="liquid" data-playing="true">
               <div class="music-surface-stage__head">
                 <div>
                   <div class="music-surface-stage__title" id="musicStageTitle">Floating Player · Compact Bar</div>
                   <div class="music-surface-stage__sub" id="musicStageMeta">Liquid Glass · Clear Glass · Frosted Matte · Midnight Ink</div>
                 </div>
-                <span class="popover-mock__badge" style="color: var(--color-primary-on-dark);" id="musicStageTag">30Hz Waveform</span>
+                <div class="music-surface-stage__badges">
+                  <span class="music-silent-pill" data-i18n="music.silentBadge">純視覺示範 · 無聲</span>
+                  <span class="popover-mock__badge" style="color: var(--color-primary-on-dark);" id="musicStageTag">30Hz Waveform</span>
+                </div>
               </div>
+
+              <!-- Real 3x native macOS screenshot slot (auto-shown when screenshot path is set in app.js) -->
+              <div class="music-surface-stage__shot" id="musicStageShotWrap">
+                <img id="musicStageShot" src="" alt="CoolMac Liquid Glass Music Player native macOS preview" hidden>
+                <div class="music-stage-canvas" id="musicStagePlaceholder" aria-label="CoolMac Music Player visual layout preview">
+                  <div class="music-stage-wallpaper" aria-hidden="true"></div>
+                  <div class="music-glass-mock" id="musicGlassMock">
+                    <div class="music-glass-mock__art" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                    </div>
+                    <div class="music-glass-mock__info">
+                      <div class="music-glass-mock__source" data-i18n="music.demoSource">MediaRemote · 系統播放來源</div>
+                      <div class="music-glass-mock__track" id="musicMockTrackLabel" data-i18n="music.demoTrackSlot">現正播放 · 曲目預留位</div>
+                      <div class="music-glass-mock__sub" id="musicMockSurfaceHint" data-i18n="music.demoModeHintCompact">桌面懸浮精簡橫條 · 即時同步進度與歌詞</div>
+                    </div>
+                    <div class="music-waveform" id="musicWaveform" aria-hidden="true">
+                      <span></span><span></span><span></span><span></span><span></span>
+                    </div>
+                  </div>
+                  <div class="music-slot-caption" data-i18n="music.slotCaption">3× 原生實機截圖預留位 · 選定示範曲目後即可直接替換</div>
+                </div>
+              </div>
+
               <div class="music-surface-stage__lyric" id="musicStageLyric" data-i18n="music.lyricPreview">「點擊任意一句同步歌詞即刻跳轉進度，支援繁簡自動轉換、0.75×–1.50× 字體縮放與待播清單管理。」</div>
-              <div class="meter-track" aria-hidden="true"><div class="meter-fill" id="musicStageProgress" style="width: 62%;"></div></div>
+
+              <!-- Silent interactive demo controls -->
+              <div class="music-demo-controls">
+                <div class="music-demo-row">
+                  <div class="music-glass-pills" id="musicGlassTabs" role="radiogroup" aria-label="Glass material preview">
+                    <button type="button" class="music-pill is-selected" data-glass="liquid" aria-checked="true">Liquid Glass</button>
+                    <button type="button" class="music-pill" data-glass="clear" aria-checked="false">Clear Glass</button>
+                    <button type="button" class="music-pill" data-glass="frosted" aria-checked="false">Frosted Matte</button>
+                    <button type="button" class="music-pill" data-glass="midnight" aria-checked="false">Midnight Ink</button>
+                  </div>
+                  <div class="music-demo-tools">
+                    <button type="button" class="music-tool-btn" id="musicScriptToggle" aria-pressed="false" data-i18n="music.scriptToggle">繁體 → 简体</button>
+                    <button type="button" class="music-tool-btn num-tabular" id="musicScaleToggle">1.00×</button>
+                  </div>
+                </div>
+
+                <p class="music-glass-note" id="musicGlassNote" data-i18n="music.glassLiquidNote">macOS 26+ 原生 NSGlassEffectView 液態玻璃折射（macOS 14–15 自動降級為原生毛玻璃）。</p>
+
+                <div class="music-transport">
+                  <div class="music-transport__btns">
+                    <button type="button" class="music-icon-btn" id="musicDemoPrev" aria-label="Previous cue">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                    </button>
+                    <button type="button" class="music-icon-btn music-icon-btn--primary" id="musicDemoPlay" aria-label="Toggle visual playback animation" aria-pressed="true">
+                      <svg class="icon-pause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+                      <svg class="icon-play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" hidden><path d="M8 5v14l11-7z"/></svg>
+                    </button>
+                    <button type="button" class="music-icon-btn" id="musicDemoNext" aria-label="Next cue">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+                    </button>
+                  </div>
+                  <div class="music-transport__scrub">
+                    <input type="range" class="music-scrub-slider" id="musicDemoScrub" min="0" max="225" value="74" aria-label="Demo playback progress">
+                    <div class="music-transport__times num-tabular">
+                      <span id="musicDemoElapsed">01:14</span>
+                      <span id="musicDemoDuration">03:45</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="music-lyric-timeline" id="musicLyricList" role="list" aria-label="Clickable synced lyrics timeline demo">
+                  <button type="button" class="music-cue" data-time="42" role="listitem">
+                    <span class="music-cue__time num-tabular">00:42</span>
+                    <span class="music-cue__text" data-cue-index="0">時間軸節點 01 · 點擊即時跳轉至 00:42</span>
+                  </button>
+                  <button type="button" class="music-cue is-active" data-time="74" role="listitem">
+                    <span class="music-cue__time num-tabular">01:14</span>
+                    <span class="music-cue__text" data-cue-index="1">時間軸節點 02 · 同步高亮當前播放位置</span>
+                  </button>
+                  <button type="button" class="music-cue" data-time="112" role="listitem">
+                    <span class="music-cue__time num-tabular">01:52</span>
+                    <span class="music-cue__text" data-cue-index="2">時間軸節點 03 · 支援繁簡自動轉換與字體縮放</span>
+                  </button>
+                  <button type="button" class="music-cue" data-time="158" role="listitem">
+                    <span class="music-cue__time num-tabular">02:38</span>
+                    <span class="music-cue__text" data-cue-index="3">時間軸節點 04 · 鎖定畫面同樣支援點擊跳轉</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -858,6 +942,6 @@
     </div>
   </aside>
 
-  <script src="./app.js?v=20261230" defer></script>
+  <script src="./app.js?v=20261230b" defer></script>
 </body>
 </html>

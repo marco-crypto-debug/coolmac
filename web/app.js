@@ -133,6 +133,16 @@
       "music.tabCard": "懸浮大封面卡片",
       "music.tabLockArt": "鎖定畫面全封面",
       "music.tabLockLyrics": "鎖定畫面歌詞與佇列",
+      "music.silentBadge": "純視覺示範 · 無聲",
+      "music.demoSource": "MediaRemote · 系統播放來源",
+      "music.demoTrackSlot": "現正播放 · 曲目預留位",
+      "music.slotCaption": "3× 原生實機截圖預留位 · 選定示範曲目後即可直接替換",
+      "music.scriptToggle": "繁體 → 简体",
+      "music.scriptToggleActive": "已轉简体 → 還原繁體",
+      "music.glassLiquidNote": "macOS 26+ 原生 NSGlassEffectView 液態玻璃折射（macOS 14–15 自動降級為原生毛玻璃）。",
+      "music.glassClearNote": "極致高透明玻璃邊框與通透層次，完整透出桌面桌布光影。",
+      "music.glassFrostedNote": "柔和霧面磨砂質感，任何複雜亮暗桌布下文字都保持穩定易讀。",
+      "music.glassMidnightNote": "深邃午夜黑高對比模式，專注夜間工作與極暗環境唔刺眼。",
       "music.lyricPreview": "「點擊任意一句同步歌詞即刻跳轉進度，支援繁簡自動轉換、0.75×–1.50× 字體縮放與待播清單管理。」",
       "music.f1Title": "四種玻璃材質與三種文字對比",
       "music.f1Desc": "自由切換液態玻璃、極致透明玻璃、霧面磨砂與午夜深黑，並提供標準、雙層光暈（Crisp Halo）及原廠自適應對比，喺任何桌布都清晰銳利。",
@@ -342,6 +352,16 @@
       "music.tabCard": "Floating Album Card",
       "music.tabLockArt": "Lock Screen Full Artwork",
       "music.tabLockLyrics": "Lock Screen Lyrics & Queue",
+      "music.silentBadge": "Silent Visual Demo",
+      "music.demoSource": "MediaRemote · Active Source",
+      "music.demoTrackSlot": "Now Playing · Track Slot",
+      "music.slotCaption": "3× Native Screenshot Slot · Swap in real capture once a track is chosen",
+      "music.scriptToggle": "Trad → Simp",
+      "music.scriptToggleActive": "Simplified · Reset",
+      "music.glassLiquidNote": "Native macOS 26+ NSGlassEffectView liquid refraction (automatic frosted fallback on macOS 14–15).",
+      "music.glassClearNote": "Ultra-transparent glass silhouette that lets desktop wallpaper light shine cleanly through.",
+      "music.glassFrostedNote": "Soft frosted matte surface for steady legibility over bright or busy wallpapers.",
+      "music.glassMidnightNote": "Deep obsidian high-contrast shell tuned for low-light focus sessions.",
       "music.lyricPreview": "“Click any synced lyric line to seek instantly, auto-convert Traditional/Simplified Chinese, scale 0.75×–1.50×, and manage your Playing Next queue.”",
       "music.f1Title": "4 Glass Styles & 3 Text Contrast Modes",
       "music.f1Desc": "Switch between Liquid Glass, Clear Glass, Frosted Matte, and Midnight Ink — paired with Standard, Crisp Halo, or Adaptive Scrim contrast on any wallpaper.",
@@ -460,7 +480,9 @@
       title: "Floating Player · Compact Bar",
       meta: "Liquid Glass · Clear Glass · Frosted Matte · Midnight Ink",
       tag: "30Hz Waveform",
-      progress: 62,
+      screenshot: null,
+      hintZh: "桌面懸浮精簡橫條 · 即時同步進度與歌詞",
+      hintEn: "Compact desktop floating bar · Live progress & synced lyrics",
       lyricZh: "「點擊任意一句同步歌詞即刻跳轉進度，支援繁簡自動轉換、0.75×–1.50× 字體縮放與待播清單管理。」",
       lyricEn: "“Click any synced lyric line to seek instantly, auto-convert Traditional/Simplified Chinese, scale 0.75×–1.50×, and manage your Playing Next queue.”"
     },
@@ -468,7 +490,9 @@
       title: "Floating Player · Album Card",
       meta: "7 Sources · Built-In Track Search · Output Device Switcher · Crisp Halo",
       tag: "Album Card",
-      progress: 48,
+      screenshot: null,
+      hintZh: "展開大封面液態玻璃卡片 · 內建搜尋、佇列與輸出裝置切換",
+      hintEn: "Expanded Liquid Glass album card · Search, queue & output switcher",
       lyricZh: "「展開大封面液態玻璃卡片，直接搜尋曲目、管理 Playing Next 佇列並一鍵切換耳機或揚聲器輸出。」",
       lyricEn: "“Expand into a full Liquid Glass album card to search tracks, manage your Playing Next queue, and switch audio outputs in one click.”"
     },
@@ -476,7 +500,9 @@
       title: "Lock Screen · Full Artwork",
       meta: "Notification Bar → Click-to-Expand Full Artwork · Safe Above Login Avatar",
       tag: "Lock Screen",
-      progress: 74,
+      screenshot: null,
+      hintZh: "鎖定畫面通知列一鍵展開 · 全封面與原生播放控制",
+      hintEn: "Lock Screen notification bar expands to full artwork & transport",
       lyricZh: "「鎖定畫面以通知播放列呈現，輕按即時展開全螢幕高解像度專輯封面與順滑播放控制。」",
       lyricEn: "“Appears as a clean notification bar on the Lock Screen and expands with one click into full-bleed album artwork and transport controls.”"
     },
@@ -484,11 +510,56 @@
       title: "Lock Screen · Split Lyrics & Queue",
       meta: "LRCLib Synced Lyrics · Traditional/Simplified Converter · Playing Next",
       tag: "Split View",
-      progress: 86,
+      screenshot: null,
+      hintZh: "鎖定畫面無邊界分欄歌詞與待播清單 · 安全避開登入頭像",
+      hintEn: "Borderless Lock Screen split lyrics & Playing Next queue",
       lyricZh: "「鎖定畫面無需解鎖即可瀏覽無邊界分欄同步歌詞與待播清單，安全避開 macOS 登入頭像與 Touch ID。」",
       lyricEn: "“Browse borderless split synced lyrics and your Playing Next queue right on the Lock Screen — safely positioned above the login avatar.”"
     }
   };
+
+  const MUSIC_GLASS_NOTE_KEYS = {
+    liquid: "music.glassLiquidNote",
+    clear: "music.glassClearNote",
+    frosted: "music.glassFrostedNote",
+    midnight: "music.glassMidnightNote"
+  };
+
+  const MUSIC_DEMO_DURATION = 225;
+  const MUSIC_DEMO_CUES = [
+    {
+      time: 42,
+      zhHant: "時間軸節點 01 · 點擊即時跳轉至 00:42",
+      zhHans: "时间轴节点 01 · 点击即时跳转至 00:42",
+      en: "Timeline Cue 01 · Click to jump straight to 00:42"
+    },
+    {
+      time: 74,
+      zhHant: "時間軸節點 02 · 同步高亮當前播放位置",
+      zhHans: "时间轴节点 02 · 同步高亮当前播放位置",
+      en: "Timeline Cue 02 · Highlights active playback position live"
+    },
+    {
+      time: 112,
+      zhHant: "時間軸節點 03 · 支援繁簡自動轉換與字體縮放",
+      zhHans: "时间轴节点 03 · 支持繁简自动转换与字体缩放",
+      en: "Timeline Cue 03 · Live Trad/Simp conversion & font scaling"
+    },
+    {
+      time: 158,
+      zhHant: "時間軸節點 04 · 鎖定畫面同樣支援點擊跳轉",
+      zhHans: "时间轴节点 04 · 锁定画面同样支持点击跳转",
+      en: "Timeline Cue 04 · Click-to-seek works on the Lock Screen too"
+    }
+  ];
+
+  let musicDemoGlass = "liquid";
+  let musicDemoPlaying = true;
+  let musicDemoTime = 74;
+  let musicDemoSimplified = false;
+  const MUSIC_SCALE_STEPS = [0.75, 1.0, 1.25];
+  let musicDemoScaleIdx = 1;
+  let musicDemoTimer = null;
 
   function mapTempToX(temp) {
     const minT = 30;
@@ -563,19 +634,121 @@
     }
   }
 
+  function formatDemoTime(sec) {
+    const clamped = Math.max(0, Math.min(MUSIC_DEMO_DURATION, Math.floor(sec)));
+    const m = Math.floor(clamped / 60);
+    const s = clamped % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function getActiveCueIndex(sec) {
+    let idx = 0;
+    for (let i = 0; i < MUSIC_DEMO_CUES.length; i++) {
+      if (sec >= MUSIC_DEMO_CUES[i].time) idx = i;
+    }
+    return idx;
+  }
+
+  function syncMusicDemoTimeline() {
+    const scrub = document.getElementById("musicDemoScrub");
+    const elapsed = document.getElementById("musicDemoElapsed");
+    const cueButtons = document.querySelectorAll("#musicLyricList .music-cue");
+    const activeIdx = getActiveCueIndex(musicDemoTime);
+
+    if (scrub) scrub.value = String(musicDemoTime);
+    if (elapsed) elapsed.textContent = formatDemoTime(musicDemoTime);
+
+    cueButtons.forEach((btn, idx) => {
+      const isActive = idx === activeIdx;
+      btn.classList.toggle("is-active", isActive);
+      btn.setAttribute("aria-current", isActive ? "true" : "false");
+      const textEl = btn.querySelector("[data-cue-index]");
+      const cue = MUSIC_DEMO_CUES[idx];
+      if (textEl && cue) {
+        if (currentLang === "en" && !musicDemoSimplified) {
+          textEl.textContent = cue.en;
+        } else {
+          textEl.textContent = musicDemoSimplified ? cue.zhHans : cue.zhHant;
+        }
+      }
+    });
+  }
+
+  function setMusicDemoPlaying(playing) {
+    musicDemoPlaying = playing;
+    const stage = document.getElementById("musicSurfaceStage");
+    const playBtn = document.getElementById("musicDemoPlay");
+    if (stage) stage.setAttribute("data-playing", playing ? "true" : "false");
+    if (playBtn) {
+      playBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+      const pauseIcon = playBtn.querySelector(".icon-pause");
+      const playIcon = playBtn.querySelector(".icon-play");
+      if (pauseIcon) pauseIcon.hidden = !playing;
+      if (playIcon) playIcon.hidden = playing;
+    }
+    if (musicDemoTimer) {
+      clearInterval(musicDemoTimer);
+      musicDemoTimer = null;
+    }
+    if (playing) {
+      musicDemoTimer = setInterval(() => {
+        musicDemoTime = musicDemoTime >= MUSIC_DEMO_DURATION ? 0 : musicDemoTime + 1;
+        syncMusicDemoTimeline();
+      }, 1000);
+    }
+  }
+
   function updateMusicStage() {
-    const data = MUSIC_SURFACES[currentSurface] || MUSIC_SURFACES.floating;
+    const data = MUSIC_SURFACES[currentSurface] || MUSIC_SURFACES.floatingCompact;
+    const dict = I18N[currentLang] || I18N["zh-Hant"];
+    const stage = document.getElementById("musicSurfaceStage");
     const title = document.getElementById("musicStageTitle");
     const meta = document.getElementById("musicStageMeta");
     const tag = document.getElementById("musicStageTag");
     const lyric = document.getElementById("musicStageLyric");
-    const bar = document.getElementById("musicStageProgress");
+    const shotImg = document.getElementById("musicStageShot");
+    const placeholder = document.getElementById("musicStagePlaceholder");
+    const hint = document.getElementById("musicMockSurfaceHint");
+    const glassNote = document.getElementById("musicGlassNote");
+    const scriptBtn = document.getElementById("musicScriptToggle");
+    const scaleBtn = document.getElementById("musicScaleToggle");
 
+    if (stage) {
+      stage.setAttribute("data-surface", currentSurface);
+      stage.setAttribute("data-glass", musicDemoGlass);
+      stage.style.setProperty("--music-lyric-scale", String(MUSIC_SCALE_STEPS[musicDemoScaleIdx]));
+    }
     if (title) title.textContent = data.title;
     if (meta) meta.textContent = data.meta;
     if (tag) tag.textContent = data.tag;
     if (lyric) lyric.textContent = currentLang === "en" ? data.lyricEn : data.lyricZh;
-    if (bar) bar.style.width = `${data.progress}%`;
+    if (hint) hint.textContent = currentLang === "en" ? data.hintEn : data.hintZh;
+
+    if (shotImg && placeholder) {
+      if (data.screenshot) {
+        shotImg.src = data.screenshot;
+        shotImg.alt = `CoolMac — ${data.title}`;
+        shotImg.hidden = false;
+        placeholder.hidden = true;
+      } else {
+        shotImg.removeAttribute("src");
+        shotImg.hidden = true;
+        placeholder.hidden = false;
+      }
+    }
+
+    if (glassNote) {
+      const noteKey = MUSIC_GLASS_NOTE_KEYS[musicDemoGlass] || MUSIC_GLASS_NOTE_KEYS.liquid;
+      glassNote.textContent = dict[noteKey] || "";
+    }
+    if (scriptBtn) {
+      scriptBtn.setAttribute("aria-pressed", musicDemoSimplified ? "true" : "false");
+      scriptBtn.textContent = dict[musicDemoSimplified ? "music.scriptToggleActive" : "music.scriptToggle"] || "";
+    }
+    if (scaleBtn) {
+      scaleBtn.textContent = `${MUSIC_SCALE_STEPS[musicDemoScaleIdx].toFixed(2)}×`;
+    }
+    syncMusicDemoTimeline();
   }
 
   function updateHeroMeta() {
@@ -716,7 +889,7 @@
     if (surfaceTabs) {
       surfaceTabs.querySelectorAll("[data-surface]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          currentSurface = btn.getAttribute("data-surface") || "floating";
+          currentSurface = btn.getAttribute("data-surface") || "floatingCompact";
           surfaceTabs.querySelectorAll("[data-surface]").forEach((b) => {
             const sel = b === btn;
             b.classList.toggle("is-selected", sel);
@@ -726,6 +899,88 @@
         });
       });
     }
+
+    const glassTabs = document.getElementById("musicGlassTabs");
+    if (glassTabs) {
+      glassTabs.querySelectorAll("[data-glass]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          musicDemoGlass = btn.getAttribute("data-glass") || "liquid";
+          glassTabs.querySelectorAll("[data-glass]").forEach((b) => {
+            const sel = b === btn;
+            b.classList.toggle("is-selected", sel);
+            b.setAttribute("aria-checked", sel ? "true" : "false");
+          });
+          updateMusicStage();
+        });
+      });
+    }
+
+    const playBtn = document.getElementById("musicDemoPlay");
+    if (playBtn) {
+      playBtn.addEventListener("click", () => {
+        setMusicDemoPlaying(!musicDemoPlaying);
+      });
+    }
+
+    const prevBtn = document.getElementById("musicDemoPrev");
+    if (prevBtn) {
+      prevBtn.addEventListener("click", () => {
+        const idx = getActiveCueIndex(musicDemoTime);
+        const targetIdx = idx > 0 ? idx - 1 : MUSIC_DEMO_CUES.length - 1;
+        musicDemoTime = MUSIC_DEMO_CUES[targetIdx].time;
+        syncMusicDemoTimeline();
+      });
+    }
+
+    const nextBtn = document.getElementById("musicDemoNext");
+    if (nextBtn) {
+      nextBtn.addEventListener("click", () => {
+        const idx = getActiveCueIndex(musicDemoTime);
+        const targetIdx = (idx + 1) % MUSIC_DEMO_CUES.length;
+        musicDemoTime = MUSIC_DEMO_CUES[targetIdx].time;
+        syncMusicDemoTimeline();
+      });
+    }
+
+    const scrub = document.getElementById("musicDemoScrub");
+    if (scrub) {
+      scrub.addEventListener("input", () => {
+        musicDemoTime = Number(scrub.value) || 0;
+        syncMusicDemoTimeline();
+      });
+    }
+
+    const lyricList = document.getElementById("musicLyricList");
+    if (lyricList) {
+      lyricList.querySelectorAll(".music-cue").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const t = Number(btn.getAttribute("data-time"));
+          if (!Number.isNaN(t)) {
+            musicDemoTime = t;
+            syncMusicDemoTimeline();
+          }
+        });
+      });
+    }
+
+    const scriptBtn = document.getElementById("musicScriptToggle");
+    if (scriptBtn) {
+      scriptBtn.addEventListener("click", () => {
+        musicDemoSimplified = !musicDemoSimplified;
+        updateMusicStage();
+      });
+    }
+
+    const scaleBtn = document.getElementById("musicScaleToggle");
+    if (scaleBtn) {
+      scaleBtn.addEventListener("click", () => {
+        musicDemoScaleIdx = (musicDemoScaleIdx + 1) % MUSIC_SCALE_STEPS.length;
+        updateMusicStage();
+      });
+    }
+
+    const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setMusicDemoPlaying(!prefersReduced);
   }
 
   const HISTORICAL_RELEASES = [
