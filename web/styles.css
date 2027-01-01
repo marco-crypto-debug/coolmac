@@ -3148,51 +3148,913 @@ button {
   }
 }
 
-/* Subtle Apple-style scroll entrance */
-.reveal-tile .tile__header,
-.reveal-tile .product-pedestal,
-.reveal-tile .spec-strip,
-.reveal-tile .utility-grid,
-.reveal-tile .dual-tile-grid {
-  opacity: 0;
-  transform: translateY(22px);
-  transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1), transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+/* ==========================================================================
+   MOODLAB DESIGN & MOTION SYSTEM — FULL-SITE LUMINOUS BENTO TRANSFORMATION
+   Exact curves from moodlab.vercel.app:
+   - Silk Expo-Out:   cubic-bezier(0.22, 1, 0.36, 1)  (1.2s hero / reveals)
+   - Editorial Ease:  cubic-bezier(0.25, 0.1, 0.25, 1) (0.8s staggered cards)
+   - Spring 400/20:   cubic-bezier(0.34, 1.56, 0.64, 1) (pills & buttons)
+   - Soft Spring:     cubic-bezier(0.22, 1.25, 0.36, 1) (cards & chips)
+   - Nav Morph:       cubic-bezier(0.4, 0, 0.2, 1)      (0.5s floating pill)
+   ========================================================================== */
+
+:root {
+  --ease-mood-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-mood-editorial: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-mood-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-mood-soft-spring: cubic-bezier(0.22, 1.25, 0.36, 1);
+  --ease-mood-nav: cubic-bezier(0.4, 0, 0.2, 1);
+  --mood-bento-radius: 40px;
+  --mood-card-radius: 28px;
+  --mood-surface-white: #ffffff;
+  --mood-surface-bento: #f5f5f7;
+  --mood-ink: #1d1d1f;
+  --mood-ink-soft: #475569;
+  --mood-ink-muted: #64748b;
+  --mood-shadow-rest: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.03);
+  --mood-shadow-hover: 0 25px 50px -12px rgba(15, 23, 42, 0.14), 0 8px 20px -8px rgba(15, 23, 42, 0.06);
 }
 
-.reveal-tile.is-inview .tile__header,
-.reveal-tile.is-inview .product-pedestal,
-.reveal-tile.is-inview .spec-strip,
-.reveal-tile.is-inview .utility-grid,
-.reveal-tile.is-inview .dual-tile-grid {
+body {
+  background-color: var(--mood-surface-white);
+  color: var(--mood-ink);
+  padding-top: 84px;
+}
+
+/* --- Floating White Capsule Navbar --------------------------------------- */
+.global-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 84px;
+  background: transparent;
+  border-bottom: none;
+  z-index: 120;
+  pointer-events: none;
+  transition: height 0.5s var(--ease-mood-nav);
+}
+
+body.is-scrolled .global-nav {
+  height: 76px;
+}
+
+.global-nav__inner {
+  max-width: 1320px;
+  height: 100%;
+  padding: 0 clamp(16px, 3vw, 40px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.global-nav__brand {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  color: var(--mood-ink);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4px 16px -6px rgba(15, 23, 42, 0.08);
+  transition: transform 0.35s var(--ease-mood-spring), box-shadow 0.4s var(--ease-mood-expo), background-color 0.4s var(--ease-mood-nav);
+}
+
+.global-nav__brand:hover {
+  transform: scale(1.03);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.14);
+}
+
+.global-nav__brand:active {
+  transform: scale(0.96);
+}
+
+.global-nav__brand img {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.global-nav__ver {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mood-ink-muted);
+  background: rgba(15, 23, 42, 0.06);
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.global-nav__pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid transparent;
+  transition: background-color 0.5s var(--ease-mood-nav),
+              box-shadow 0.5s var(--ease-mood-nav),
+              border-color 0.5s var(--ease-mood-nav),
+              backdrop-filter 0.5s var(--ease-mood-nav),
+              transform 0.5s var(--ease-mood-expo);
+}
+
+body.is-scrolled .global-nav__pill {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-color: rgba(15, 23, 42, 0.07);
+  box-shadow: 0 14px 34px -12px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.global-nav__links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.global-nav__links a {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
   opacity: 1;
-  transform: translateY(0);
+  white-space: nowrap;
+  transition: background-color 0.3s var(--ease-mood-nav), color 0.3s var(--ease-mood-nav), transform 0.3s var(--ease-mood-spring);
 }
 
-.reveal-tile.is-inview .product-pedestal {
-  transition-delay: 0.08s;
+.global-nav__links a:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: #000000;
+  opacity: 1;
 }
 
-.reveal-tile.is-inview .spec-strip {
-  transition-delay: 0.14s;
+.global-nav__links a.is-current {
+  background: #111827;
+  color: #ffffff;
 }
 
+.global-nav__links a:active {
+  transform: scale(0.95);
+}
+
+.global-nav__actions {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4px 16px -6px rgba(15, 23, 42, 0.08);
+}
+
+.lang-toggle {
+  background: rgba(15, 23, 42, 0.06);
+  border: none;
+  border-radius: 9999px;
+  padding: 2px;
+}
+
+.lang-toggle__btn {
+  color: #475569;
+  font-weight: 600;
+  border-radius: 9999px;
+  transition: background-color 0.3s var(--ease-mood-nav), color 0.3s var(--ease-mood-nav), transform 0.25s var(--ease-mood-spring);
+}
+
+.lang-toggle__btn.is-active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+}
+
+.lang-toggle__btn:active {
+  transform: scale(0.94);
+}
+
+.global-nav__github,
+.global-nav__menu-btn {
+  color: #334155;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.25s ease, color 0.25s ease, transform 0.3s var(--ease-mood-spring);
+}
+
+.global-nav__github:hover,
+.global-nav__menu-btn:hover {
+  background: rgba(15, 23, 42, 0.07);
+  color: #000000;
+  transform: scale(1.06);
+}
+
+.global-nav__github svg {
+  fill: currentColor;
+}
+
+.global-nav__menu-btn svg {
+  stroke: currentColor;
+}
+
+.global-nav__cta {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.mobile-drawer {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  color: var(--mood-ink);
+  top: 76px;
+}
+
+.mobile-drawer__list a {
+  color: var(--mood-ink);
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+
+@media (max-width: 1180px) {
+  .global-nav__pill {
+    display: none;
+  }
+  .global-nav__menu-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 560px) {
+  .global-nav__ver,
+  .global-nav__cta {
+    display: none;
+  }
+}
+
+/* --- Hero Luminous Ambient Glow & Blur-to-Sharp Entrance ----------------- */
+.hero-tile {
+  position: relative;
+  overflow: hidden;
+  background-color: #ffffff;
+  padding-top: clamp(48px, 7vw, 96px);
+  padding-bottom: clamp(64px, 8vw, 112px);
+}
+
+.hero-tile .tile__inner {
+  position: relative;
+  z-index: 2;
+}
+
+.mood-hero-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  animation: moodOrbIn 1.5s var(--ease-mood-expo) both;
+}
+
+.mood-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(72px);
+  will-change: transform;
+  animation: moodFloat 6.5s ease-in-out infinite;
+}
+
+.mood-orb--sky {
+  width: clamp(340px, 46vw, 680px);
+  height: clamp(340px, 46vw, 680px);
+  top: -140px;
+  left: -8%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(125, 211, 252, 0.08) 55%, rgba(255, 255, 255, 0) 75%);
+}
+
+.mood-orb--mint {
+  width: clamp(320px, 44vw, 640px);
+  height: clamp(320px, 44vw, 640px);
+  top: -90px;
+  right: -6%;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.2) 0%, rgba(167, 243, 208, 0.08) 55%, rgba(255, 255, 255, 0) 75%);
+  animation-delay: -2.2s;
+}
+
+.mood-orb--indigo {
+  width: clamp(280px, 36vw, 520px);
+  height: clamp(280px, 36vw, 520px);
+  top: 220px;
+  left: 34%;
+  background: radial-gradient(circle, rgba(129, 140, 248, 0.14) 0%, rgba(199, 210, 254, 0.05) 55%, rgba(255, 255, 255, 0) 75%);
+  animation-delay: -4.1s;
+}
+
+@keyframes moodOrbIn {
+  0% {
+    opacity: 0;
+    filter: blur(24px);
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+
+@keyframes moodFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-1deg);
+  }
+  50% {
+    transform: translate3d(0, -16px, 0) rotate(1deg);
+  }
+}
+
+@keyframes moodBlurIn {
+  0% {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translate3d(0, 24px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes moodRiseIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.hero-tile .tile__eyebrow {
+  animation: moodBlurIn 1.0s var(--ease-mood-expo) 0.05s both;
+}
+
+.hero-tile .hero-display {
+  font-size: clamp(2.5rem, 5.8vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  color: var(--mood-ink);
+  animation: moodBlurIn 1.3s var(--ease-mood-expo) 0.14s both;
+}
+
+.hero-tile .lead {
+  color: var(--mood-ink-soft);
+  animation: moodRiseIn 1.0s var(--ease-mood-expo) 0.26s both;
+}
+
+.hero-tile .cta-row {
+  animation: moodRiseIn 1.0s var(--ease-mood-expo) 0.36s both;
+}
+
+.hero-tile .meta-caption {
+  color: var(--mood-ink-muted);
+  animation: moodRiseIn 1.0s var(--ease-mood-expo) 0.44s both;
+}
+
+.hero-tile .product-pedestal {
+  animation: moodRiseIn 1.2s var(--ease-mood-expo) 0.52s both;
+}
+
+/* --- MoodLab Dual-Pill Buttons (Spring 400/20) --------------------------- */
+.btn-primary,
+.btn-store-hero {
+  background-color: #111827;
+  color: #ffffff;
+  border: 1px solid #111827;
+  border-radius: 9999px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.25);
+  transition: transform 0.34s var(--ease-mood-spring),
+              background-color 0.25s var(--ease-mood-nav),
+              box-shadow 0.4s var(--ease-mood-expo);
+}
+
+.btn-primary:hover,
+.btn-store-hero:hover {
+  background-color: #000000;
+  color: #ffffff;
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 14px 28px -8px rgba(15, 23, 42, 0.34);
+}
+
+.btn-primary:active,
+.btn-store-hero:active {
+  transform: scale(0.95);
+}
+
+.btn-secondary-pill {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: transform 0.34s var(--ease-mood-spring),
+              background-color 0.25s var(--ease-mood-nav),
+              border-color 0.25s var(--ease-mood-nav),
+              color 0.25s var(--ease-mood-nav),
+              box-shadow 0.4s var(--ease-mood-expo);
+}
+
+.btn-secondary-pill:hover {
+  background: #ffffff;
+  border-color: #0f172a;
+  color: #000000;
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.16);
+}
+
+.btn-secondary-pill:active {
+  transform: scale(0.95);
+}
+
+/* --- Full-Site Pure White & #f5f5f7 Alternating Canvas ------------------- */
+.tile {
+  padding: clamp(72px, 9vw, 128px) 0;
+  border-top: none;
+}
+
+.tile--light {
+  background-color: #ffffff;
+  color: var(--mood-ink);
+}
+
+.tile--parchment,
+.tile--dark-1,
+.tile--dark-2 {
+  color: var(--mood-ink);
+}
+
+.tile--dark-1 {
+  background-color: #ffffff;
+}
+
+.tile--parchment {
+  background-color: #f5f5f7;
+}
+
+.tile--dark-2 {
+  background-color: #ffffff;
+}
+
+.tile--dark-3 {
+  background-color: #ffffff;
+  color: var(--mood-ink);
+}
+
+.tile__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.05);
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 18px;
+}
+
+.tile--parchment .tile__eyebrow {
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.display-lg {
+  font-size: clamp(2.15rem, 4.8vw, 4.1rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.036em;
+  color: var(--mood-ink);
+}
+
+.tile--dark-1 .display-lg,
+.tile--dark-2 .display-lg,
+.tile--dark-3 .display-lg {
+  color: var(--mood-ink);
+}
+
+.tile .lead,
+.tile .lead-airy,
+.tile--dark-1 .lead,
+.tile--dark-2 .lead,
+.tile--dark-3 .lead {
+  color: var(--mood-ink-soft);
+}
+
+/* --- Option Chips & Segmented Pills (Spring Snap) ------------------------ */
+.tile--dark-1 .option-chip,
+.tile--dark-2 .option-chip,
+.option-chip {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 9999px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: transform 0.32s var(--ease-mood-spring),
+              background-color 0.28s var(--ease-mood-nav),
+              color 0.28s var(--ease-mood-nav),
+              border-color 0.28s var(--ease-mood-nav),
+              box-shadow 0.35s var(--ease-mood-expo);
+}
+
+.tile--dark-1 .option-chip:hover,
+.tile--dark-2 .option-chip:hover,
+.option-chip:hover {
+  border-color: #0f172a;
+  color: #000000;
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.16);
+}
+
+.tile--dark-1 .option-chip.is-selected,
+.tile--dark-2 .option-chip.is-selected,
+.option-chip.is-selected {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.32);
+}
+
+.option-chip:active {
+  transform: scale(0.95);
+}
+
+/* --- 40px Bento Containers & Image Zoom Choreography --------------------- */
+.ai-glow-frame {
+  background: transparent;
+  padding: 0;
+  border-radius: var(--mood-bento-radius);
+}
+
+.ai-glow-frame::before,
+.ai-glow-frame::after {
+  display: none;
+}
+
+.product-render {
+  background-color: var(--mood-surface-bento);
+  border: none;
+  border-radius: var(--mood-bento-radius);
+  box-shadow: var(--mood-shadow-rest);
+  overflow: hidden;
+  transition: transform 0.55s var(--ease-mood-expo), box-shadow 0.55s var(--ease-mood-expo);
+}
+
+.tile--parchment .product-render {
+  background-color: #ffffff;
+}
+
+.product-render:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--mood-shadow-hover);
+}
+
+/* Keep hardware dark bezels crisp inside Bento frames for Fan Sim & Trackpad */
+#thermal .product-render--dark,
+#trackpad .product-render--dark {
+  background: #111113;
+  color: #ffffff;
+  border-radius: var(--mood-bento-radius);
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.28);
+}
+
+/* Convert Display & Keep Awake split panels to luminous MoodLab Bento cards */
+#display .product-render--dark,
+#awake .product-render--dark {
+  background-color: var(--mood-surface-bento);
+  color: var(--mood-ink);
+  box-shadow: var(--mood-shadow-rest);
+}
+
+#display .visual-panel,
+#awake .visual-panel,
+#cinema .visual-panel {
+  background-color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  border-radius: var(--mood-card-radius);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  transition: transform 0.5s var(--ease-mood-expo), box-shadow 0.5s var(--ease-mood-expo);
+}
+
+#display .visual-panel:hover,
+#awake .visual-panel:hover,
+#cinema .visual-panel:hover {
+  transform: translateY(-4px) scale(1.01);
+  box-shadow: var(--mood-shadow-hover);
+}
+
+#display .visual-panel__tag,
+#awake .visual-panel__tag,
+#cinema .visual-panel__tag {
+  color: var(--mood-ink-muted);
+}
+
+#display .visual-panel__metric,
+#awake .visual-panel__metric,
+#cinema .visual-panel__metric {
+  color: var(--mood-ink);
+}
+
+#display .visual-panel__desc,
+#awake .visual-panel__desc,
+#cinema .visual-panel__desc {
+  color: var(--mood-ink-soft);
+}
+
+#display .meter-track,
+#awake .meter-track,
+#cinema .meter-track {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+#display .meter-fill,
+#awake .meter-fill,
+#cinema .meter-fill {
+  background: linear-gradient(90deg, #111827 0%, #0071e3 100%);
+}
+
+.shot-frame,
+.shot-frame--dark {
+  background-color: var(--mood-surface-bento);
+  border: none;
+  border-radius: var(--mood-bento-radius);
+  padding: clamp(14px, 2vw, 24px);
+  box-shadow: var(--mood-shadow-rest);
+  overflow: hidden;
+  transition: transform 0.55s var(--ease-mood-expo), box-shadow 0.55s var(--ease-mood-expo);
+}
+
+.tile--parchment .shot-frame,
+.tile--parchment .shot-frame--dark {
+  background-color: #ffffff;
+}
+
+.shot-frame:hover,
+.shot-frame--dark:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--mood-shadow-hover);
+}
+
+.shot-frame img,
+.hero-shots-grid img {
+  border-radius: 22px;
+  transition: transform 0.75s var(--ease-mood-expo);
+}
+
+.shot-frame:hover img {
+  transform: scale(1.028);
+}
+
+.hero-shots-grid img:hover {
+  transform: scale(1.025);
+}
+
+.shot-caption,
+.shot-frame--dark .shot-caption {
+  color: var(--mood-ink-muted);
+  background: transparent;
+  border-top: none;
+  padding-top: 14px;
+  font-weight: 500;
+}
+
+/* --- Spec Strips & Utility Cards (Bento 28px Grid) ----------------------- */
+.spec-strip {
+  gap: 20px;
+  border-top: none;
+  padding-top: 0;
+  margin-top: 28px;
+}
+
+.spec-strip__item {
+  background-color: var(--mood-surface-bento);
+  border-radius: var(--mood-card-radius);
+  padding: clamp(22px, 2.5vw, 30px);
+  box-shadow: var(--mood-shadow-rest);
+  transition: transform 0.5s var(--ease-mood-expo), box-shadow 0.5s var(--ease-mood-expo);
+}
+
+.tile--parchment .spec-strip__item {
+  background-color: #ffffff;
+}
+
+.spec-strip__item:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--mood-shadow-hover);
+}
+
+.tile--dark-1 .spec-strip__item h3,
+.tile--dark-2 .spec-strip__item h3,
+.spec-strip__item h3 {
+  color: var(--mood-ink);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.tile--dark-1 .spec-strip__item p,
+.tile--dark-2 .spec-strip__item p,
+.spec-strip__item p {
+  color: var(--mood-ink-soft);
+}
+
+.utility-card {
+  background-color: var(--mood-surface-bento);
+  border: none;
+  border-radius: var(--mood-card-radius);
+  box-shadow: var(--mood-shadow-rest);
+  transition: transform 0.5s var(--ease-mood-expo), box-shadow 0.5s var(--ease-mood-expo);
+}
+
+.tile--parchment .utility-card {
+  background-color: #ffffff;
+}
+
+.utility-card:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--mood-shadow-hover);
+}
+
+/* --- Music Showcase Bento Polish ----------------------------------------- */
+.music-blueprint,
+.music-material-lab,
+.music-sources-strip {
+  border-radius: var(--mood-bento-radius);
+  border: none;
+  box-shadow: var(--mood-shadow-rest);
+  transition: box-shadow 0.5s var(--ease-mood-expo);
+}
+
+.music-blueprint:hover,
+.music-material-lab:hover {
+  box-shadow: var(--mood-shadow-hover);
+}
+
+.music-seg {
+  transition: transform 0.3s var(--ease-mood-spring), background-color 0.25s var(--ease-mood-nav), color 0.25s var(--ease-mood-nav);
+}
+
+.music-seg:active {
+  transform: scale(0.95);
+}
+
+.music-mat-card {
+  border-radius: 26px;
+  transition: transform 0.5s var(--ease-mood-expo), box-shadow 0.5s var(--ease-mood-expo);
+}
+
+.music-mat-card:hover {
+  transform: translateY(-5px) scale(1.02);
+}
+
+/* --- FAQ & Releases Polish ----------------------------------------------- */
+.faq-item {
+  background-color: var(--mood-surface-bento);
+  border: none;
+  border-radius: 24px;
+  padding: 6px 24px;
+  margin-bottom: 12px;
+  box-shadow: var(--mood-shadow-rest);
+  transition: transform 0.45s var(--ease-mood-expo), box-shadow 0.45s var(--ease-mood-expo);
+}
+
+.faq-item:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--mood-shadow-hover);
+}
+
+.release-row {
+  border-radius: 24px;
+  padding: 20px 24px;
+  margin-bottom: 10px;
+  background: var(--mood-surface-bento);
+  border-bottom: none;
+  transition: transform 0.45s var(--ease-mood-expo), box-shadow 0.45s var(--ease-mood-expo), background-color 0.3s ease;
+}
+
+.release-row:hover {
+  transform: translateY(-2px);
+  background: #ffffff;
+  box-shadow: var(--mood-shadow-hover);
+}
+
+.release-btn-dmg {
+  background-color: #111827;
+  transition: transform 0.32s var(--ease-mood-spring), background-color 0.25s ease, box-shadow 0.35s var(--ease-mood-expo);
+}
+
+.release-btn-dmg:hover {
+  background-color: #000000;
+  transform: scale(1.04);
+  box-shadow: 0 10px 20px -6px rgba(15, 23, 42, 0.3);
+}
+
+/* --- Final Download Luminous Bento Card ---------------------------------- */
+#download .download-box {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.16), transparent 46%),
+              radial-gradient(circle at 88% 82%, rgba(52, 211, 153, 0.16), transparent 48%),
+              #f5f5f7;
+  border-radius: var(--mood-bento-radius);
+  padding: clamp(44px, 6vw, 80px) clamp(24px, 4vw, 56px);
+  box-shadow: var(--mood-shadow-rest);
+  transition: transform 0.55s var(--ease-mood-expo), box-shadow 0.55s var(--ease-mood-expo);
+}
+
+#download .download-box:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--mood-shadow-hover);
+}
+
+#download .meta-caption {
+  color: var(--mood-ink-muted);
+}
+
+#download .sha-pill {
+  background: rgba(255, 255, 255, 0.88);
+  color: #334155;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+/* --- Floating Sticky Download Pill --------------------------------------- */
+.floating-sticky-bar {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow: 0 -10px 30px -12px rgba(15, 23, 42, 0.12);
+  transition: transform 0.55s var(--ease-mood-expo), opacity 0.45s var(--ease-mood-expo);
+}
+
+/* --- MoodLab Per-Element Staggered Scroll Reveals ------------------------ */
+[data-mood-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 44px, 0);
+  transition: opacity 0.85s var(--ease-mood-expo),
+              transform 0.85s var(--ease-mood-expo),
+              filter 0.85s var(--ease-mood-expo);
+  transition-delay: var(--reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+[data-mood-reveal="header"] {
+  filter: blur(6px);
+  transform: translate3d(0, 32px, 0);
+}
+
+[data-mood-reveal].is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: blur(0);
+}
+
+/* --- Reduced Motion Safeguard -------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  *,
-  *::before,
-  *::after {
+  *, *::before, *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
-  .reveal-tile .tile__header,
-  .reveal-tile .product-pedestal,
-  .reveal-tile .spec-strip,
-  .reveal-tile .utility-grid,
-  .reveal-tile .dual-tile-grid {
-    opacity: 1;
-    transform: none;
+  [data-mood-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
   }
 }
+
