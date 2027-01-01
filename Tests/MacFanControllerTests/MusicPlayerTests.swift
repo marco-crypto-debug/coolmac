@@ -1486,7 +1486,12 @@ final class MusicPlayerTests: XCTestCase {
         }
 
         XCTAssertEqual(
-            LyricsScriptConverter.detectTrackScript(title: "记忆棉", artist: "张天赋"),
+            LyricsScriptConverter.detectTrackScript(
+                title: "记忆棉",
+                artist: "张天赋",
+                appLanguage: .english,
+                preferredLanguages: ["en-US"]
+            ),
             .simplifiedChinese
         )
         let traditionalSynced = LyricsState.synced([
@@ -1495,31 +1500,133 @@ final class MusicPlayerTests: XCTestCase {
         if case .synced(let convertedSimp) = LyricsScriptConverter.apply(
             traditionalSynced,
             title: "记忆棉",
-            artist: "张天赋"
+            artist: "张天赋",
+            appLanguage: .english,
+            preferredLanguages: ["en-US"]
         ) {
             XCTAssertEqual(convertedSimp.map(\.text), ["若然现时士气高昂"])
         } else {
-            XCTFail("Expected synced Simplified lyrics")
+            XCTFail("Expected synced Simplified lyrics when no Chinese preference is set")
         }
 
         XCTAssertEqual(
-            LyricsScriptConverter.detectTrackScript(title: "晴天", artist: ""),
+            LyricsScriptConverter.detectTrackScript(
+                title: "最好的安排",
+                artist: "曲婉婷",
+                album: "LLL",
+                appLanguage: .english,
+                preferredLanguages: ["en-US", "zh-Hant-HK"]
+            ),
+            .traditionalChinese
+        )
+        let neutralTrackLyrics = LyricsState.synced([
+            LyricLine(time: 109, text: "冲刷干净这些年所有委屈"),
+            LyricLine(time: 114, text: "他们说一切都是最好的安排")
+        ])
+        if case .synced(let convertedNeutral) = LyricsScriptConverter.apply(
+            neutralTrackLyrics,
+            title: "最好的安排",
+            artist: "曲婉婷",
+            album: "LLL",
+            appLanguage: .english,
+            preferredLanguages: ["en-US", "zh-Hant-HK"]
+        ) {
+            XCTAssertEqual(convertedNeutral.map(\.text), ["衝刷乾淨這些年所有委屈", "他們說一切都是最好的安排"])
+        } else {
+            XCTFail("Expected synced Traditional lyrics for script-neutral track with zh-Hant system fallback")
+        }
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(
+                title: "最好的安排",
+                artist: "曲婉婷",
+                appLanguage: .traditionalChinese,
+                preferredLanguages: ["en-US"]
+            ),
+            .traditionalChinese
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(
+                title: "最好的安排",
+                artist: "曲婉婷",
+                appLanguage: .english,
+                preferredLanguages: ["en-US", "zh-Hans-CN"]
+            ),
+            .simplifiedChinese
+        )
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(
+                title: "记忆棉",
+                artist: "张天赋",
+                appLanguage: .traditionalChinese,
+                preferredLanguages: ["zh-Hant-HK"]
+            ),
+            .traditionalChinese
+        )
+        if case .synced(let convertedFromSimpTitle) = LyricsScriptConverter.apply(
+            simplifiedSynced,
+            title: "记忆棉",
+            artist: "张天赋",
+            appLanguage: .english,
+            preferredLanguages: ["en-US", "zh-Hant-HK"]
+        ) {
+            XCTAssertEqual(convertedFromSimpTitle.map(\.text), ["人抱著一張被"])
+        } else {
+            XCTFail("Expected synced Traditional lyrics when macOS preferred language is zh-Hant even for Simplified title")
+        }
+        if case .synced(let convertedEnglishTitleChineseLyrics) = LyricsScriptConverter.apply(
+            simplifiedSynced,
+            title: "Love Song",
+            artist: "Mandopop Artist",
+            appLanguage: .english,
+            preferredLanguages: ["en-US", "zh-Hant-HK"]
+        ) {
+            XCTAssertEqual(convertedEnglishTitleChineseLyrics.map(\.text), ["人抱著一張被"])
+        } else {
+            XCTFail("Expected Chinese lyrics under English title to follow zh-Hant preference")
+        }
+        XCTAssertEqual(
+            LyricsScriptConverter.detectTrackScript(
+                title: "晴天",
+                artist: "",
+                appLanguage: .english,
+                preferredLanguages: ["en-US"]
+            ),
             .original
         )
         XCTAssertEqual(
-            LyricsScriptConverter.detectTrackScript(title: "一人之境", artist: ""),
+            LyricsScriptConverter.detectTrackScript(
+                title: "一人之境",
+                artist: "",
+                appLanguage: .english,
+                preferredLanguages: ["en-US"]
+            ),
             .original
         )
         XCTAssertEqual(
-            LyricsScriptConverter.detectTrackScript(title: "Bohemian Rhapsody", artist: "Queen"),
+            LyricsScriptConverter.detectTrackScript(
+                title: "Bohemian Rhapsody",
+                artist: "Queen",
+                appLanguage: .traditionalChinese,
+                preferredLanguages: ["zh-Hant-HK"]
+            ),
             .original
         )
         XCTAssertEqual(
-            LyricsScriptConverter.detectTrackScript(title: "ひまわりの約束", artist: "秦基博"),
+            LyricsScriptConverter.detectTrackScript(
+                title: "ひまわりの約束",
+                artist: "秦基博",
+                appLanguage: .traditionalChinese,
+                preferredLanguages: ["zh-Hant-HK"]
+            ),
             .original
         )
         XCTAssertEqual(
-            LyricsScriptConverter.detectTrackScript(title: "강남스타일", artist: "PSY"),
+            LyricsScriptConverter.detectTrackScript(
+                title: "강남스타일",
+                artist: "PSY",
+                appLanguage: .traditionalChinese,
+                preferredLanguages: ["zh-Hant-HK"]
+            ),
             .original
         )
 
@@ -1533,7 +1640,13 @@ final class MusicPlayerTests: XCTestCase {
             japaneseLine
         )
         XCTAssertEqual(
-            LyricsScriptConverter.apply(.plain("人抱着一张被"), title: "一人之境", artist: ""),
+            LyricsScriptConverter.apply(
+                .plain("人抱着一张被"),
+                title: "一人之境",
+                artist: "",
+                appLanguage: .english,
+                preferredLanguages: ["en-US"]
+            ),
             .plain("人抱着一张被")
         )
     }

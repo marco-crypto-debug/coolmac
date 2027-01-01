@@ -6,6 +6,7 @@ import Observation
 @MainActor
 public protocol DisplayControlBackend: AnyObject {
     var isScreenLocked: Bool { get }
+    var areAllDisplaysAsleep: Bool { get }
     func fetchDisplays(
         savedSettings: [String: DisplayPerScreenSettings],
         queryDDC: Bool,
@@ -26,6 +27,7 @@ public protocol DisplayControlBackend: AnyObject {
 
 public extension DisplayControlBackend {
     var isScreenLocked: Bool { false }
+    var areAllDisplaysAsleep: Bool { false }
     func effectiveGammaSettings(_ settings: DisplayPerScreenSettings, for display: ManagedDisplayInfo) -> DisplayPerScreenSettings {
         settings
     }
@@ -308,6 +310,12 @@ public final class LiveDisplayControlBackend: DisplayControlBackend {
         xdrSvc.disableAll()
     }
 
+    public var areAllDisplaysAsleep: Bool {
+        let ids = modes.onlineDisplayIDs()
+        guard !ids.isEmpty else { return true }
+        return ids.allSatisfy { CGDisplayIsAsleep($0) != 0 }
+    }
+
     public func setXDRSleepPaused(_ paused: Bool) {
         if !paused {
             ddc.invalidateEndpointCache()
@@ -375,6 +383,7 @@ public final class DisplayControlManager {
         self.backend = backend ?? LiveDisplayControlBackend()
         self.userDefaults = userDefaults
         self.isScreenLocked = self.backend.isScreenLocked
+        self.isScreenSleeping = self.backend.areAllDisplaysAsleep
         loadPersistedState()
         if observeSystemNotifications {
             screenParamsObserver = NotificationCenter.default.addObserver(
@@ -460,11 +469,11 @@ public final class DisplayControlManager {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in
-                    self?.handleScreenSleep(false)
+                    self?.handleSystemWake()
                 }
             }
         }
-        if isScreenLocked {
+        if isScreenLocked || isScreenSleeping {
             self.backend.setXDRSleepPaused(true)
         }
         if autoLoadDisplays {
@@ -1261,6 +1270,10 @@ public final class DisplayControlManager {
         let timer = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                if self.backend.areAllDisplaysAsleep {
+                    self.handleScreenSleep(true)
+                    return
+                }
                 let liveLocked = self.backend.isScreenLocked
                 if self.isScreenLocked != liveLocked {
                     self.handleScreenLock(liveLocked)
@@ -1287,6 +1300,17 @@ public final class DisplayControlManager {
             updateColorWatchdog()
         } else if !isScreenSleeping {
             resumeXDRFromSleepOrLock()
+        }
+    }
+
+    /// Handles `NSWorkspace.didWakeNotification`. During macOS Dark Wake / Power Nap,
+    /// the system wakes for background maintenance while displays stay off (`CGDisplayIsAsleep`).
+    /// Only resume XDR/color work if at least one display is actually awake.
+    public func handleSystemWake() {
+        if backend.areAllDisplaysAsleep {
+            handleScreenSleep(true)
+        } else {
+            handleScreenSleep(false)
         }
     }
 

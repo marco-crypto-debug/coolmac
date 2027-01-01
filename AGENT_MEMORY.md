@@ -1,7 +1,7 @@
 # 🧠 Project Agent Memory: coolmac
 
 > **專案名稱 Project**: `coolmac`
-> **最後更新時間 Last Updated**: `2026-12-28 23:29:00 +0800`
+> **最後更新時間 Last Updated**: `2027-01-01 13:18:00 +0800`
 > **適用 Agents**: OpenCode, Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, OmO
 
 ---
@@ -25,6 +25,11 @@
 
 ## 🕒 1. Episodic Action Timeline (以前的 Agent 做了些什麼)
 <!-- EPISODIC_LOG_START -->
+### 🔹 [2027-01-01T13:18:00+08:00] @OpenCode
+- **Summary**: Updated Chinese lyrics script conversion so all Chinese lyrics follow CoolMac / macOS Chinese script preference (`zh-Hant` / `zh-Hans`) instead of letting Simplified track metadata override it; verified `MusicPlayerTests` green.
+- **Root Cause & Fix (`Model/MusicPlayerModel.swift`)**: `LyricsScriptConverter.detectTrackScript` previously checked track metadata script first and returned `.original` for script-neutral tracks (`最好的安排` / `曲婉婷` / `LLL`), leaving Kugou Simplified lyrics unconverted or forcing Simplified on Simplified-titled Chinese tracks. Updated `detectTrackScript` and `apply` to prioritize `AppLanguageManager.shared.current` (`.traditionalChinese`) and macOS `Locale.preferredLanguages` (`zh-Hant`/`zh-TW`/`zh-HK`/`zh-MO` → `.traditionalChinese`; `zh-Hans`/`zh-CN`/`zh-SG` → `.simplifiedChinese`) for all Chinese lyrics (including Simplified-titled and English-titled Chinese songs), falling back to metadata script only when no Chinese preference is set, while leaving Japanese, Korean, and non-Han lyrics untouched.
+- **Files Touched**: `Sources/MacFanController/Model/MusicPlayerModel.swift`, `Tests/MacFanControllerTests/MusicPlayerTests.swift`, `AGENT_MEMORY.md`.
+
 ### 🔹 [2026-12-28T23:29:00+08:00] @OpenCode
 - **Summary**: Fixed post-lid-close/reopen sudden brightness drop bug across `AwakeSessionManager` and `DisplayControlManager`; added 2 regression tests (`120/120` tests green).
 - **Root Causes & Fixes**:

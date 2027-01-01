@@ -234,7 +234,7 @@ public final class XDRBrightnessBoostService {
         if let existing = entries[displayID] {
             let intensityChanged = abs(existing.intensity - clampedIntensity) > 0.001
             existing.intensity = clampedIntensity
-            if !isPausedForSleep {
+            if !isPausedForSleep && CGDisplayIsAsleep(displayID) == 0 {
                 let placementChanged = existing.syncPlacement(for: screen)
                 if placementChanged || intensityChanged {
                     existing.renderFrame()
@@ -246,10 +246,10 @@ public final class XDRBrightnessBoostService {
             intensity: clampedIntensity,
             device: device,
             commandQueue: queue,
-            orderFront: !isPausedForSleep
+            orderFront: !isPausedForSleep && CGDisplayIsAsleep(displayID) == 0
         ) {
             entries[displayID] = entry
-            if !isPausedForSleep {
+            if !isPausedForSleep && CGDisplayIsAsleep(displayID) == 0 {
                 entry.renderFrame()
             }
         }
@@ -293,7 +293,7 @@ public final class XDRBrightnessBoostService {
             if !onlineIDs.contains(displayID) || (screen != nil && !supportsEDR) {
                 entries.removeValue(forKey: displayID)?.close()
                 removed = true
-            } else if !isPausedForSleep, let screen, let entry = entries[displayID] {
+            } else if !isPausedForSleep, CGDisplayIsAsleep(displayID) == 0, let screen, let entry = entries[displayID] {
                 if entry.syncPlacement(for: screen) {
                     entry.renderFrame()
                 }

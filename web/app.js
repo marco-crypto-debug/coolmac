@@ -8,7 +8,7 @@
   const STORAGE_LANG_KEY = "coolmac_lang_v3";
   let currentLang = "en";
   let currentPreset = "balanced";
-  let currentVersion = "v1.6.7";
+  let currentVersion = "v1.6.8";
 
   const I18N = {
     "zh-Hant": {
@@ -993,6 +993,7 @@
   }
 
   const HISTORICAL_RELEASES = [
+    { tag: "v1.6.8", name: "CoolMac v1.6.8 (Build 28)", date: "2027-01-02", sizeMB: "10.2 MB", dmg: "https://github.com/marco-crypto-debug/coolmac/releases/download/v1.6.8/CoolMac.dmg", url: "https://github.com/marco-crypto-debug/coolmac/releases/tag/v1.6.8", noteEn: "Production release (Build 28) — Chinese synced lyrics now follow CoolMac and macOS Chinese script preferences across script-neutral, Simplified-titled, and English-titled Chinese tracks while keeping Japanese, Korean, and non-Han lyrics untouched.", noteZh: "正式發行版（Build 28）— 中文同步歌詞改為優先跟隨 CoolMac 與 macOS 的繁簡中文偏好（涵蓋繁簡同形、簡體歌名及英文歌名中文詞曲目），同時保留日文、韓文與非漢字原歌詞。" },
     { tag: "v1.6.7", name: "CoolMac v1.6.7 (Build 27)", date: "2026-12-30", sizeMB: "10.2 MB", dmg: "https://github.com/marco-crypto-debug/coolmac/releases/download/v1.6.7/CoolMac.dmg", url: "https://github.com/marco-crypto-debug/coolmac/releases/tag/v1.6.7", noteEn: "Production release (Build 27) — 1:1 full-width Trackpad bottom-edge playback scrubbing with configurable Skip Tracks mode, live 20Hz seek streaming, YouTube/browser MediaRemote fixes, and automatic Traditional/Simplified Chinese lyrics matching.", noteZh: "正式發行版（Build 27）— 觸控板底邊 1:1 全寬播放進度拖動（保留切換曲目選項）、20Hz 即時拖動回饋、YouTube 瀏覽器播放整合修正與中文字幕繁簡自動匹配。" },
     { tag: "v1.6.6", name: "CoolMac v1.6.6 (Build 26)", date: "2026-12-28", sizeMB: "9.6 MB", dmg: "https://github.com/marco-crypto-debug/coolmac/releases/download/v1.6.6/CoolMac.dmg", url: "https://github.com/marco-crypto-debug/coolmac/releases/tag/v1.6.6", noteEn: "Production release (Build 26) — Liquid Glass Music Player refinements, macOS 14+ universal binary.", noteZh: "正式發行版（Build 26）— Liquid Glass 音樂播放器優化，macOS 14+ 通用二進位檔。" },
     { tag: "v1.6.5", name: "CoolMac v1.6.5 (Build 25)", date: "2026-12-28", sizeMB: "9.6 MB", dmg: "https://github.com/marco-crypto-debug/coolmac/releases/download/v1.6.5/CoolMac.dmg", url: "https://github.com/marco-crypto-debug/coolmac/releases/tag/v1.6.5", noteEn: "Production release (Build 25) — Lock Screen & Dynamic Notch music surface polish.", noteZh: "正式發行版（Build 25）— 鎖定畫面與瀏海動態島音樂介面微調。" },

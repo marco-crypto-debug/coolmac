@@ -607,10 +607,20 @@ public enum LyricsScriptTarget: Equatable, Sendable {
 }
 
 public enum LyricsScriptConverter {
-    public static func detectTrackScript(title: String, artist: String, album: String = "") -> LyricsScriptTarget {
+    public static func detectTrackScript(
+        title: String,
+        artist: String,
+        album: String = "",
+        appLanguage: AppLanguage = AppLanguageManager.shared.current,
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> LyricsScriptTarget {
         let combined = "\(title) \(artist) \(album)"
         if containsJapaneseKana(combined) || containsKoreanHangul(combined) || !containsHan(combined) {
             return .original
+        }
+        let preferred = fallbackScriptTarget(appLanguage: appLanguage, preferredLanguages: preferredLanguages)
+        if preferred != .original {
+            return preferred
         }
         for field in [title, artist, album] {
             let (tradCount, simpCount) = scriptDiffCounts(in: field)
@@ -645,9 +655,35 @@ public enum LyricsScriptConverter {
         _ state: LyricsState,
         title: String,
         artist: String,
-        album: String = ""
+        album: String = "",
+        appLanguage: AppLanguage = AppLanguageManager.shared.current,
+        preferredLanguages: [String] = Locale.preferredLanguages
     ) -> LyricsState {
-        let target = detectTrackScript(title: title, artist: artist, album: album)
+        let fullText: String
+        switch state {
+        case .synced(let lines):
+            fullText = lines.map(\.text).joined(separator: "\n")
+        case .plain(let text):
+            fullText = text
+        case .idle, .loading, .unavailable:
+            return state
+        }
+        if containsJapaneseKana(fullText) || containsKoreanHangul(fullText) || !containsHan(fullText) {
+            return state
+        }
+        var target = detectTrackScript(
+            title: title,
+            artist: artist,
+            album: album,
+            appLanguage: appLanguage,
+            preferredLanguages: preferredLanguages
+        )
+        if target == .original {
+            let combined = "\(title) \(artist) \(album)"
+            if !containsJapaneseKana(combined) && !containsKoreanHangul(combined) {
+                target = fallbackScriptTarget(appLanguage: appLanguage, preferredLanguages: preferredLanguages)
+            }
+        }
         guard target != .original else { return state }
         switch state {
         case .synced(let lines):
@@ -657,6 +693,25 @@ public enum LyricsScriptConverter {
         case .idle, .loading, .unavailable:
             return state
         }
+    }
+
+    private static func fallbackScriptTarget(
+        appLanguage: AppLanguage,
+        preferredLanguages: [String]
+    ) -> LyricsScriptTarget {
+        if appLanguage == .traditionalChinese {
+            return .traditionalChinese
+        }
+        for language in preferredLanguages {
+            let normalized = language.lowercased().replacingOccurrences(of: "_", with: "-")
+            if normalized.hasPrefix("zh-hant") || normalized.hasPrefix("zh-tw") || normalized.hasPrefix("zh-hk") || normalized.hasPrefix("zh-mo") {
+                return .traditionalChinese
+            }
+            if normalized.hasPrefix("zh-hans") || normalized.hasPrefix("zh-cn") || normalized.hasPrefix("zh-sg") {
+                return .simplifiedChinese
+            }
+        }
+        return .original
     }
 
     private static func scriptDiffCounts(in text: String) -> (traditional: Int, simplified: Int) {
